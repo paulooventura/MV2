@@ -101,6 +101,16 @@
       startBetaLab(w.st,0).catch(function(){}); }catch(e){}
   }
 
+  // Authoritative world for every room size, including 3-5 player legacy
+  // fallback: the host owns doors/enemies/stage and tells everyone else.
+  NET.onPacket('worldsnap',function(pk){
+    if(NET.role()==='host') return;
+    applyWorld(pk.w);
+  });
+  setInterval(function(){
+    try{ if(NET.role()==='host'&&NET.isActive()) NET.sendPacket({t:'worldsnap',v:1,w:world()}); }catch(e){}
+  },100);
+
   NET.onPacket('authin',function(pk){
     if(NET.role()!=='host') return;
     var s=pk.seat|0; if(s===0) return;
