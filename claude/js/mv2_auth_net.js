@@ -22,7 +22,18 @@
            ['Space'],['KeyE'],['KeyQ'],['KeyF'],['ShiftLeft','ShiftRight']];
   var inputs={}; var lastInput=0, lastSnap=0, seq=0, active=false;
   var lastSnapObj=null, lastStage=null, spaced=false;
-  var pendingTap=0, tapUntil=0;
+  var pendingTap=0, tapUntil=0, hostP2Cache=null, legacyMode=false;
+
+  // The authority currently drives only seat 1. With 3+ riders, let the proven
+  // legacy path handle everyone rather than leaving seats 2-4 frozen.
+  function authOn(){
+    var on=NET.isActive()&&NET.peerCount()<=2;
+    if(!on&&!legacyMode){
+      legacyMode=true;
+      try{ if(typeof _playerCount!=='undefined') _playerCount=1; }catch(e){}
+    }else if(on&&legacyMode){ legacyMode=false; setupDone=false; }
+    return on;
+  }
 
   function maskOf(){
     var m=0,t=0;
@@ -132,7 +143,7 @@
 
   var realTick=NET.tick, realVisual=NET.applyVisual;
   NET.tick=function(p1,pp2){
-    if(!NET.isActive()){ if(realTick) return realTick.apply(NET,arguments); return; }
+    if(!NET.isActive()||!authOn()){ if(realTick) return realTick.apply(NET,arguments); return; }
     setupHost();
     if(NET.role()==='host'){
       // Give the two riders room at the start of each stage.
@@ -142,6 +153,7 @@
         if(Math.abs(pp2.x-p1.x)<60){ pp2.x=p1.x+120; pp2.y=p1.y; pp2.vx=0; pp2.vy=0; pp2.og=true; }
         spaced=true;
       }
+      hostP2Cache=pack(pp2);
       var now=Date.now();
       if(now-lastSnap>=50){
         lastSnap=now;
@@ -170,29 +182,49 @@
       }
       // Keep v3's stage-follow, ping, roster and voice loops alive.
       if(realTick) try{ realTick.apply(NET,arguments); }catch(e){}
-      // Re-apply the latest authoritative state every frame.
-      if(lastSnapObj){
-        var seat=NET.seat();
-        var mine=seat===1?lastSnapObj.p2:lastSnapObj.p1;
-        var other=seat===1?lastSnapObj.p1:lastSnapObj.p2;
+      // Seats 2-4 stay on the legacy path; only seat 1 is authoritative here.
+      if(lastSnapObj&&NET.seat()<=1){
+        var mine=NET.seat()===1?lastSnapObj.p2:lastSnapObj.p1;
+        var other=NET.seat()===1?lastSnapObj.p1:lastSnapObj.p2;
         try{ if(mine&&p1) unpack(mine,p1); }catch(e){}
         try{ if(other&&pp2) unpack(other,pp2); }catch(e){}
       }
+      applyWorld(lastSnapObj&&lastSnapObj.w);
     }
   };
   NET.applyVisual=function(){
-    if(!NET.isActive()){ if(realVisual) return realVisual.apply(NET,arguments); return; }
-    // The host's P2 is input-driven; applying guest poses to it would fight.
-    if(NET.role()==='host') return;
+    if(!NET.isActive()||!authOn()){ if(realVisual) return realVisual.apply(NET,arguments); return; }
+    if(NET.role()==='host'){
+      // Let v3 create/update the extra puppets so all five riders are visible,
+      // then restore the authoritative P2 that guest poses would overwrite.
+      if(realVisual) try{ realVisual.apply(NET,arguments); }catch(e){}
+      var a=hostP2Cache, actor=(typeof p2!=='undefined'?p2:null);
+      if(a&&actor){
+        actor.x=a[0]; actor.y=a[1]; actor.vx=a[2]; actor.vy=a[3];
+        if(a[4]!=null) actor.fc=!!a[4];
+        if(a[5]!=null) actor.hp=a[5];
+        if(a[7]!=null) actor.item=a[7];
+        if(a[8]!=null) actor.pt=a[8];
+      }
+      return;
+    }
     // Let the original code create/update the remote puppet first, then lay
     // the authoritative snapshot over both actors.
     if(realVisual) try{ realVisual.apply(NET,arguments); }catch(e){}
     if(lastSnapObj){
       var seat=NET.seat();
-      var mine=seat===1?lastSnapObj.p2:lastSnapObj.p1;
-      var other=seat===1?lastSnapObj.p1:lastSnapObj.p2;
-      try{ if(mine&&typeof p!=='undefined'&&p) unpack(mine,p); }catch(e){}
-      try{ if(other&&typeof p2!=='undefined'&&p2) unpack(other,p2); }catch(e){}
+      if(seat<=1){
+        var mine=seat===1?lastSnapObj.p2:lastSnapObj.p1;
+        var other=seat===1?lastSnapObj.p1:lastSnapObj.p2;
+        try{ if(mine&&typeof p!=='undefined'&&p) unpack(mine,p); }catch(e){}
+        try{
+          if(other){
+            if(typeof p2==='undefined'||!p2){ p2=mkP(); p2._netPuppet=true; p2._aiCompanion=false; }
+            if(p2) unpack(other,p2);
+          }
+        }catch(e){}
+      }
+      applyWorld(lastSnapObj.w);
     }
   };
 
