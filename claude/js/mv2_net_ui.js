@@ -523,16 +523,28 @@
     commitId();
     var ready=false;
     try{ ready=NET.beginShared?NET.beginShared('1.1'):false; }catch(err){ console.error('go map', err); ready=false; }
-    if(ready==='wait'){
-      if(el.Status) el.Status.textContent='Starting the room together…';
-      return;
-    }
-    if(!ready){
-      if(el.Status) el.Status.textContent='Still connecting. You enter the map together.';
-      return;
+    // A linked room must never park the player on "wait": GO means go.
+    // The host path above already loads the stage; for a joiner in an open
+    // room (e.g. Palotino) beginShared only asks the host, so load it here.
+    if(ready==='wait'||!ready){
+      var linked=false;
+      try{ linked=!!(NET.isLinked&&NET.isLinked()); }catch(e){}
+      if(!linked){
+        if(el.Status) el.Status.textContent='Still connecting. You enter the map as soon as the room opens.';
+        return;
+      }
+      try{
+        if(typeof startBetaLab==='function') startBetaLab('1.1',0).catch(function(e){
+          if(el.Status) el.Status.textContent='Could not load the stage: '+(e&&e.message||e);
+        });
+      }catch(e){}
     }
     if(el.Done) el.Done._gone=1;
     hide();
+    if(typeof onDone==='function'){
+      var cb=onDone; onDone=null;
+      try{ cb(); }catch(e){}
+    }
   }
   function finishHost(){
     commitId();
