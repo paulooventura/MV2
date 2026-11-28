@@ -419,7 +419,16 @@
       refreshMyPack();
       if(st.role==='host'){
         var want=c.metadata&&c.metadata.id;
-        var seat=seatForReturning(want);
+        // The same rider on a new link (phone woke up, radio came back) while the old link still
+        // looks open here: hand them their seat back and drop the old link quietly, no ghost.
+        var seat=-1;
+        conns.slice().forEach(function(o){
+          if(o===c||!o||!want||!o.metadata||o.metadata.id!==want) return;
+          if(o._mvSeat!=null&&seat<0) seat=o._mvSeat|0;
+          var ix=conns.indexOf(o); if(ix>=0) conns.splice(ix,1);
+          try{ o.close(); }catch(e){}
+        });
+        if(seat<0) seat=seatForReturning(want);
         if(seat<0) seat=nextSeat();
         if(seat<0){ try{ c.send({t:'full', max:MAX_PEERS}); }catch(e){} try{ c.close(); }catch(e){} return; }
         c._mvSeat=seat;
@@ -722,33 +731,27 @@
 
   function later(ms){ return new Promise(function(r){ setTimeout(r, ms); }); }
   function enterPalotino(){
-    // Two machines must not each decide the room is empty and open their own.
-    // Look, wait a beat, look again, and only then open. If the name is taken, join that one.
-    function stay(){
-      // The room is already open. Stay in the join until the link finishes.
+    // Claim first. The room server gives a name to one machine only, so whoever claims
+    // PALOTINO first opens it, and everyone else is told it is taken and walks in. (Looking
+    // for it first could wait 45 s on an answer that never came, and two riders arriving at
+    // once could both decide it was empty.) If the holder is gone by the time we knock, claim again.
+    function claim(n){
       palClaim=false;
-      setStatus('joining','Palotino is open. Walking in…');
-      return join(PALOTINO);
-    }
-    function walk(n){
-      palClaim=true;
-      palClaimMs=12000;
-      return join(PALOTINO).catch(function(e){
-        palClaim=false;
-        if(!e||e.type!=='empty') throw e;
-        if(n>=1){
-          setStatus('joining','Palotino is empty. Opening it…');
-          return host(PALOTINO).catch(function(h){
-            if(h&&h.type==='unavailable-id') return stay();
-            if(h&&brokerDown(h)&&n<6) return later(900).then(function(){ return walk(n+1); });
-            throw h;
+      setStatus('joining','Walking into Palotino…');
+      return host(PALOTINO).catch(function(h){
+        if(h&&h.type==='unavailable-id'){
+          palClaim=true; palClaimMs=20000;
+          return join(PALOTINO).catch(function(e){
+            palClaim=false;
+            if(e&&e.type==='empty'&&n<40) return later(300+Math.floor(Math.random()*900)).then(function(){ return claim(n+1); });
+            throw e;
           });
         }
-        setStatus('joining','Checking Palotino again…');
-        return later(400+Math.floor(Math.random()*1100)).then(function(){ return walk(1); });
+        if(h&&brokerDown(h)&&n<8) return later(900).then(function(){ return claim(n+1); });
+        throw h;
       });
     }
-    return walk(0);
+    return claim(0);
   }
 
   function handle(pk, fromConn){
@@ -829,12 +832,20 @@
         (function(){
           var seat=pk.seat!=null?pk.seat|0:1;
           if(seat===mySeat) return;
-          pk._rx=Date.now();
           if(pk.until!=null&&st.role!=='host') roomUntil=+pk.until||0;
           var b=remBucket(seat);
           // The channel is unordered (Build 477): a late packet must never move the hero back.
           // (a big step back is a reloaded page starting its count again, not a late packet)
           if(pk.q!=null){ var dq=(b.q==null)?1:(pk.q|0)-b.q; if(dq<=0&&dq>-50) return; b.q=pk.q|0; }
+          // Time each pose by when it was SENT (sender clock + the smallest delay seen), not when it
+          // landed: packets that arrive in bunches over a phone network then still play back evenly.
+          var nowP=performance.now();
+          if(pk.ts!=null){
+            var dl=nowP-(+pk.ts);
+            if(b.off==null||dl<b.off||dl-b.off>2000) b.off=dl; else b.off+=(dl-b.off)*0.01;
+            pk._rx=(+pk.ts)+b.off;
+          }else pk._rx=nowP;
+          if(b.buf.length&&pk._rx<=b.buf[b.buf.length-1]._rx) pk._rx=b.buf[b.buf.length-1]._rx+1;
           // Room presence ({a:[]}) still says where they are (phase, follow) and who they are.
           if(pk.a&&pk.a.length>=2){ b.buf.push(pk); if(b.buf.length>BUF_MAX) b.buf.shift(); }
           else b.buf.length=0;
@@ -934,7 +945,7 @@
     refreshMyPack();
     var pk={t:'p', a:pack(actor,HERO_F), h:String(actor.hero||'mind'),
             st:b.stageId||null, se:myEpoch, ld:0, gs:gs(), cm:(b.carryMask|0),
-            seat:mySeat, gen:runId||0, q:++sendSeq};
+            seat:mySeat, gen:runId||0, q:++sendSeq, ts:Math.round(performance.now())};
     // identity rides along only when it changed, and once a second for late joiners
     var nowI=Date.now();
     if(idVer!==idpSentVer||nowI-idpSentAt>1000){ pk.idp=myIdPack; idpSentVer=idVer; idpSentAt=nowI; }
@@ -1030,7 +1041,7 @@
   }
   function applyHero(actor, bucket){
     if(!actor||!bucket||!bucket.buf.length) return;
-    var buf=bucket.buf, target=Date.now()-RENDER_DELAY_MS, a=null, b=null, k=1, i;
+    var buf=bucket.buf, target=performance.now()-RENDER_DELAY_MS, a=null, b=null, k=1, i;
     for(i=0;i<buf.length;i++){ if(buf[i].a&&buf[i].a.length>=2){ if(!a) a=buf[i]; b=buf[i]; } }
     if(!a||!b) return;
     for(i=0;i<buf.length-1;i++){
@@ -1351,8 +1362,10 @@
     syncPuppets();
     if(now-lastSend>=SEND_MS){
       lastSend=now;
-      send(poseSnap(pl));
-      if(now-lastFat>=400){ lastFat=now; send(heroSnap(pl)); }
+      // One full snapshot every send (~200 B, 20 Hz): a pose-only packet in between wiped the
+      // rope, shots and water on the other screen, and a punch could fall between two full ones.
+      // sendState skips a beat when the channel is backed up instead of filling it.
+      sendState(heroSnap(pl));
     }
     if(now-lastEnemy>=ENEMY_MS&&!loading()){ lastEnemy=now; computeOwners(); sendEnemies(); }
     if(st.role==='host'&&now-lastWorldSnap>=WORLD_SNAP_MS&&!loading()){ lastWorldSnap=now; sendWorldSnap(); }

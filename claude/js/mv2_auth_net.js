@@ -13,7 +13,10 @@
 (function(){
   'use strict';
   var NET=window.MV_NET;
-  if(!NET||/[?&]authv4=0/.test(location.search||'')) return;
+  // Opt-in only (?authv4=1), as this header says. As the default it ran in place of the room
+  // tick on the host: no stage follow, no shared enemies or crates, a PC host's arrows drove
+  // player 2, and a phone never reached the shared stage (whole-journey probe, Nov 28 2026).
+  if(!NET||!/[?&]authv4=1/.test(location.search||'')) return;
 
   var ACTS=['up','down','left','right','jump','use','swap','punch','sprint'];
   var P2KEYS=['ArrowUp','ArrowDown','ArrowLeft','ArrowRight','Numpad0','NumpadEnter','Numpad2','Numpad3','Sprint_gp2'];

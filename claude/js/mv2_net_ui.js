@@ -106,6 +106,7 @@
     draft.color=loc.color||'';
     draft.hat=loc.hat||'';
     draft.hatMatch=!!loc.hatMatch;
+    draft.touched=false;   // until the rider picks something, the room's choice for their seat shows
   }
 
   function build(){
@@ -207,7 +208,7 @@
       armGoTap(e);
     });
     el.Nick.value=draft.name;
-    el.Nick.addEventListener('input',commitId);
+    el.Nick.addEventListener('input',function(){ draft.touched=true; commitId(); });
     el.Nick.addEventListener('change',commitId);
     el.Nick.addEventListener('blur',commitId);
     buildCrayonButtons();
@@ -230,6 +231,7 @@
   function paintClock(){
     if(!el.ClockBox||!el.Clock) return;
     var s=NET.status?NET.status():null;
+    if(isOpen()&&NET.role&&NET.role()){ keepUnique(); paintIdButtons(); }   // roster changes do not always come with a status
     if(s&&s.code==='PALOTINO'){ el.ClockBox.style.display='none'; return; }
     var until=s&&s.until;
     if(!until||!s.role){ el.ClockBox.style.display='none'; return; }
@@ -249,7 +251,7 @@
       b.type='button'; b.setAttribute('data-color',c.id);
       b.innerHTML='<span class="dot" style="background:'+c.hex+'"></span>'+c.name;
       if(c.id===draft.color) b.className='on';
-      b.onclick=function(){ if(b.disabled) return; el._colorNote=''; draft.color=c.id; paintIdButtons(); commitId(); };
+      b.onclick=function(){ if(b.disabled) return; el._colorNote=''; draft.touched=true; draft.color=c.id; paintIdButtons(); commitId(); };
       el.Colors.appendChild(b);
     });
   }
@@ -262,7 +264,7 @@
       b.textContent=h.name;
       b.title=h.sub||'';
       if(h.id===draft.hat) b.className='on';
-      b.onclick=function(){ draft.hat=h.id; paintIdButtons(); commitId(); };
+      b.onclick=function(){ draft.touched=true; draft.hat=h.id; paintIdButtons(); commitId(); };
       el.Hats.appendChild(b);
     });
   }
@@ -423,6 +425,12 @@
     }catch(e){ cv.style.display='none'; }
   }
   function keepUnique(){
+    if(!draft.touched&&NET.role&&NET.role()&&NET.identity){
+      // nothing picked yet: show what the room gave this seat (seat colour, or the first free one)
+      var me=NET.identity();
+      if(me.color!==draft.color||me.hat!==draft.hat){ draft.color=me.color; draft.hat=me.hat; paintIdButtons(); }
+      return;
+    }
     if(!NET.claimColor||!draft.color||el._claiming) return;
     var seat=NET.seat?NET.seat():-1;
     var next=NET.claimColor(draft.color, seat);
@@ -454,6 +462,7 @@
       el.Done.disabled=!(s.role==='host'||s.role==='joiner');
       if(el.Count) el.Count.textContent=(s.peers||(s.linked?2:1))+' / '+max+' in the room';
       renderRoster(el.Roster); renderRoster(el.RosterJ);
+      paintIdButtons();   // a colour someone just took greys out here too
       showIdentity(typeof NET.seat==='function'?NET.seat():0);
     }
     renderChip();
@@ -520,7 +529,7 @@
   function isOpen(){ return !!(panel&&panel.style.display!=='none'); }
   function goMap(){
     if(el.Done&&el.Done._gone) return;
-    commitId();
+    if(draft.touched) commitId();
     var ready=false;
     try{ ready=NET.beginShared?NET.beginShared('1.1'):false; }catch(err){ console.error('go map', err); ready=false; }
     // A linked room must never park the player on "wait": GO means go.
