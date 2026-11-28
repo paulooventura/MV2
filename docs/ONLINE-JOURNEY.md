@@ -59,6 +59,16 @@ Owner: the Claude session "MV2 online play". Files: `claude/js/mv2_net.js`, `mv2
 
 30. Online play keeps the frame rate steady: no frame-long stalls from the network, and per-frame network work in the sub-millisecond range. [Claude perf pass, 5f3fe2c]
 
+## H. When a network blocks direct links
+
+31. The direct PeerJS link is tried first. If it has not opened after 8 s, the joiner takes the
+    Supabase Realtime relay (`claude/js/mv2_relay.js`, settings in `claude/js/mv2_net_cfg.js`): both
+    sides connect out to Supabase, so no TURN server is needed. Everything in steps 9–25 works over
+    it except voice (the relay carries no audio). Each link sends at most 10 bundles a second, and
+    only the newest pose and enemy batch are kept in a bundle. A 2-rider room on the relay costs about
+    40 Realtime messages a second (Supabase bills the send plus each receiver). The probe tests it with
+    `?relay=1`, which makes the phone skip the direct link.
+
 ## What the probe cannot prove
 
 - Real phone radios, carrier NAT and the TURN relay across the ocean. The probe runs both browsers on one PC

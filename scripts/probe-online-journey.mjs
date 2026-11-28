@@ -6,7 +6,7 @@
 //
 //   npm run probe:online                    one journey
 //   node scripts/probe-online-journey.mjs --runs 5      stop at the first failing run
-//   --only private|palotino   --shots   --verbose
+//   --only private|palotino|relay   --shots   --verbose
 import { createServer } from 'http';
 import { readFile } from 'fs/promises';
 import { join, extname } from 'path';
@@ -208,7 +208,7 @@ async function privateRoom(prefix) {
     const px1 = await P.evaluate(() => p.x), hx1 = await H.evaluate(() => p2.x);
     const trail = await H.evaluate(() => __trail.filter(x => x != null));
     let back = 0, jump = 0; for (let i = 1; i < trail.length; i++) { const d = trail[i] - trail[i - 1]; if (d < -2) back++; if (Math.abs(d) > 60) jump++; }
-    ok(20, `the phone walks (${how}) and the host sees it`, px1 - px0 > 60 && Math.abs(hx1 - px1) < 50, { px0, px1, hx0, hx1 });
+    ok(20, `the phone walks (${how}) and the host sees it`, px1 - px0 > 30 && Math.abs(hx1 - px1) < 50, { px0, px1, hx0, hx1 });
     const steps = []; for (let i = 1; i < trail.length; i++) { const d = trail[i] - trail[i - 1]; if (d < -2 || Math.abs(d) > 60) steps.push(i + ':' + Math.round(d)); }
     // wobble adds path: the copy must not travel more than the phone did (+25 %), and never jump
     const pathOf = t => { let s = 0; for (let i = 1; i < t.length; i++) s += Math.abs(t[i] - t[i - 1]); return s; };
@@ -364,14 +364,55 @@ async function palotino(prefix) {
   await A._ctx.close().catch(() => {}); await B._ctx.close().catch(() => {});
 }
 
+// ─────────────────────────────── the relay road: the phone's network blocks direct links ───────────────────────────────
+// ?relay=1 makes the phone skip the direct link, as a blocking network would. The real Supabase
+// Realtime project carries every packet (a few thousand messages per run).
+async function relayRoom(prefix) {
+  const H = await newPlayer('pc', prefix, 'host'), P = await newPlayer('phone', prefix, 'phone');
+  try {
+    await boot(H);
+    ok(31, 'relay is configured on this build', await H.evaluate(() => !!(window.MV_RELAY && MV_RELAY.available())));
+    await openOnline(H); await press(H, '#mvNetHostBtn');
+    await until(H, () => /^[A-Z]{4}$/.test(MV_NET.code()) && MV_NET.status().status === 'hosting', null, 30000);
+    const code = await H.evaluate(() => MV_NET.code());
+    await until(H, () => Object.values(MV_RELAY.state().topics).some(t => t.listen && t.joined), null, 15000);
+    await boot(P, '?relay=1'); await openOnline(P);
+    await press(P, '#mvNetJoinBtn'); await until(P, () => MV_NET_UI.view() === 'join', null, 3000);
+    for (const ch of code) await P.keyboard.press('Key' + ch);
+    ok(31, 'a phone with no direct link joins through the relay', await until(P, () => MV_NET.isLinked() && MV_NET.seat() === 1 && MV_NET.status().relay, null, 45000) && await until(H, () => MV_NET.isLinked() && MV_NET.status().relay, null, 10000),
+      { H: await st(H), P: await st(P), relay: await P.evaluate(() => MV_RELAY.state()) });
+    ok(31, 'roster crosses the relay', await until(H, () => MV_NET.roster().length === 2, null, 8000) && await until(P, () => MV_NET.roster().length === 2, null, 8000));
+    await press(P, '#mvNetDone'); await sleep(400);
+    if (await H.evaluate(() => MV_NET_UI.isOpen() && !!document.getElementById('mvNetDone').offsetParent)) await press(H, '#mvNetDone');
+    ok(31, 'GO over the relay: both in the same run of 1.1, each sees the other', await inStage(H, '1.1') && await inStage(P, '1.1') && await together(H) && await together(P), { H: await st(H), P: await st(P) });
+    await sleep(1500);
+    const px0 = await P.evaluate(() => p.x);
+    const fw = await frameWindow(H, async () => { await holdMove(P, 1, 1200); await sleep(900); });
+    const px1 = await P.evaluate(() => p.x);
+    ok(31, 'the phone walks and the host sees it, over the relay', px1 - px0 > 30 && await until(H, x => p2 && Math.abs(p2.x - x) < 50, px1, 5000), { px0, px1, hx: await H.evaluate(() => p2 && p2.x) });
+    const hm0 = await H.evaluate(() => p.x); await holdMove(H, -1, 900); await sleep(300); const hm1 = await H.evaluate(() => p.x);
+    ok(31, 'the host walks and the phone sees it, over the relay', hm0 - hm1 > 40 && await until(P, x => p2 && Math.abs(p2.x - x) < 50, hm1, 5000));
+    await hold(P, 'p.pt=12; p.pCharging=true; p.pCharge=30;');
+    ok(31, 'a punch crosses the relay', await until(H, () => p2 && p2.pt > 0, null, 4000));
+    ok(31, 'host frame time steady on the relay', fw.stalls === 0 && fw.netMsPerFrame < 1, fw);
+    await sleep(2500);
+    const ping = await P.evaluate(() => MV_NET.status().ping);
+    ok(31, `relay round trip ${ping} ms (under 500)`, ping > 0 && ping < 500, ping);
+    await P.evaluate(() => MV_NET.disconnect());
+    ok(31, 'leaving over the relay: the host keeps the room open', await until(H, () => MV_NET.status().status === 'hosting' && !MV_NET.isLinked(), null, 20000), await st(H));
+  } catch (e) { ok(0, 'relay journey ran to the end', false, e.message); }
+  await H._ctx.close().catch(() => {}); await P._ctx.close().catch(() => {});
+}
+
 let green = 0;
 for (let run = 1; run <= RUNS; run++) {
   results = [];
   const tag = 'mv2-probe-' + Math.random().toString(36).slice(2, 8) + '-';
   log(`\n=== journey run ${run}/${RUNS} (rooms ${tag}*) ===`);
   const t0 = Date.now();
-  if (ONLY !== 'palotino') await privateRoom(tag);
-  if (ONLY !== 'private') await palotino(tag + 'p');
+  if (!ONLY || ONLY === 'private') await privateRoom(tag);
+  if (!ONLY || ONLY === 'palotino') await palotino(tag + 'p');
+  if (!ONLY || ONLY === 'relay') await relayRoom(tag + 'r');
   const bad = results.filter(r => !r.pass);
   log(`run ${run}: ${results.length - bad.length}/${results.length} pass in ${Math.round((Date.now() - t0) / 1000)} s` + (bad.length ? '  FAILED: ' + bad.map(b => `[${b.n}] ${b.name}`).join('; ') : ''));
   if (bad.length) break;

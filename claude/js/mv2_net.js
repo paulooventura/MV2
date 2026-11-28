@@ -93,7 +93,8 @@
             code:st.code, ping:st.ping, buffered:buffered(), remoteHero:primaryLatest()?primaryLatest().h:null,
             remoteStage:primaryLatest()?primaryLatest().st:null, phase:phase(),
             seat:mySeat, peers:linkedCount(), maxPeers:MAX_PEERS, roster:rosterSnapshot(),
-            until:roomUntil||0, open:!!hostOpen, run:runId||0, stage:liveStage};
+            until:roomUntil||0, open:!!hostOpen, run:runId||0, stage:liveStage,
+            relay:openConns().some(function(c){ return !!c.relay; })};
   }
   function setStatus(s,d){
     st.status=s; st.detail=d||'';
@@ -267,11 +268,33 @@
     if(!pr||pr.destroyed){ scheduleRetry(1500); return; }
     if(!pr.open){ try{ pr.reconnect(); }catch(e){} scheduleRetry(1500); return; }
     if(conns.some(function(c){ return c&&!c.open; })) return;
+    var R=window.MV_RELAY, rcfg=CFG.relay||{};
+    if(R&&R.available()&&(rcfg.force||/[?&]relay=1/.test(location.search||''))){ startRelay(); return; }
     // Unordered: an ordered channel stalls on Android (Galaxy) and then the
     // phone's movement never arrives on the other screen.
     var dc=pr.connect(PREFIX+st.code,{reliable:false,serialization:'json',metadata:{v:3,id:MY_ID}});
     wireConn(dc,{timeout:ICE_ATTEMPT_MS, allowRetry:true, onRetry:function(){ scheduleRetry(1200); }});
     setStatus('joining', st.code==='PALOTINO'?'Walking into Palotino…':('Looking for room '+st.code+'… '+minsLeft(rejoinUntil)+' min left.'));
+    // Direct first. A network that blocks direct links never finishes this one: after a few
+    // seconds take the Supabase relay instead (everyone connects out to it, no TURN needed).
+    if(R&&R.available()){
+      if(relayTimer) clearTimeout(relayTimer);
+      relayTimer=setTimeout(function(){ relayTimer=null; if(st.role==='joiner'&&!st.linked&&conns.indexOf(dc)>=0&&!dc.open) startRelay(); }, rcfg.afterMs||8000);
+    }
+  }
+  var relayTimer=null, stopRelay=null;
+  function startRelay(){
+    var R=window.MV_RELAY; if(!R||!R.available()||st.role!=='joiner'||st.linked) return false;
+    var L=R.connect(PREFIX+st.code, MY_ID, 'host', {v:3,id:MY_ID});
+    if(!L) return false;
+    wireConn(L,{timeout:ICE_ATTEMPT_MS, allowRetry:true, onRetry:function(){ scheduleRetry(1200); }});
+    setStatus('joining','No direct link from this network. Taking the relay…');
+    return true;
+  }
+  // host: answer knocks that come through the relay too
+  function listenRelay(code){
+    var R=window.MV_RELAY; if(!R||!R.available()||stopRelay) return;
+    stopRelay=R.listen(PREFIX+code, 'host', function(L){ if(st.role==='host') wireConn(L); });
   }
   function leave(){
     disconnect();
@@ -284,7 +307,7 @@
   function voiceTargets(){
     var out=[], seen={}, mine=peer&&peer.id;
     function add(id, seat){
-      if(!id||id===mine||seen[id]) return;
+      if(!id||id===mine||seen[id]||/^relay:/.test(id)) return;   // no voice over the relay (it carries no audio)
       seen[id]=1;
       out.push({id:id, seat:seat|0});
     }
@@ -302,6 +325,8 @@
     try{ sendAll({t:'bye', seat:mySeat}); }catch(e){}
     closeAllConns();
     try{ if(peer) peer.destroy(); }catch(e){}
+    if(relayTimer){ clearTimeout(relayTimer); relayTimer=null; }
+    if(stopRelay){ try{ stopRelay(); }catch(e){} stopRelay=null; }
     peer=null; st.role=null; st.code=''; hostTries=0; joinTries=0; mySeat=0; roster={}; sessCol=''; locCache=null;
     hostOpen=false; reviving=false; liveStage=null; runId=0; seenGen=0; wantGo=false;
     setStatus('offline','');
@@ -597,7 +622,7 @@
         peer=pr; st.code=code;
         setStatus('opening','Opening room…');
         var marked=false;
-        pr.on('open',function(){ if(peer!==pr) return; hostTries=0; hostOpen=true; setStatus('hosting',hostWaitingCopy()); if(wantGo) beginShared(liveStage||'1.1'); if(!marked){ marked=true; res({code:code}); } });
+        pr.on('open',function(){ if(peer!==pr) return; hostTries=0; hostOpen=true; listenRelay(code); setStatus('hosting',hostWaitingCopy()); if(wantGo) beginShared(liveStage||'1.1'); if(!marked){ marked=true; res({code:code}); } });
         pr.on('connection',function(c){ if(peer===pr) wireConn(c); });
         pr.on('call',function(call){ fire('call',call); });
         pr.on('disconnected',function(){
@@ -1422,7 +1447,7 @@
     remote:function(){ return primaryLatest(); }, hello:function(){ return primaryHello(); },
     peer:function(){ return peer; },
     // voice still pairs the first open conn (TODO multi-voice)
-    remoteId:function(){ var o=openConns(); return o[0]?o[0].peer:null; },
+    remoteId:function(){ var o=openConns().filter(function(c){ return !c.relay; }); return o[0]?o[0].peer:null; },
     voiceTargets:voiceTargets,
     owners:function(){ return own; }, base:function(){ return base; },
     joinLink:joinLink, normCode:normCode, CODE_LEN:CODE_LEN, myId:MY_ID,
