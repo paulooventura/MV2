@@ -133,7 +133,10 @@
   let was2P=false;
   function watch(){
     try{
-      const now=typeof _playerCount!=='undefined'&&_playerCount===2&&typeof _gameState!=='undefined'&&_gameState==='game'&&!(window.MV_NET&&typeof MV_NET.isLinked==='function'&&MV_NET.isLinked());
+      // Online rooms (including a solo host waiting for friends) are not local
+      // couch co-op, even when the authority runs two actors internally.
+      const inRoom=!!(window.MV_NET&&typeof MV_NET.role==='function'&&MV_NET.role());
+      const now=typeof _playerCount!=='undefined'&&_playerCount===2&&typeof _gameState!=='undefined'&&_gameState==='game'&&!inRoom&&!(window.MV_NET&&typeof MV_NET.isLinked==='function'&&MV_NET.isLinked());
       if(now&&!was2P&&!shownThisSession&&!open) openUi();
       was2P=now;
     }catch(e){}
