@@ -219,7 +219,11 @@
     pl.x=nx; pl.y=ny; stats.fixed++; stats.depen++; stats.last={kind:'hero',from:[Math.round(r.x),Math.round(r.y)],to:[Math.round(nx),Math.round(ny)]};
     r.x=nx; r.y=ny; r.ok=true;
   }
-  B.tunnelGuard=function(){ guard(); guardHero(p); if(typeof p2!=='undefined'&&p2) guardHero(p2); };
+  B.tunnelGuard=function(){ guard(); guardHero(p); if(typeof p2!=='undefined'&&p2){
+      if(p2._netPuppet){                                  // an online rider's copy: its x/y come from the network, the rider's own game guards him. Never move it, only count it
+        if(heroHit(p2,p2.x,p2.y)) stats.puppetRock=(stats.puppetRock||0)+1; else stats.puppetRock=0;
+      }else guardHero(p2);
+    } };
 
   const _up=window.update;
   window.update=function(){
