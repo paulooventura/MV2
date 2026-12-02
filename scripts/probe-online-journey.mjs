@@ -306,6 +306,11 @@ async function privateRoom(prefix) {
     ok(18, 'seat 3 follows into the stage, all three see each other', await inStage(Q, '1.1') && await until(H, () => MV_NET.extras().length === 1 && p2 && p2._netPuppet, null, 15000) && await until(Q, () => p2 && p2._netPuppet && MV_NET.extras().length === 1, null, 15000),
       { H: await H.evaluate(() => ({ p2: p2 && p2._netSeat, ex: MV_NET.extras().map(e => e._netSeat) })), Q: await st(Q) });
 
+    // ── one world: a foe that died stays dead for a rider who comes back, and they come back where they stood ──
+    await H.evaluate(() => { if (typeof KDROP !== 'undefined' && KDROP[0]) KDROP[0].got = true; });
+    ok(30, 'a knowl seed one rider takes is taken for the other', await until(Q, () => KDROP[0] && KDROP[0].got === true, null, 8000));
+    const qpos = await Q.evaluate(() => ({ x: p.x, y: p.y }));
+    await sleep(600);
     // ── the 15-minute window (host clock moved forward) ──
     await Q.evaluate(() => MV_NET.disconnect());
     await until(H, () => MV_NET.status().peers === 2, null, 15000);
@@ -313,6 +318,9 @@ async function privateRoom(prefix) {
     await H.evaluate(() => { window.__warp += MV_NET.status().until - Date.now() - 60000; });
     await boot(Q, pub.search); await until(Q, () => MV_NET_UI.isOpen(), null, 20000); await press(Q, '#mvNetGo');
     ok(28, 'with 1 minute left a rider still gets in (and gets the held seat back)', await until(Q, () => MV_NET.isLinked() && MV_NET.seat() === 2, null, 45000), await st(Q));
+    ok(30, 'a rider who comes back is in the same stage, not sent to the gate', await until(Q, () => MV_NET.isLinked() && _gameState === 'game' && !MV_BETA.loading , null, 45000) && await until(Q, p0 => Math.abs(p.x - p0.x) < 140, qpos, 20000), { qpos, now: await Q.evaluate(() => ({ x: p.x, y: p.y })) });
+    const foeOk = await until(Q, () => KDROP[0] && KDROP[0].got === true, null, 15000);
+    ok(30, 'and it is still taken for the rider who came back', foeOk, { q: await Q.evaluate(() => ({ got: KDROP[0] && KDROP[0].got })), host: await H.evaluate(() => ({ got: KDROP[0] && KDROP[0].got })) });
     await Q.evaluate(() => MV_NET.disconnect());
     await until(H, () => MV_NET.status().peers === 2, null, 15000);
     // the clock ran out a minute ago

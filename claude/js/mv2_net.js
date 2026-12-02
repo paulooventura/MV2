@@ -66,6 +66,42 @@
   var lastSend=0, lastFat=0, lastEnemy=0, lastPing=0, sendSeq=0;
   var myEpoch=0, lastStage=null, followUntil=0, followEpoch=-1, base=0, baseStage=null;
   var own='', remEn={};
+  // One world per room. Every screen hears every world event (any stage) and keeps the latest per object,
+  // so a player who enters a stage later (or comes back from a pause/blink) finds it as the others left it.
+  var ledger={}, replayAt=0, replayN=0, leaderV=0, returnPos=null;
+  function ledgerFor(stage){ return ledger[stage]||(ledger[stage]={ev:{}, doors:{}, traps:{}, crates:{}}); }
+  function ledgerPut(pk){
+    if(!pk||pk.t!=='w') return;
+    var stage=pk.stage!=null?pk.stage:pk.st; if(!stage) return;
+    var L=ledgerFor(stage), i, d;
+    if(pk.kind==='snap'){
+      if(pk.doors) for(i=0;i<pk.doors.length;i++){ d=pk.doors[i]; if(d&&d.id!=null) L.doors[d.id]=d; }
+      if(pk.traps) for(i=0;i<pk.traps.length;i++){ d=pk.traps[i]; if(d&&d.id!=null) L.traps[d.id]=d; }
+      if(pk.crates) for(i=0;i<pk.crates.length;i++){ d=pk.crates[i]; if(d) L.crates[d.cell!=null?d.cell:d.item]=d; }
+      return;
+    }
+    if(pk.kind==='drop') return;
+    var key=worldKey(pk)||(pk.kind==='foe'?'f:'+pk.i:'');
+    if(!key) return;
+    L.ev[key]=pk;
+    // an event is newer than the snapshot entry for the same door/trap: drop the older copy
+    if(pk.kind==='door') delete L.doors[pk.id];
+    if(pk.kind==='trap') delete L.traps[pk.id];
+  }
+  function replayLedger(){
+    var sid=stageId(), L=sid&&ledger[sid]; if(!L||!inGame()||loading()) return;
+    var snap={t:'w', kind:'snap', st:sid, stage:sid, doors:[], traps:[], crates:[]}, k;
+    for(k in L.doors) snap.doors.push(L.doors[k]);
+    for(k in L.traps) snap.traps.push(L.traps[k]);
+    for(k in L.crates) snap.crates.push(L.crates[k]);
+    if(snap.doors.length||snap.traps.length||snap.crates.length) onWorld(snap);
+    for(k in L.ev) onWorld(L.ev[k]);
+  }
+  function stageLeader(){
+    var hs=allHeroes(), m=mySeat|0;
+    for(var i=0;i<hs.length;i++){ var s=hs[i].seat|0; if(s>=0&&s<m) m=s; }
+    return m;
+  }
   var extras=[]; // puppet actors for seats beyond the first remote (p2)
   // The host's run id. A local stage with the same name is still a different instance until this matches.
   var liveStage=null, runId=0, seenGen=0;
@@ -236,7 +272,7 @@
   }
 
   function resetGame(){
-    remotes={}; seatsVer++; remShots=[]; remShotAt=0; own=''; remEn={}; base=0; baseStage=null;
+    ledger={}; returnPos=null; remotes={}; seatsVer++; remShots=[]; remShotAt=0; own=''; remEn={}; base=0; baseStage=null;
     myEpoch=0; lastStage=null; followUntil=0; followEpoch=-1;
     toldTimeline=false; lastPhase='offline'; extras=[];
   }
@@ -461,7 +497,10 @@
         // Reserve the seat immediately so the next guest does not steal it.
         upsertRoster(seat, {id:'pending', role:'joiner', seat:seat, nm:'…', col:'yellow', hat:'gaucho', hero:'mind'});
         upsertRoster(0, Object.assign({id:MY_ID, role:'host'}, myIdPack, {seat:0, hero:heroName()}));
-        sendOne(c,{t:'seat', seat:seat, max:MAX_PEERS, roster:rosterSnapshot(), until:roomUntil, go:liveStage, gen:runId||0, h:heroName()});
+        var back=remotes[seat]&&remotes[seat].latest, pos=null;
+        if(back&&back.st&&back.a&&back.a.length>1) pos={st:back.st, x:+back.a[0]||0, y:+back.a[1]||0};
+        sendOne(c,{t:'seat', seat:seat, max:MAX_PEERS, roster:rosterSnapshot(), until:roomUntil, go:liveStage, gen:runId||0, h:heroName(), pos:pos});
+        try{ sendOne(c,{t:'led', d:ledger}); }catch(e){}
         setStatus('connected','In the room · '+peerCount()+'/'+MAX_PEERS+'. Pick heroes; extras pick crayon, name and hat.');
       }else{
         if(joinResolve){ var fn=joinResolve; joinResolve=null; try{ fn({code:st.code}); }catch(e){} }
@@ -792,7 +831,8 @@
       case 'seat':
         mySeat=pk.seat|0;
         if(pk.until!=null) roomUntil=+pk.until||0;
-        if(pk.go&&st.role!=='host') followStage(pk.go, 15, pk.h||null, pk.gen|0);
+        if(pk.pos&&pk.pos.st) returnPos=pk.pos;
+        if(pk.go&&st.role!=='host') followStage((pk.pos&&pk.pos.st)||pk.go, 15, pk.h||null, pk.gen|0);
         if(pk.roster) pk.roster.forEach(function(r){ upsertRoster(r.seat,r); });
         // One colour per rider: if mine is already in the room, take the first free one (this session only).
         delete roster[String(mySeat)];
@@ -844,6 +884,16 @@
         setStatus('error','That room is full ('+(pk.max||MAX_PEERS)+' players).');
         try{ if(fromConn) fromConn.close(); }catch(e){}
         return;
+      case 'led':
+        (function(){
+          var d=pk.d||{};
+          Object.keys(d).forEach(function(stg){
+            var L=ledgerFor(stg), o=d[stg]||{};
+            ['ev','doors','traps','crates'].forEach(function(g){ var src=o[g]||{}; Object.keys(src).forEach(function(k){ if(L[g][k]==null) L[g][k]=src[k]; }); });
+          });
+          replayAt=Date.now()+200; replayN=0;
+        })();
+        break;
       case 'bye': break;
       case 'go':
         if(st.role==='host') break;
@@ -887,7 +937,7 @@
       case 'e': onEnemies(pk); if(st.role==='host') relay(fromConn, pk); break;
       case 'hit': if(actFresh(pk)) onHit(pk); if(st.role==='host') relay(fromConn, pk); break;
       case 'phit': if(actFresh(pk)) onPlayerHit(pk); if(st.role==='host') relay(fromConn, pk); break;
-      case 'w': if(actFresh(pk)) onWorld(pk); if(st.role==='host') relay(fromConn, pk); break;
+      case 'w': ledgerPut(pk); if(actFresh(pk)) onWorld(pk); if(st.role==='host') relay(fromConn, pk); break;
       case 'wreq': sendWorldSnap(); break;
     }
     fire(pk.t,pk);
@@ -1157,7 +1207,7 @@
     if(sid!==lastStage){
       if(followEpoch>=0){ myEpoch=followEpoch; followEpoch=-1; }
       else myEpoch=Math.max(myEpoch,primaryLatest()?(+primaryLatest().se||0):0)+1;
-      lastStage=sid;
+      lastStage=sid; replayAt=Date.now()+400; replayN=0;
     }
     if(sid!==baseStage){ baseStage=sid; base=(typeof ENEMS!=='undefined')?ENEMS.length:0; own=''; remEn={}; }
   }
@@ -1176,7 +1226,7 @@
     if(mine===latest.st) return;
     if(gs()==='splash'){ try{ document.dispatchEvent(new MouseEvent('click',{bubbles:true})); }catch(e){} return; }
     var pe=+latest.se||0;
-    if(mine&&!(pe>myEpoch||(pe===myEpoch&&st.role==='joiner'))) return;
+    if(mine) return;   // each player walks their own levels; only someone not in a stage follows
     followUntil=now+2500; followEpoch=pe;
     if(!inGame()) followStage(latest.st,latest.cm,latest.h,gen);
     else if(typeof window.startBetaLab==='function') window.startBetaLab(latest.st,latest.cm).catch(function(e){ console.error('net follow load',e); });
@@ -1185,6 +1235,9 @@
     stage=stage||'1.1';
     gen=gen|0;
     if(gen&&seenGen===gen&&(loading()||(inGame()&&stageId()===stage))) return;
+    // Same room, new generation number (the host's link blinked): nobody who is already playing
+    // is sent back to the gate. A generation only starts a stage for someone who is not in one.
+    if(gen&&seenGen&&inGame()&&!loading()){ seenGen=gen; runId=gen; return; }
     if(gen){ seenGen=gen; runId=gen; }
     liveStage=stage;
     followUntil=Date.now()+2500;
@@ -1234,6 +1287,7 @@
         _heroChoice=(ID?ID.defaultHeroForSeat(mySeat):'mind');
       }
       _playerCount=1;
+      if(!returnPos) ledger={};
       if(window.MV_SIBLING) MV_SIBLING.on=false;
       if(window.MV_NET_UI&&MV_NET_UI.isOpen()) MV_NET_UI.hide();
       try{ _stopBGM('title'); _stopBGM('story'); }catch(e){}
@@ -1242,12 +1296,16 @@
       if(b){ b.saves={}; b.isoOwned=false; b.popupSeen={}; if(b.newRun) b.newRun(); b.progress=0; b.results=null; b.popup=null; b.trans=null; }
       window.startBetaLab(stage,mask|0,{fresh:true}).then(function(){
         try{ if(typeof p!=='undefined'&&p&&ID) ID.applyToActor(p, localIdentity()); }catch(e){}
+        try{
+          if(returnPos&&returnPos.st===stage&&typeof p!=='undefined'&&p){ p.x=returnPos.x; p.y=returnPos.y; p.vx=0; p.vy=0; }
+          returnPos=null;
+        }catch(e){}
       }).catch(function(e){ console.error('net join load',e); });
     }catch(e){ console.error('net launchJoin',e); }
   }
 
   function me(){ return String(mySeat|0); }
-  function ownerOf(i){ return own.charAt(i)||'0'; }
+  function ownerOf(i){ return own.charAt(i)||String(leaderV|0); }
   function cx(o){ return (+o.x||0)+(+o.w||64)/2; }
   function cy(o){ return (+o.y||0)+(+o.h||88)/2; }
   function allHeroes(){
@@ -1258,11 +1316,11 @@
     return list;
   }
   function computeOwners(){
-    if(st.role!=='host') return;
+    if(leaderV!==(mySeat|0)) return;
     var heroes=allHeroes(), s='';
     for(var i=0;i<base&&i<ENEMS.length;i++){
       var e=ENEMS[i], cur=ownerOf(i);
-      if(!e||heroes.length<2){ s+=cur||'0'; continue; }
+      if(!e||heroes.length<2){ s+=(heroes.length<2?me():(cur||'0')); continue; }
       var best=cur, bestD=1e12, curD=1e12;
       for(var h=0;h<heroes.length;h++){
         var d=Math.hypot(cx(e)-cx(heroes[h].pl),cy(e)-cy(heroes[h].pl));
@@ -1284,12 +1342,12 @@
       list.push([i,String(e.type||''),pack(e,EN_F)]);
     }
     var pk={t:'e', st:stageId(), n:base, l:list, seat:mySeat};
-    if(st.role==='host') pk.o=own;
+    if(leaderV===(mySeat|0)) pk.o=own;
     sendState(pk);
   }
   function onEnemies(pk){
     if(!inGame()||pk.st!==stageId()) return;
-    if(st.role==='joiner'&&typeof pk.o==='string') own=pk.o;
+    if(typeof pk.o==='string'&&leaderV!==(mySeat|0)&&(pk.seat|0)===leaderV) own=pk.o;
     var now=Date.now();
     for(var j=0;j<pk.l.length;j++){ var r=pk.l[j]; remEn[r[0]]={ty:r[1],a:r[2],rx:now}; }
   }
@@ -1322,8 +1380,7 @@
       try{
         if(!remoteHit&&st.linked&&inGame()&&typeof ENEMS!=='undefined'&&e&&e.alive){
           var i=ENEMS.indexOf(e);
-          var latest=primaryLatest();
-          if(i>=0&&i<base&&ownerOf(i)!==me()&&latest&&latest.st===stageId()){
+          if(i>=0&&i<base&&ownerOf(i)!==me()){
             remember({t:'hit', st:stageId(), i:i, ty:String(e.type||''), d:dmg, fx:fx, fy:fy, k:kb, seat:mySeat});
             e.hitF=14;
             try{ if(fx!=null&&fy!=null&&typeof _enemyHitKnock==='function') _enemyHitKnock(e,fx,fy,dmg,kb==null?1:kb); }catch(_e){}
@@ -1388,6 +1445,7 @@
     ev.t='w'; ev.stage=stageId(); ev.seat=mySeat;
     if(timer!=null&&ev.dt==null) ev.dt=timer;
     noteWorld(worldKey(ev));
+    ledgerPut(ev);
     return remember(ev);
   }
   function applyKnowl(pk){
@@ -1408,6 +1466,13 @@
         if(typeof kTotal!=='undefined'&&kTotal>0&&kColl>=kTotal) goalOpen=true;
       }
     }catch(e){}
+  }
+  function applyFoe(pk){
+    if(typeof ENEMS==='undefined'||!ENEMS) return;
+    var e=ENEMS[pk.i|0];
+    if(!e||String(e.type||'')!==pk.ty||e.alive===false) return;
+    noteWorld('f:'+(pk.i|0));
+    e.alive=false; e.hp=0; e._netDeadTold=1;
   }
   function applyBlock(pk){
     if(typeof BWALLS==='undefined'||!BWALLS) return;
@@ -1450,6 +1515,7 @@
       else if(pk.kind==='trap'&&window.MV_DOORS&&MV_DOORS.netApplyTrap){ noteWorld('t:'+pk.id); MV_DOORS.netApplyTrap(pk); }
       else if(pk.kind==='crate'&&window.MV_BETA&&MV_BETA.netApplyCrate){ noteWorld('c:'+(pk.cell!=null?pk.cell:pk.item)); MV_BETA.netApplyCrate(pk); }
       else if(pk.kind==='crateTake'&&window.MV_BETA&&MV_BETA.netApplyCrateTake){ noteWorld('c:'+(pk.cell!=null?pk.cell:pk.item)); MV_BETA.netApplyCrateTake(pk); }
+      else if(pk.kind==='foe') applyFoe(pk);
       else if(pk.kind==='knowl') applyKnowl(pk);
       else if(pk.kind==='block') applyBlock(pk);
       else if(pk.kind==='drop') applyDrop(pk);
@@ -1574,6 +1640,11 @@
     maybeFollow();
     pumpActs();
     if(!inGame()||!pl) return;
+    leaderV=stageLeader();
+    if(replayAt&&now>=replayAt&&!loading()){
+      try{ replayLedger(); }catch(e){}
+      replayN++; replayAt=replayN<8?now+1200:0;
+    }
     // apply local identity once in-stage
     try{ applyMine(pl); }catch(e){}
     syncPuppets();
@@ -1637,7 +1708,7 @@
     inTimeline:inTimeline, phase:phase, drawExtras:drawExtras,
     onStatus:onStatus, onPacket:onPacket, sendPacket:send,
     tick:tick, applyVisual:applyVisual,
-    emitWorld:emitWorld, _applyingWorld:false,
+    emitWorld:emitWorld, _applyingWorld:false, _replay:function(){ replayLedger(); }, _ledger:function(){ return JSON.stringify(ledger).slice(0,400); },
     remote:function(){ return primaryLatest(); }, hello:function(){ return primaryHello(); },
     peer:function(){ return peer; },
     // voice still pairs the first open conn (TODO multi-voice)
