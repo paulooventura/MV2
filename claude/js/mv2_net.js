@@ -68,7 +68,7 @@
   var own='', remEn={};
   // One world per room. Every screen hears every world event (any stage) and keeps the latest per object,
   // so a player who enters a stage later (or comes back from a pause/blink) finds it as the others left it.
-  var ledger={}, replayAt=0, replayN=0, leaderV=0, returnPos=null;
+  var lastLead=0, ledger={}, replayAt=0, replayN=0, leaderV=0, returnPos=null;
   function ledgerFor(stage){ return ledger[stage]||(ledger[stage]={ev:{}, doors:{}, traps:{}, crates:{}}); }
   function ledgerPut(pk){
     if(!pk||pk.t!=='w') return;
@@ -97,8 +97,34 @@
     if(snap.doors.length||snap.traps.length||snap.crates.length) onWorld(snap);
     for(k in L.ev) onWorld(L.ev[k]);
   }
+  // A rider who paused (or whose link blinked) sends nothing: their body stays where it was, but they
+  // must not own foes or lead the stage, or those foes freeze on every other screen.
+  function liveHeroes(){
+    var now=Date.now();
+    return allHeroes().filter(function(h){
+      var s=h.seat|0; if(s===(mySeat|0)) return true;
+      var b=remotes[s]; return !b||!b.lastIn||now-b.lastIn<1500;
+    });
+  }
+  // Laitu wanders on his own clock, so each screen had him somewhere else. The stage leader's Laitu is
+  // the real one; the others copy where he is and which way he faces.
+  var laituNet=null, lastLaitu=0;
+  function sendLaitu(now){
+    var L=B()&&B().laitu; if(!L||leaderV!==(mySeat|0)||now-lastLaitu<100) return;
+    lastLaitu=now;
+    sendState({t:'l', st:stageId(), seat:mySeat, x:r1(L.x), dir:L.dir|0, face:L.face|0, mv:L.moving?1:0, sp:r1(L.stepT||0), met:L.met?1:0, ln:L.line|0});
+  }
+  function followLaitu(){
+    var L=B()&&B().laitu;
+    if(!L||!laituNet||leaderV===(mySeat|0)||laituNet.st!==stageId()||Date.now()-laituNet.at>1500) return;
+    L.pause=9999;                       // his own wander stays still; the leader's Laitu moves him
+    L.x+=(laituNet.x-L.x)*(Math.abs(laituNet.x-L.x)>200?1:0.4);
+    L.dir=laituNet.dir||L.dir; L.moving=!!laituNet.mv; L.stepT=laituNet.sp;
+    if(laituNet.mv) L.face=laituNet.face||L.dir;
+    if(laituNet.met) L.met=true;
+  }
   function stageLeader(){
-    var hs=allHeroes(), m=mySeat|0;
+    var hs=liveHeroes(), m=mySeat|0;
     for(var i=0;i<hs.length;i++){ var s=hs[i].seat|0; if(s>=0&&s<m) m=s; }
     return m;
   }
@@ -909,7 +935,7 @@
           var seat=pk.seat!=null?pk.seat|0:1;
           if(seat===mySeat) return;
           if(pk.until!=null&&st.role!=='host') roomUntil=+pk.until||0;
-          var b=remBucket(seat);
+          var b=remBucket(seat); b.lastIn=Date.now();
           // The channel is unordered (Build 477): a late packet must never move the hero back.
           // (a big step back is a reloaded page starting its count again, not a late packet)
           if(pk.q!=null){ var dq=(b.q==null)?1:(pk.q|0)-b.q; if(dq<=0&&dq>-50) return; b.q=pk.q|0; }
@@ -937,6 +963,7 @@
       case 'e': onEnemies(pk); if(st.role==='host') relay(fromConn, pk); break;
       case 'hit': if(actFresh(pk)) onHit(pk); if(st.role==='host') relay(fromConn, pk); break;
       case 'phit': if(actFresh(pk)) onPlayerHit(pk); if(st.role==='host') relay(fromConn, pk); break;
+      case 'l': if((pk.seat|0)!==(mySeat|0)){ laituNet={st:pk.st,x:+pk.x||0,dir:pk.dir|0,face:pk.face|0,mv:pk.mv|0,sp:+pk.sp||0,met:pk.met|0,at:Date.now()}; } if(st.role==='host') relay(fromConn, pk); break;
       case 'w': ledgerPut(pk); if(actFresh(pk)) onWorld(pk); if(st.role==='host') relay(fromConn, pk); break;
       case 'wreq': sendWorldSnap(); break;
     }
@@ -1317,7 +1344,7 @@
   }
   function computeOwners(){
     if(leaderV!==(mySeat|0)) return;
-    var heroes=allHeroes(), s='';
+    var heroes=liveHeroes(), s='';
     for(var i=0;i<base&&i<ENEMS.length;i++){
       var e=ENEMS[i], cur=ownerOf(i);
       if(!e||heroes.length<2){ s+=(heroes.length<2?me():(cur||'0')); continue; }
@@ -1640,7 +1667,7 @@
     maybeFollow();
     pumpActs();
     if(!inGame()||!pl) return;
-    leaderV=stageLeader();
+    if(now-lastLead>=100){ lastLead=now; leaderV=stageLeader(); }
     if(replayAt&&now>=replayAt&&!loading()){
       try{ replayLedger(); }catch(e){}
       replayN++; replayAt=replayN<8?now+1200:0;
@@ -1659,13 +1686,35 @@
     }
     if(now-lastEnemy>=ENEMY_MS&&!loading()){ lastEnemy=now; computeOwners(); sendEnemies(); }
     if(st.role==='host'&&now-lastWorldSnap>=WORLD_SNAP_MS&&!loading()){ lastWorldSnap=now; sendWorldSnap(); }
+    try{ sendLaitu(now); followLaitu(); }catch(e){}
     applyEnemies();
   }
   function applyVisual(){
     if(!st.linked||!inGame()) return;
     syncPuppets();
+    try{ followLaitu(); }catch(e){}
     applyEnemies();
   }
+
+  // The screen stays on while a match is on (online or not): the device never dims or sleeps under a
+  // player. Only the player leaving the game (or closing the app) ends it.
+  var wakeSent=null, wakeBusy=false;
+  function wantAwake(){ try{ return gs()==='game'||st.linked; }catch(e){ return false; } }
+  function keepAwake(){
+    try{
+      var want=wantAwake();
+      if(want&&!wakeSent&&!wakeBusy&&navigator.wakeLock&&document.visibilityState==='visible'){
+        wakeBusy=true;
+        navigator.wakeLock.request('screen').then(function(s){
+          wakeBusy=false; wakeSent=s;
+          s.addEventListener('release',function(){ if(wakeSent===s) wakeSent=null; });
+        }).catch(function(){ wakeBusy=false; });
+      }else if(!want&&wakeSent){ var s0=wakeSent; wakeSent=null; try{ s0.release(); }catch(e){} }
+    }catch(e){}
+  }
+  setInterval(keepAwake,2000);
+  document.addEventListener('visibilitychange',function(){ if(document.visibilityState==='visible') keepAwake(); });
+  window.addEventListener('pointerdown',keepAwake,{passive:true});
 
   var lastTick=0;
   setInterval(function(){

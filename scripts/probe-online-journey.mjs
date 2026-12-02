@@ -306,6 +306,15 @@ async function privateRoom(prefix) {
     ok(18, 'seat 3 follows into the stage, all three see each other', await inStage(Q, '1.1') && await until(H, () => MV_NET.extras().length === 1 && p2 && p2._netPuppet, null, 15000) && await until(Q, () => p2 && p2._netPuppet && MV_NET.extras().length === 1, null, 15000),
       { H: await H.evaluate(() => ({ p2: p2 && p2._netSeat, ex: MV_NET.extras().map(e => e._netSeat) })), Q: await st(Q) });
 
+    // ── each rider walks their own level ──
+    await Q.evaluate(() => { window.startBetaLab('1.2', 15, { fresh: true }); });
+    ok(31, 'one rider can be in 1.2 while the other stays in 1.1 (nobody is pulled along)', await until(Q, () => MV_BETA.stageId === '1.2' && !MV_BETA.loading, null, 40000) && (await sleep(3500), await H.evaluate(() => MV_BETA.stageId === '1.1' && !MV_BETA.loading)), { H: await st(H), Q: await st(Q) });
+    const sees = pg => pg.evaluate(() => ({ p2: !!(p2 && p2._netPuppet), ex: MV_NET.extras().length, stage: MV_BETA.stageId, rst: MV_NET.remote() && MV_NET.remote().st, rgs: MV_NET.remote() && MV_NET.remote().gs, ld: MV_BETA.loading, gs: _gameState }));
+    const seeH = await sees(H), seeQ = await sees(Q);
+    ok(31, 'riders in different levels do not see each other (the host still sees the other rider in 1.1)', seeH.p2 && !seeH.ex && !seeQ.p2 && !seeQ.ex, { seeH, seeQ });
+    ok(31, 'the rider alone in 1.2 runs their own foes', await Q.evaluate(() => { const o = MV_NET.owners(); return !o || [...o].every(c => c === String(MV_NET.seat())); }), await Q.evaluate(() => MV_NET.owners()));
+    await Q.evaluate(() => { window.startBetaLab('1.1', 15, { fresh: true }); });
+    ok(31, 'and back in 1.1 they meet again', await until(Q, () => MV_BETA.stageId === '1.1' && !MV_BETA.loading, null, 40000) && await until(H, () => p2 && p2._netPuppet, null, 20000));
     // ── one world: a foe that died stays dead for a rider who comes back, and they come back where they stood ──
     await H.evaluate(() => { if (typeof KDROP !== 'undefined' && KDROP[0]) KDROP[0].got = true; });
     ok(30, 'a knowl seed one rider takes is taken for the other', await until(Q, () => KDROP[0] && KDROP[0].got === true, null, 8000));
@@ -356,6 +365,22 @@ async function palotino(prefix) {
     const Q = await newPlayer('phone', prefix, 'phone2'); pages.push(Q);
     await boot(Q); await openOnline(Q); await press(Q, '#mvNetPaloBtn');
     ok(18, 'a rider walking into a running Palotino lands in the stage', await until(Q, () => MV_NET.isLinked(), null, 45000) && await inStage(Q, '1.1') && await until(Q, () => p2 && p2._netPuppet, null, 15000), await st(Q));
+    // three riders: every one sees the other two, and sees them move
+    const seeAll = pg => pg.evaluate(() => ({ p2: !!(p2 && p2._netPuppet), ex: MV_NET.extras().length, seats: [p2 && p2._netSeat, ...MV_NET.extras().map(e => e._netSeat)] }));
+    await sleep(2500);
+    const three = { H: await seeAll(H), P: await seeAll(P), Q: await seeAll(Q) };
+    ok(32, 'Palotino with 3 riders: each screen shows the other two', [three.H, three.P, three.Q].every(v => v.p2 && v.ex === 1), three);
+    const pOn = async (pg, seat) => pg.evaluate(seat => { const l = [p2, ...MV_NET.extras()].find(a => a && a._netSeat === seat); return l ? Math.round(l.x) : null; }, seat);
+    await sleep(3000);
+    const lx = async pg => pg.evaluate(() => MV_BETA.laitu ? Math.round(MV_BETA.laitu.x) : null);
+    const lH = await lx(H), lP = await lx(P), lQ = await lx(Q);
+    ok(32, 'Laitu stands in the same place on all three screens', lH != null && Math.abs(lH - lP) < 30 && Math.abs(lH - lQ) < 30, { lH, lP, lQ });
+    const q0 = await pOn(Q, 1); await holdMove(P, 1, 1200); await sleep(600);
+    const q1 = await pOn(Q, 1), pxx = await P.evaluate(() => Math.round(p.x));
+    ok(32, 'rider 3 sees rider 2 walk, where rider 2 really is', q0 != null && q1 != null && q1 - q0 > 20 && Math.abs(q1 - pxx) < 60, { q0, q1, pxx });
+    await holdMove(Q, 1, 1000); await sleep(600);
+    const p0b = await pOn(P, 2), qxx = await Q.evaluate(() => Math.round(p.x));
+    ok(32, 'rider 2 sees rider 3 where rider 3 really is', p0b != null && Math.abs(p0b - qxx) < 60, { p0b, qxx });
   } catch (e) { ok(0, 'Palotino journey ran to the end', false, e.message); }
   for (const pg of pages) await pg._ctx.close().catch(() => {});
 
@@ -376,6 +401,7 @@ async function palotino(prefix) {
 // ?relay=1 makes the phone skip the direct link, as a blocking network would. The real Supabase
 // Realtime project carries every packet (a few thousand messages per run).
 async function relayRoom(prefix) {
+  const extra = [];
   const H = await newPlayer('pc', prefix, 'host'), P = await newPlayer('phone', prefix, 'phone');
   try {
     await boot(H);
@@ -403,13 +429,25 @@ async function relayRoom(prefix) {
     await hold(P, 'p.pt=12; p.pCharging=true; p.pCharge=30;');
     ok(31, 'a punch crosses the relay', await until(H, () => p2 && p2.pt > 0, null, 4000));
     ok(31, 'host frame time steady on the relay', fw.stalls === 0 && fw.netMsPerFrame < 1, fw);
+    // a third rider (direct link) joins while the second is on the relay: they must see each other too
+    const Q = await newPlayer('phone', prefix, 'phone2'); extra.push(Q);
+    await boot(Q); await openOnline(Q); await press(Q, '#mvNetJoinBtn'); await until(Q, () => MV_NET_UI.view() === 'join', null, 3000);
+    for (const ch of code) await Q.keyboard.press('Key' + ch);
+    ok(33, 'a third rider joins a room that has a relay rider in it', await until(Q, () => MV_NET.isLinked() && MV_NET.seat() === 2, null, 45000), await st(Q));
+    ok(33, 'the third rider follows into the stage', await inStage(Q, '1.1'), await st(Q));
+    await sleep(3000);
+    const see3 = pg => pg.evaluate(() => ({ p2: !!(p2 && p2._netPuppet), ex: MV_NET.extras().length }));
+    const all3 = { H: await see3(H), P: await see3(P), Q: await see3(Q) };
+    ok(33, 'relay rider and direct rider see each other, and the host', [all3.H, all3.P, all3.Q].every(v => v.p2 && v.ex === 1), all3);
     await sleep(2500);
     const ping = await P.evaluate(() => MV_NET.status().ping);
     ok(31, `relay round trip ${ping} ms (under 500)`, ping > 0 && ping < 500, ping);
+    await Q.evaluate(() => MV_NET.disconnect());
     await P.evaluate(() => MV_NET.disconnect());
     ok(31, 'leaving over the relay: the host keeps the room open', await until(H, () => MV_NET.status().status === 'hosting' && !MV_NET.isLinked(), null, 20000), await st(H));
   } catch (e) { ok(0, 'relay journey ran to the end', false, e.message); }
   await H._ctx.close().catch(() => {}); await P._ctx.close().catch(() => {});
+  for (const pg of extra) await pg._ctx.close().catch(() => {});
 }
 
 let green = 0;
