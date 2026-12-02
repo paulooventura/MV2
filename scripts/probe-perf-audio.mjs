@@ -28,6 +28,7 @@ const SECS = +arg('--secs', 40);
 const ONLY = (arg('--only', '') || '').split(',').filter(Boolean);
 const JSON_OUT = arg('--json', '');
 const ONLINE = process.argv.includes('--online');
+const ROOM = process.argv.includes('--room') ? Math.max(2, Math.min(6, +arg('--players', 4))) : 0;   // --room --players N: one private room, N riders (needs internet)
 const MIME = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.json': 'application/json', '.ldtk': 'application/json', '.css': 'text/css', '.png': 'image/png', '.jpg': 'image/jpeg', '.mp3': 'audio/mpeg', '.webm': 'video/webm', '.woff2': 'font/woff2', '.webmanifest': 'application/json', '.wav': 'audio/wav', '.ogg': 'audio/ogg' };
 // --before: serve the committed (HEAD) copy of every game script that differs from HEAD — an A/B on the same
 // machine in the same minute (this PC is busy; alternate --before and plain runs back to back)
@@ -43,10 +44,14 @@ const srv = createServer(async (req, res) => {
   try {
     let path = decodeURIComponent((req.url || '/').split('?')[0]); if (path === '/') path = '/index.html';
     const d = BEFORE.get(path) || await readFile(join(ROOT, path.replace(/^\//, '').replace(/\.\./g, '')));
-    res.writeHead(200, { 'Content-Type': MIME[extname(path)] || 'application/octet-stream', 'Cache-Control': 'no-store' }); res.end(d);
+    // byte ranges, like any real host: a streamed song can only be SEEKED when the server answers Range requests
+    const m = /bytes=(\d*)-(\d*)/.exec(req.headers.range || '');
+    if (m) { const a = m[1] ? +m[1] : d.length - +m[2], b = m[1] && m[2] ? +m[2] : d.length - 1;
+      res.writeHead(206, { 'Content-Type': MIME[extname(path)] || 'application/octet-stream', 'Content-Range': `bytes ${a}-${b}/${d.length}`, 'Accept-Ranges': 'bytes', 'Content-Length': b - a + 1, 'Cache-Control': 'no-store' }); res.end(d.subarray(a, b + 1)); return; }
+    res.writeHead(200, { 'Content-Type': MIME[extname(path)] || 'application/octet-stream', 'Accept-Ranges': 'bytes', 'Cache-Control': 'no-store' }); res.end(d);
   } catch { res.writeHead(404); res.end(); }
 });
-await new Promise((r) => srv.listen(ONLINE ? 8812 : 0, '127.0.0.1', r));
+await new Promise((r) => srv.listen(ONLINE || ROOM ? 8812 : 0, '127.0.0.1', r));
 const port = srv.address().port;
 const GPU = process.argv.includes('--swgl') ? [] : ['--use-angle=d3d11', '--enable-gpu', '--ignore-gpu-blocklist'];
 const browser = await chromium.launch({ headless: true, args: ['--mute-audio', '--autoplay-policy=no-user-gesture-required', '--use-fake-ui-for-media-stream', '--use-fake-device-for-media-stream', ...GPU] });
@@ -110,6 +115,7 @@ const pct = (a, p) => { if (!a.length) return 0; const s = [...a].sort((x, y) =>
 const scen = [
   { id: '1.1', stage: '1.1' }, { id: '1.2', stage: '1.2' }, { id: '1.3', stage: '1.3' }, { id: 'coop', stage: '1.1', coop: true },
   ...(ONLINE ? [{ id: 'online', stage: '1.1', online: true }] : []),
+  ...(ROOM ? [{ id: 'room', stage: '1.1', room: ROOM }] : []),
 ].filter((s) => !ONLY.length || ONLY.includes(s.id));
 
 async function bootPage(ctx) {
@@ -156,15 +162,16 @@ async function play(pg, secs, pauseAt) {
   }
   await pg.keyboard.up(keys[dir]);
 }
-async function measure(pg, secs, pauseAt) {
-  const cdp = await pg.context().newCDPSession(pg);
-  await cdp.send('Profiler.enable'); await cdp.send('Profiler.setSamplingInterval', { interval: 500 });
+async function measure(pg, secs, pauseAt, opt = {}) {
+  const prof = opt.profile !== false;
+  const cdp = prof ? await pg.context().newCDPSession(pg) : null;
+  if (cdp) { await cdp.send('Profiler.enable'); await cdp.send('Profiler.setSamplingInterval', { interval: 500 }); }
   await pg.evaluate(() => { __pa.wrapLoop(); __pa.t0 = performance.now(); __pa.on = true; });
-  await cdp.send('Profiler.start');
+  if (cdp) await cdp.send('Profiler.start');
   const align = await pg.evaluate(() => performance.now());
   await play(pg, secs, pauseAt);
   await pg.evaluate(() => { __pa.on = false; });          // stop recording before the profiler's own stop stalls the page
-  const { profile } = await cdp.send('Profiler.stop');
+  const { profile } = cdp ? await cdp.send('Profiler.stop') : { profile: { nodes: [], samples: [], timeDeltas: [], startTime: 0 } };
   const R = await pg.evaluate(() => { __pa.on = false; const R = __pa; return { hideCheck: R.hideCheck, iv: R.iv, work: R.work, upd: R.upd, drw: R.drw, long: R.long, music: R.music, late: R.late, rate: R.rate, rateBySrc: R.rateBySrc, pauses: R.pauses, restarts: R.restarts, waits: R.waits, suspends: R.suspends, ev: R.ev, acStates: [...new Set(R.acStates)] }; });
   // profile -> self time per script file (all / inside long frames), GC
   const byId = new Map(profile.nodes.map((n) => [n.id, n]));
@@ -188,7 +195,7 @@ async function measure(pg, secs, pauseAt) {
   const gaps = []; let g0 = null;
   for (const [t, names, want] of R.music) { if (want && !names) { if (g0 == null) g0 = t; } else { if (g0 != null && t - g0 >= 300) gaps.push([g0, t]); g0 = null; } }
   const tracks = [...new Set(R.music.map((m) => m[1]).filter(Boolean))];
-  await cdp.detach();
+  if (cdp) await cdp.detach();
   return {
     frames: { n: R.iv.length, fps: +(1000 / (R.iv.reduce((a, b) => a + b, 0) / Math.max(1, R.iv.length))).toFixed(1),
       interval: { p50: pct(R.iv, 0.5), p95: pct(R.iv, 0.95), p99: pct(R.iv, 0.99), max: pct(R.iv, 1) },
@@ -204,7 +211,46 @@ const out = {}; let bad = 0;
 for (const s of scen) {
   const ctx = await browser.newContext({ viewport: { width: 1280, height: 720 } });
   try {
-    if (!s.online) {
+    if (s.room) {
+      // N riders in one private room (MV_NET.host / join by code), all in 1.1, all playing at once.
+      // Host + first guest are profiled; every page records its music; once a second the probe
+      // reads every page's song and position at one moment: the drift between players.
+      const ctxs = [ctx]; for (let i = 1; i < s.room; i++) ctxs.push(await browser.newContext({ viewport: { width: 1280, height: 720 } }));
+      const P = []; for (const c of ctxs) P.push(await bootPage(c));
+      for (const x of P) { await x.pg.goto(`http://127.0.0.1:${port}/index.html?tv=0`, { waitUntil: 'domcontentloaded' }); await x.pg.waitForFunction(() => window.MV_NET && typeof MV_NET.host === 'function' && typeof _gameState !== 'undefined', null, { timeout: 60000 }); await x.pg.evaluate(() => { try { _unlockAudio(); } catch (e) {} }); }
+      let linked = false;
+      for (let attempt = 0; attempt < 4 && !linked; attempt++) {
+        const code = await P[0].pg.evaluate(() => MV_NET.host().then((r) => r.code).catch(() => null)); if (!code) continue;
+        for (let i = 1; i < P.length; i++) await P[i].pg.evaluate((c) => MV_NET.join(c).catch(() => {}), code);
+        linked = true;
+        for (const x of P) linked = linked && await x.pg.waitForFunction(() => MV_NET.status().status === 'connected' || MV_NET.isLinked(), null, { timeout: 20000 }).then(() => true).catch(() => false);
+        if (!linked) for (const x of P) await x.pg.evaluate(() => MV_NET.disconnect()).catch(() => {});
+      }
+      if (!linked) throw new Error('room did not link');
+      await P[0].pg.evaluate(() => window.startBetaLab('1.1', 0));
+      for (const x of P) await x.pg.waitForFunction(() => _gameState === 'game' && MV_BETA.stageId === '1.1' && !MV_BETA.loading && p, null, { timeout: 60000 });
+      await P[0].pg.waitForTimeout(2500);
+      const drift = { samples: 0, maxMs: 0, sum: 0, n: 0, otherTrack: 0, silent: 0, worst: null, all: [] };   // the first 3 s are the one-time line-up
+      let going = true;
+      const HB = process.argv.includes('--heartbeat');   // stand-in for the room heartbeat (mv2_net.js): host clock -> every rider's MV_MUSIC.follow
+      drift.follows = {};
+      const heart = HB ? (async () => { while (going) {
+        const t0 = Date.now(), clk = await P[0].pg.evaluate(() => window.MV_MUSIC ? MV_MUSIC.clock() : null).catch(() => null);
+        if (clk) await Promise.all(P.slice(1).map((x) => x.pg.evaluate(([c, t0]) => { const r = window.MV_MUSIC ? MV_MUSIC.follow(c, Date.now() - t0) : null; return r && r.act; }, [clk, t0]).then((a) => { if (a) drift.follows[a] = (drift.follows[a] || 0) + 1; }).catch(() => {})));
+        await new Promise((r) => setTimeout(r, 1000)); } })() : null;
+      const sampler = (async () => { while (going) {
+        const snap = await Promise.all(P.map((x) => x.pg.evaluate(() => ({ n: __pa.nowPlaying(), at: Date.now() })).catch(() => null)));
+        const h = snap[0]; drift.samples++;
+        if (drift.samples > 3 && h && h.n.length) for (let i = 1; i < snap.length; i++) { const g = snap[i]; if (!g || !g.n.length) { drift.silent++; continue; }
+          const ht = h.n[0], gt = g.n.find((q) => q.src === ht.src); if (!gt) { drift.otherTrack++; continue; }
+          const d = Math.abs((gt.t - (g.at - h.at) / 1000) - ht.t) * 1000; drift.sum += d; drift.n++; drift.all.push(d); if (d > drift.maxMs) { drift.maxMs = d; drift.worst = { seat: i, host: ht, guest: gt }; } }
+        await new Promise((r) => setTimeout(r, 1000)); } })();
+      const res = await Promise.all(P.map((x, i) => measure(x.pg, SECS, 0, { profile: i < 2 })));
+      going = false; await sampler; if (heart) await heart;
+      res.forEach((r, i) => { out['room' + s.room + (i ? '-guest' + i : '-host')] = { ...r, errs: P[i].errs.slice(0, 5) }; });
+      out['room' + s.room + '-sync'] = { sync: { samples: drift.samples, meanMs: drift.n ? +(drift.sum / drift.n).toFixed(0) : null, p95Ms: pct(drift.all, 0.95), maxMs: +drift.maxMs.toFixed(0), otherTrack: drift.otherTrack, silent: drift.silent, worst: drift.worst, follows: drift.follows } };
+      for (const c of ctxs.slice(1)) await c.close();
+    } else if (!s.online) {
       const { pg, errs } = await bootPage(ctx);
       await startStage(pg, s);
       await pg.waitForTimeout(1500);
@@ -238,6 +284,8 @@ await browser.close(); srv.close();
 
 for (const [id, r] of Object.entries(out)) {
   if (r.error) { console.log(`${id}: ERROR ${r.error}`); continue; }
+  if (r.sync) { const y = r.sync, off = y.p95Ms > 150 || y.otherTrack || y.silent > 1; if (off) bad++; console.log(`
+== ${id}: music between players ${off ? 'OUT OF SYNC' : 'in sync'} · drift mean ${y.meanMs} ms, p95 ${y.p95Ms} ms, max ${y.maxMs} ms (after the 3 s line-up; this measure itself is ±~50 ms on a loaded PC) · other song ${y.otherTrack} · silent ${y.silent} (of ${y.samples} seconds)${y.follows && Object.keys(y.follows).length ? ' · heartbeat follows ' + JSON.stringify(y.follows) : ''} ${y.worst ? JSON.stringify(y.worst) : ''}`); continue; }
   const f = r.frames, a = r.audio;
   // after the window comes back: the same track, from where it was (not 0:00), and moving again
   const hc = a.hideCheck, hideBad = hc && hc.before.length && !(hc.after.length && hc.after[0].src === hc.before[0].src && hc.after[0].t >= hc.before[0].t - 0.5

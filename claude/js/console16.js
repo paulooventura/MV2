@@ -198,7 +198,7 @@
   const CRUSH=[null,{f:7,lv:4,tear:1,dark:0.88,rate:0.52},{f:5,lv:5,tear:0.75,dark:0.62,rate:0.64},{f:4,lv:7,tear:0.45,dark:0.4,rate:0.76},{f:3,lv:10,tear:0.2,dark:0.2,rate:0.88},{dark:0,rate:1}];
   const DITH=[0,8,2,10,12,4,14,6,3,11,1,9,15,7,13,5].map(v=>v/16-0.47);   // ordered dither so dark shades survive the crush
   const JOLT_FR=28; let jolt=0, lastHp=null;          // a hit: a short burst of full crush, tear and a red flash
-  let crushC=null, crushK=null;
+  let crushC=null, crushK=null; const crushBySize=new Map();
   function crushCPU(src,lv){
     const w=src.width, h=src.height;
     if(!crushK||crushK.width!==w||crushK.height!==h){ crushK=mk(w,h); crushK.g=crushK.getContext('2d',{willReadFrequently:true}); }
@@ -221,11 +221,13 @@
         GLp=GL.createProgram();
         GL.attachShader(GLp,sh(GL.VERTEX_SHADER,'attribute vec2 a;varying vec2 v;void main(){v=a*0.5+0.5;gl_Position=vec4(a,0.,1.);}'));
         GL.attachShader(GLp,sh(GL.FRAGMENT_SHADER,
-          'precision mediump float;varying vec2 v;uniform sampler2D s;uniform float q;uniform vec2 n;'+
+          'precision highp float;varying vec2 v;uniform sampler2D s;uniform float q;uniform vec2 n;'+
           'float d(vec2 p){p=mod(floor(p),4.);float i=p.y*4.+p.x;'+                       // the same 4x4 table as DITH, row-major
           'float t=i<1.?0.:i<2.?8.:i<3.?2.:i<4.?10.:i<5.?12.:i<6.?4.:i<7.?14.:i<8.?6.:i<9.?3.:i<10.?11.:i<11.?1.:i<12.?9.:i<13.?15.:i<14.?7.:i<15.?13.:5.;return t/16.-0.47;}'+
+          // the CPU path stores into a Uint8ClampedArray, which rounds half to even (127.5 -> 128, 42.5 -> 42): same here
+          'float u8(float x){float r=floor(x+0.5);if(abs(x-floor(x)-0.5)<1e-4&&mod(r,2.)>0.5)r-=1.;return r;}'+
           'void main(){vec2 px=vec2(gl_FragCoord.x,n.y-gl_FragCoord.y);vec4 c=texture2D(s,v);float t=d(px);'+
-          'vec3 o=min(vec3(255.),floor(c.rgb*255./q+t+0.5)*q)/255.;gl_FragColor=vec4(o,c.a);}'));
+          'vec3 k=min(vec3(255.),floor(floor(c.rgb*255.+0.5)/q+t+0.5)*q);gl_FragColor=vec4(u8(k.r)/255.,u8(k.g)/255.,u8(k.b)/255.,c.a);}'));
         GL.linkProgram(GLp); if(!GL.getProgramParameter(GLp,GL.LINK_STATUS)) throw new Error('link');
         GL.useProgram(GLp);
         const b=GL.createBuffer(); GL.bindBuffer(GL.ARRAY_BUFFER,b); GL.bufferData(GL.ARRAY_BUFFER,new Float32Array([-1,-1,1,-1,-1,1,1,1]),GL.STATIC_DRAW);
@@ -235,10 +237,10 @@
         GL.pixelStorei(GL.UNPACK_FLIP_Y_WEBGL,true);
         GLu={q:GL.getUniformLocation(GLp,'q'), n:GL.getUniformLocation(GLp,'n')};
       }
-      if(GLc.width!==src.width||GLc.height!==src.height){ GLc.width=src.width; GLc.height=src.height; }
-      GL.viewport(0,0,GLc.width,GLc.height);
+      if(GLc.width<src.width||GLc.height<src.height){ GLc.width=Math.max(GLc.width,src.width); GLc.height=Math.max(GLc.height,src.height); }   // grow only: a resize reallocates the GL surface
+      GL.viewport(0,0,src.width,src.height);
       GL.texImage2D(GL.TEXTURE_2D,0,GL.RGBA,GL.RGBA,GL.UNSIGNED_BYTE,src);   // canvas -> texture stays on the GPU
-      GL.uniform1f(GLu.q,255/(lv-1)); GL.uniform2f(GLu.n,GLc.width,GLc.height);
+      GL.uniform1f(GLu.q,255/(lv-1)); GL.uniform2f(GLu.n,src.width,src.height);
       GL.drawArrays(GL.TRIANGLE_STRIP,0,4);
       return GLc;
     }catch(e){ GLfail=true; console.warn('MV crush: WebGL path off',e); return null; }
@@ -294,15 +296,19 @@
     let ph=hpPhase(); if(jolt>0) ph=Math.max(1,ph-2);   // a hit crushes two phases deeper for a moment
     if(ph>=5) return;
     const c=CRUSH[ph], w=Math.max(16,Math.round(W/c.f)), h=Math.max(12,Math.round(H/c.f));
-    if(!crushC||crushC.width!==w||crushC.height!==h){ crushC=mk(w,h); crushC.g=crushC.getContext('2d'); }
+    // (build 494, perf) a hit jolts the crush two levels deeper and back, which changes this size: one work
+    // canvas per size is kept (it used to be thrown away and rebuilt, and the GL canvas resized, on every jolt)
+    const key=w+'x'+h; crushC=crushBySize.get(key);
+    if(!crushC){ crushC=mk(w,h); crushC.g=crushC.getContext('2d'); crushBySize.set(key,crushC); }
     const g=crushC.g; g.imageSmoothingEnabled=true; g.clearRect(0,0,w,h); g.drawImage(cv,0,0,w,h);
     // Paulo, Nov 28 (build 473): "highest framerate as possible". The crush used to read the frame back
     // from the GPU (getImageData) every frame while he is hurt: ~25% of the frame in 1.3, the frame rate
     // fell exactly when he got hit. The same quantize + ordered dither now runs as a tiny WebGL pass on
     // the GPU (crushGL); the CPU loop stays as the fallback where WebGL is missing.
-    const out=crushGL(crushC,c.lv)||crushCPU(crushC,c.lv);
+    const gl=crushGL(crushC,c.lv), out=gl||crushCPU(crushC,c.lv);
     ctx.save(); ctx.setTransform(1,0,0,1,0,0); ctx.globalCompositeOperation='copy'; ctx.imageSmoothingEnabled=false;
-    ctx.drawImage(out,0,0,W,H);
+    if(gl) ctx.drawImage(gl,0,gl.height-h,w,h,0,0,W,H);   // the GL canvas only grows; the picture is its bottom-left w x h
+    else ctx.drawImage(out,0,0,W,H);
     if(c.tear&&(jolt>0||Math.random()<c.tear*0.5)){                  // a torn signal: a few rows slip sideways
       ctx.globalCompositeOperation='source-over';
       for(let k=0;k<1+(c.tear*3|0);k++){ const y=Math.random()*H|0, hh=4+Math.random()*24|0, dx=(Math.random()-0.5)*40*c.tear|0; ctx.drawImage(cv,0,y,W,hh,dx,y,W,hh); }

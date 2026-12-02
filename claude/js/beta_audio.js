@@ -152,8 +152,17 @@
       }
     }
   }
+  // ── Paulo, Dec 2 (build 494): "in online rooms the audio must be seamless, never chopped or cut for any player,
+  //   and the level music must play in sync for all players". In a linked room the stage song is SHARED: the
+  //   host's song and position lead (MV_MUSIC.clock / follow, fed by the room heartbeat in mv2_net.js), and
+  //   nothing one rider does swaps or bends it for him alone: the item window and Savrah's save dialog keep the
+  //   stage song going (no swap), and a hit no longer slows it (the hurt tempo is a solo effect).
+  function inRoom(){ try{ const N=window.MV_NET; return !!(N&&typeof N.isLinked==='function'&&N.isLinked()); }catch(e){ return false; } }
+  let trim=1;                                         // follow()'s tempo trim (pitch kept), 1 = none
+  function personal(name){ return name==='item'||(name==='calm'&&!!(window.MV_BETA&&MV_BETA.saveDlg)); }
   function play(name,opts){
     opts=opts||{};
+    if(inRoom()&&personal(name)&&current&&els[current]&&!els[current].paused) return;   // a room's song is not swapped for one rider
     const restart=!!opts.restart, hasVol=opts.volume!=null, volume=hasVol?opts.volume:1;
     if(!restart&&current===name&&els[name]&&!els[name].paused&&els[name]._path===pathOf(name)){
       if(hasVol){
@@ -176,7 +185,7 @@
     a._baseVol=volume;
     a.volume=vol()*volume;
     a.muted=vol()<=0;
-    current=name; wantPlay=name;
+    current=name; wantPlay=name; aligned=null;           // a song (re)started: the room's next beat lines it up once
     try{ if(typeof _unlockAudio==='function') _unlockAudio(); }catch(e){}
     try{ const c=typeof ga==='function'?ga():null; if(c&&c.state==='suspended') c.resume(); }catch(e){}
     const pr=a.play();
@@ -213,7 +222,8 @@
       if(Math.abs(a.playbackRate-r)<0.02) window._mvVinylSpin=0;
       return;
     }
-    if(!a._liftRate&&Math.abs(a.playbackRate-r)>0.004) a.playbackRate=r;   // (build 404) the elevator tempo slide owns the rate while it runs
+    const rr=inRoom()?trim:r;                          // in a room: the shared tempo (+ follow's trim), never the hurt slow-down
+    if(!a._liftRate&&Math.abs(a.playbackRate-rr)>0.002) a.playbackRate=rr;   // (build 404) the elevator tempo slide owns the rate while it runs
     if(beds.size||a._placed) return;
     if(vol()<=0){ a.volume=0; a.muted=true; return; }
     a.muted=false;
@@ -221,7 +231,7 @@
     if(a._mix!=null){
       for(const k in els){
         const b=els[k]; if(!b||b._mix==null) continue;
-        if(!window._mvVinylSpin&&Math.abs((b.playbackRate||1)-r)>0.004) b.playbackRate=r;
+        if(!window._mvVinylSpin&&Math.abs((b.playbackRate||1)-rr)>0.002) b.playbackRate=rr;
         const mb=b._baseVol==null?1:b._baseVol;
         const g=vol()*mb*(b._mixRouted?1:b._mix)*presence;
         b.volume=Math.min(1,Math.max(0,g));
@@ -291,6 +301,41 @@
     if(r){ r.g.gain.value=1; r.pan.pan.value=0; r.lp.frequency.value=20000; }
     if(name!==current&&!ael.paused) try{ ael.pause(); }catch(e){}
   }
+  // The room's music clock. clock() on the host goes into the heartbeat; every other rider calls
+  // follow(clk, ageMs) when it arrives (ageMs: how long ago the host read it — RTT/2 + queue time, never wall clocks).
+  // The first beat after a song starts (joining, a stage change) lines it up once, under the stage's own fade-in.
+  // After that only the tempo moves: drift under 40 ms nothing, else a trim of at most 4% (pitch kept) — no seek,
+  // so no gap. A seek again only if it is more than 3 s off AND the spot is already buffered (a seek into audio
+  // not yet loaded stalls the song: a cut). Never a pause.
+  function clock(){
+    const a=current&&els[current];
+    return {key:current||null, t:a?+(a.currentTime||0).toFixed(3):0, rate:a?+((a.playbackRate||1)/(trim||1)).toFixed(4):1, playing:!!(a&&!a.paused)};
+  }
+  function fadeSeek(a,to){
+    const v=a.volume, steps=4; let k=0;
+    const down=()=>{ k++; try{ a.volume=Math.max(0,v*(1-k/steps)); }catch(e){} if(k<steps) setTimeout(down,15); else { try{ a.currentTime=to; }catch(e){} k=0; setTimeout(up,15); } };
+    const up=()=>{ k++; try{ a.volume=Math.min(1,v*(k/steps)); }catch(e){} if(k<steps) setTimeout(up,15); };
+    down();
+  }
+  let followN=0, lastFollow=null, aligned=null;
+  const isBuffered=(a,t)=>{ try{ const b=a.buffered; for(let i=0;i<b.length;i++) if(t>=b.start(i)&&t<=b.end(i)-0.25) return true; }catch(e){} return false; };
+  function follow(clk,ageMs){
+    if(!clk||!clk.key||!TRACKS[clk.key]) return null;
+    followN++;
+    const rate=clk.rate>0?clk.rate:1, want0=clk.t+Math.max(0,+ageMs||0)/1000*rate;
+    if(current!==clk.key||!els[current]){ trim=1; play(clk.key); const a=els[clk.key]; if(a){ fadeSeek(a,Math.max(0,want0)); aligned=a; } return lastFollow={act:'switch'}; }
+    const a=els[current], dur=a.duration>0?a.duration:0;
+    const want=dur?((want0%dur)+dur)%dur:want0;
+    if(a.paused){ if(clk.playing){ try{ a.currentTime=want; }catch(e){} const pr=a.play(); if(pr&&pr.catch) pr.catch(()=>{}); } return lastFollow={act:'resume'}; }
+    let d=a.currentTime-want; if(dur){ if(d>dur/2) d-=dur; else if(d<-dur/2) d+=dur; }   // across the loop seam
+    const ad=Math.abs(d);
+    if(aligned!==a){ aligned=a; if(ad>0.15){ trim=1; fadeSeek(a,want); return lastFollow={act:'align',d:+d.toFixed(3)}; } }   // once per song start
+    if(ad>3&&isBuffered(a,want)){ trim=1; fadeSeek(a,want); return lastFollow={act:'seek',d:+d.toFixed(3)}; }
+    trim=ad<0.04?1:1-Math.max(-0.04,Math.min(0.04,d*0.15));          // ahead -> a hair slower, behind -> a hair faster
+    try{ if(!a._liftRate) a.playbackRate=trim; if('preservesPitch' in a) a.preservesPitch=true; }catch(e){}   // in a room the shared tempo is 1 (no hurt bend), so the trim IS the rate
+    return lastFollow={act:ad<0.04?'ok':'trim',d:+d.toFixed(3),trim:+trim.toFixed(4)};
+  }
+  window.MV_MUSIC={clock, follow, inRoom, state:()=>({n:followN, last:lastFollow, trim})};
   function stopAll(){
     duoEnd();
     beds.clear(); bedVol=null;
