@@ -46,6 +46,7 @@ const DEFAULT_OPTS={
   }
 };
 let OPT=JSON.parse(JSON.stringify(DEFAULT_OPTS));
+function _mvFaceCodes(action){ return (OPT.binds&&OPT.binds[action])?OPT.binds[action].slice():[]; }
 
 // ── Keybind helpers ────────────────────────────────────────────
 const BIND_LABELS={

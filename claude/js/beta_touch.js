@@ -27,9 +27,19 @@
   }
   // A press must survive at least a few frames: a phone tap can start and end
   // between two updates, and the game reads its edges once per frame.
+  // The face buttons still speak the old letters (B KeyE, X KeyQ, Y KeyF).
+  // The hero reads the bound actions (item select, use item, punch).
+  function codesFor(id){
+    const act={bE:'use', bQ:'swap', bF:'punch', bSp:'jump'}[id];
+    const out=(MAP[id]||[]).slice();
+    let extra=[];
+    try{ if(act&&typeof _mvFaceCodes==='function') extra=_mvFaceCodes(act); }catch(e){}
+    for(const c of extra) if(out.indexOf(c)<0) out.push(c);
+    return out;
+  }
   function press(id){
     const fresh=!held.has(id);
-    for(const c of MAP[id]){ if(fresh&&!K[c]) Kj[c]=true; K[c]=true; }
+    for(const c of codesFor(id)){ if(fresh&&!K[c]) Kj[c]=true; K[c]=true; }
     holdUntil[id]=performance.now()+140;
   }
   function refresh(){
@@ -54,7 +64,7 @@
     for(const id of held){
       if(now.has(id)) continue;
       if(performance.now()<(holdUntil[id]||0)){ now.add(id); continue; }
-      for(const c of MAP[id]) K[c]=false;
+      for(const c of codesFor(id)) K[c]=false;
     }
     for(const id in MAP){ const b=document.getElementById(id); if(b) b.classList.toggle('held',now.has(id)); }
     held=now;
@@ -90,5 +100,25 @@
     addEventListener('blur',()=>{ touches.clear(); refresh(); });
   }
   if(document.readyState==='loading') document.addEventListener('DOMContentLoaded',boot); else boot();
+  // A connected pad rewrites the action keys from its own buttons and would
+  // wipe a thumb that is still on Y, B or X. Put those holds back afterwards.
+  const faceWas={};
+  function reapplyFace(){
+    if(typeof _mvFaceCodes!=='function') return;
+    for(const id of ['bSp','bE','bQ','bF']){
+      const on=held.has(id);
+      const act={bE:'use', bQ:'swap', bF:'punch', bSp:'jump'}[id];
+      const codes=_mvFaceCodes(act);
+      if(on){
+        for(const c of codes){ if(!faceWas[id]&&!K[c]) Kj[c]=true; K[c]=true; }
+      }
+      faceWas[id]=on;
+    }
+  }
+  if(typeof readGamepad==='function'&&!readGamepad._mvFace){
+    const real=readGamepad;
+    window.readGamepad=function(){ const r=real.apply(this,arguments); reapplyFace(); return r; };
+    window.readGamepad._mvFace=true;
+  }
   window.MV_TOUCH={ touches, refresh, get held(){ return [...held]; } };
 })();

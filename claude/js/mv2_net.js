@@ -791,7 +791,7 @@
       case 'seat':
         mySeat=pk.seat|0;
         if(pk.until!=null) roomUntil=+pk.until||0;
-        if(pk.go&&st.role!=='host') followStage(pk.go, 0, pk.h||null, pk.gen|0);
+        if(pk.go&&st.role!=='host') followStage(pk.go, 15, pk.h||null, pk.gen|0);
         if(pk.roster) pk.roster.forEach(function(r){ upsertRoster(r.seat,r); });
         // One colour per rider: if mine is already in the room, take the first free one (this session only).
         delete roster[String(mySeat)];
@@ -1201,8 +1201,8 @@
     wantGo=false;
     if(!runId){ runId=1; seenGen=1; }
     liveStage=stage;
-    send({t:'go', st:liveStage, gen:runId, cm:0, h:heroName()});
-    if(!(inGame()&&!loading()&&stageId()===liveStage&&seenGen===runId)) followStage(liveStage, 0, null, runId);
+    send({t:'go', st:liveStage, gen:runId, cm:15, h:heroName()});
+    if(!(inGame()&&!loading()&&stageId()===liveStage&&seenGen===runId)) followStage(liveStage, 15, null, runId);
     return true;
   }
   function launchJoin(stage,mask,friendHero){
