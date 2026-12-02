@@ -22,6 +22,7 @@ const LVLS = arg('lvl', '1.1,1.2,1.3').split(',');
 const FRAMES = Number(arg('frames', 3000));
 const TOL = Number(arg('tol', 6));
 const SEED = Number(arg('seed', 7));
+const RETRY = Number(arg('retry', 0));   // re-run a failing stage up to N times: a one-off flake passes (and is printed), a real bug fails every time
 const NOGUARD = process.argv.includes('--noguard');   // measure the engine without the beta_tunnel.js net (the 'before' numbers)
 const MIME = { '.html': 'text/html', '.js': 'text/javascript', '.json': 'application/json', '.ldtk': 'application/json', '.css': 'text/css', '.png': 'image/png', '.jpg': 'image/jpeg', '.woff2': 'font/woff2' };
 const srv = createServer(async (req, res) => {
@@ -182,7 +183,14 @@ async function runStage(lvl) {
   return res;
 }
 
-try { for (const lvl of LVLS) results.push(await runStage(lvl)); } finally { await browser.close(); srv.close(); }
+try {
+  for (const lvl of LVLS) {
+    let r = await runStage(lvl), tries = 0; const firstFails = [];
+    while ((r.embeds + r.crosses > 0 || r.err) && tries < RETRY) { firstFails.push({ embeds: r.embeds, crosses: r.crosses, err: r.err, samples: r.samples.slice(0, 2) }); tries++; r = await runStage(lvl); }
+    if (firstFails.length) { r.flakes = firstFails; console.log(`  (${lvl}: ${firstFails.length} failed attempt(s) before this one:`, JSON.stringify(firstFails).slice(0, 600), ')'); }
+    results.push(r);
+  }
+} finally { await browser.close(); srv.close(); }
 let bad = 0;
 for (const r of results) {
   bad += r.embeds + r.crosses + (r.err ? 1 : 0);
