@@ -114,6 +114,46 @@ try {
     ok('the hitter mirrors the shutdown', await until(hitter, i => !ENEMS[i].alive, tg.i, 6000));
   } else ok('found a live enemy', false, en);
 
+  // One player's action has to land on the other machine, not only on their own screen.
+  const doorId = await Bp.evaluate(() => {
+    const d = window.MV_DOORS && MV_DOORS.doors && MV_DOORS.doors.find(q => q && q.st === 'shut');
+    if (!d || !MV_NET.emitWorld) return null;
+    d.st = 'opening'; d.t = 0;
+    MV_NET.emitWorld({ kind: 'door', id: d.id, st: 'opening', t: 0, side: d.side | 0 });
+    return d.id;
+  });
+  if (doorId) {
+    ok('host sees a door the joiner opened', await until(A, id => {
+      const d = window.MV_DOORS && MV_DOORS.doors && MV_DOORS.doors.find(q => q && q.id === id);
+      return !!(d && (d.st === 'opening' || d.st === 'open' || d.st === 'smashed'));
+    }, doorId, 4000), doorId);
+  }
+  const knowl = await Bp.evaluate(() => {
+    if (typeof KDROP === 'undefined' || !KDROP) return null;
+    const k = KDROP.find(q => q && !q.got);
+    if (!k) return null;
+    k.got = true;
+    return { key: k._lk || '', i: KDROP.indexOf(k) };
+  });
+  if (knowl) {
+    ok('host sees a knowl the joiner picked up', await until(A, info => {
+      if (typeof KDROP === 'undefined') return false;
+      const k = (info.key && KDROP.find(q => q && q._lk === info.key)) || KDROP[info.i];
+      return !!(k && k.got);
+    }, knowl, 4000), knowl);
+  }
+  await A.evaluate(() => {
+    if (!p2) return;
+    p.pt = 8; p.pCharge = 0; p._netHitSeats = null;
+    p.fistWX = p2.x + 16; p.fistWY = p2.y + 30;
+    MV_NET.tick(p);
+  });
+  ok('a punch reaches the other player', await until(Bp, () => (p._netGotHit | 0) > 0, null, 4000),
+    await Bp.evaluate(() => ({ got: p && p._netGotHit, seat: MV_NET.seat(), vx: p && Math.round(p.vx * 10) / 10 })));
+  await A.evaluate(() => { window.__swing && clearInterval(window.__swing); window.__swing = setInterval(() => { p.pt = 6; }, 16); setTimeout(() => clearInterval(window.__swing), 800); });
+  ok('joiner sees the host punch', await until(Bp, () => p2 && (p2.pt | 0) > 0, null, 3000),
+    await Bp.evaluate(() => p2 && { pt: p2.pt, item: p2.item }));
+
   // Ownership: send the joiner's hero right onto an enemy far from the host
   const own = await A.evaluate(() => {
     let best = -1, bd = 0;

@@ -329,6 +329,7 @@
     if(stopRelay){ try{ stopRelay(); }catch(e){} stopRelay=null; }
     peer=null; st.role=null; st.code=''; hostTries=0; joinTries=0; mySeat=0; roster={}; sessCol=''; locCache=null;
     hostOpen=false; reviving=false; liveStage=null; runId=0; seenGen=0; wantGo=false;
+    actPending.length=0; worldAt={}; worldStage=null;
     setStatus('offline','');
   }
   function brokerDown(e){
@@ -375,14 +376,14 @@
     if(!o) return;
     if(o.t==='p') diag.poseOut++;
     if(o.t==='w') diag.worldOut++;
-    if(o.t==='hit') diag.hitOut++;
+    if(o.t==='hit'||o.t==='phit') diag.hitOut++;
   }
   function markIn(pk){
     diag.pktIn++; diag.pktInAt=Date.now(); diag.lastType=String(pk&&pk.t||''); diag.lastTypeAt=diag.pktInAt;
     if(!pk) return;
     if(pk.t==='p') diag.poseIn++;
     if(pk.t==='w') diag.worldIn++;
-    if(pk.t==='hit') diag.hitIn++;
+    if(pk.t==='hit'||pk.t==='phit') diag.hitIn++;
   }
   function sendOne(c,o){ try{ if(c&&c.open){ c.send(o); return true; } }catch(e){} return false; }
   function sendAll(o, except){
@@ -884,8 +885,9 @@
         })();
         break;
       case 'e': onEnemies(pk); if(st.role==='host') relay(fromConn, pk); break;
-      case 'hit': onHit(pk); if(st.role==='host') relay(fromConn, pk); break;
-      case 'w': onWorld(pk); if(st.role==='host') relay(fromConn, pk); break;
+      case 'hit': if(actFresh(pk)) onHit(pk); if(st.role==='host') relay(fromConn, pk); break;
+      case 'phit': if(actFresh(pk)) onPlayerHit(pk); if(st.role==='host') relay(fromConn, pk); break;
+      case 'w': if(actFresh(pk)) onWorld(pk); if(st.role==='host') relay(fromConn, pk); break;
       case 'wreq': sendWorldSnap(); break;
     }
     fire(pk.t,pk);
@@ -1097,10 +1099,25 @@
       actor.hook.rl=+b.rl||0; actor.hook._plugged=!!b.plg; actor.hook._path=null;
       if(fresh||!actor.hook.pivots) actor.hook.pivots=(b.pv||[]).map(function(q){ return {x:+q[0]||0,y:+q[1]||0}; });
     }else if(actor.hook&&actor.hook.st&&actor.hook.st!=='idle'){ actor.hook.st='idle'; actor.hook.tgt=null; actor.hook.pivots=null; actor.hook._path=null; }
-    if(!fresh) return;
-    actor._netShots=(b.sh||[]).map(function(s){ return {x:+s[0]||0,y:+s[1]||0,vx:+s[2]||0,vy:+s[3]||0,owner:s[4]||'',charged:!!s[5],enhanced:!!s[6]}; });
-    actor._netGear={w:b.gw||null,c:b.gc||null,b:b.gb||null};
-    remShots=b.es||[]; remShotAt=b.es?Date.now():0;
+    // A punch is shorter than the render delay. Take the action off the newest
+    // packet so the swing, the item and the shot show up on this frame.
+    var src=last||b;
+    if(src&&src.a){
+      var actIx=[8,9,10,11,15,16];
+      for(var ai=0;ai<actIx.length;ai++){
+        var ix=actIx[ai];
+        if(src.a.length>ix&&src.a[ix]!=null) actor[HERO_F[ix]]=src.a[ix];
+      }
+    }
+    if(actor._netAct!==src){
+      actor._netAct=src;
+      actor._netShots=((src&&src.sh)||[]).map(function(s){ return {x:+s[0]||0,y:+s[1]||0,vx:+s[2]||0,vy:+s[3]||0,owner:s[4]||'',charged:!!s[5],enhanced:!!s[6]}; });
+      actor._netGear={w:(src&&src.gw)||null,c:(src&&src.gc)||null,b:(src&&src.gb)||null};
+      remShots=(src&&src.es)||[]; remShotAt=src&&src.es?Date.now():0;
+    }
+    // The puncher's machine already resolved the swing and sent the result.
+    // The puppet only plays it; a second hit here would shut a door it just opened.
+    actor._hitDone=true;
   }
 
   function inTimeline(){
@@ -1307,7 +1324,7 @@
           var i=ENEMS.indexOf(e);
           var latest=primaryLatest();
           if(i>=0&&i<base&&ownerOf(i)!==me()&&latest&&latest.st===stageId()){
-            send({t:'hit', st:stageId(), i:i, ty:String(e.type||''), d:dmg, fx:fx, fy:fy, k:kb, seat:mySeat});
+            remember({t:'hit', st:stageId(), i:i, ty:String(e.type||''), d:dmg, fx:fx, fy:fy, k:kb, seat:mySeat});
             e.hitF=14;
             try{ if(fx!=null&&fy!=null&&typeof _enemyHitKnock==='function') _enemyHitKnock(e,fx,fy,dmg,kb==null?1:kb); }catch(_e){}
             try{ if(typeof sfx==='function') sfx('ouch',1); }catch(_e){}
@@ -1320,24 +1337,149 @@
   }
 
   var lastWorldSnap=0, WORLD_SNAP_MS=700, applyingWorld=false;
+  // A door, a hit, or a punch is one packet. The channel drops packets, so these
+  // are repeated for a short while. A later world snapshot must not undo one
+  // that just landed.
+  var actSeen={}, actPending=[], actSeq=0, worldAt={}, worldStage=null;
+  function actFresh(pk){
+    if(!pk||pk.eid==null) return true;
+    if(actSeen[pk.eid]) return false;
+    actSeen[pk.eid]=Date.now();
+    return true;
+  }
+  function noteWorld(key){ if(key) worldAt[key]=Date.now(); }
+  function worldLocked(key){ return !!(key&&worldAt[key]&&Date.now()-worldAt[key]<900); }
+  function worldKey(ev){
+    if(!ev) return '';
+    if(ev.kind==='door') return 'd:'+ev.id;
+    if(ev.kind==='trap') return 't:'+ev.id;
+    if(ev.kind==='crate'||ev.kind==='crateTake') return 'c:'+(ev.cell!=null?ev.cell:ev.item);
+    if(ev.kind==='knowl') return 'k:'+(ev.key||ev.i);
+    if(ev.kind==='block') return 'b:'+ev.i;
+    if(ev.kind==='drop') return 'drop:'+(ev.item)+'@'+(ev.x|0)+','+(ev.y|0);
+    return '';
+  }
+  function remember(pk){
+    if(!pk) return false;
+    if(pk.eid==null) pk.eid=(mySeat|0)+':'+ (++actSeq);
+    var now=Date.now();
+    actPending.push({pk:pk, n:0, last:now, born:now});
+    if(actPending.length>32) actPending.splice(0, actPending.length-32);
+    return send(pk);
+  }
+  function pumpActs(){
+    var now=Date.now();
+    for(var i=actPending.length-1;i>=0;i--){
+      var o=actPending[i];
+      if(o.n>=5||now-o.born>1600){ actPending.splice(i,1); continue; }
+      if(now-o.last<140) continue;
+      o.last=now; o.n++;
+      send(o.pk);
+    }
+    if((actSeq%30)===0){ for(var k in actSeen) if(now-actSeen[k]>8000) delete actSeen[k]; }
+  }
+  function doorRank(st){ return (st==='open'||st==='smashed')?3:(st==='opening'?2:(st==='closing'?1:0)); }
   function emitWorld(ev){
     if(!st.linked||!inGame()||!ev||applyingWorld) return false;
-    ev.t='w'; ev.st=stageId(); ev.seat=mySeat;
-    return send(ev);
+    // Doors and traps already use t and st for their own timer and state.
+    // The packet type and the stage ride on other fields so a punch that opens
+    // a door is still an open door when it arrives.
+    var timer=(ev.kind==='door'||ev.kind==='trap')?ev.t:null;
+    ev.t='w'; ev.stage=stageId(); ev.seat=mySeat;
+    if(timer!=null&&ev.dt==null) ev.dt=timer;
+    noteWorld(worldKey(ev));
+    return remember(ev);
+  }
+  function applyKnowl(pk){
+    if(typeof KDROP==='undefined'||!KDROP) return;
+    noteWorld('k:'+(pk.key||pk.i));
+    var k=null, i;
+    for(i=0;i<KDROP.length;i++){
+      var q=KDROP[i];
+      if(!q) continue;
+      if((pk.key&&q._lk===pk.key)||i===(pk.i|0)){ k=q; break; }
+    }
+    if(!k||k.got) { if(k) k._netTold=1; return; }
+    k.got=true; k._fly=false; k._netTold=1;
+    try{
+      if(typeof kColl!=='undefined'){
+        kColl=0;
+        for(i=0;i<KDROP.length;i++) if(KDROP[i]&&KDROP[i].got) kColl++;
+        if(typeof kTotal!=='undefined'&&kTotal>0&&kColl>=kTotal) goalOpen=true;
+      }
+    }catch(e){}
+  }
+  function applyBlock(pk){
+    if(typeof BWALLS==='undefined'||!BWALLS) return;
+    var b=BWALLS[pk.i|0]; if(!b) return;
+    noteWorld('b:'+(pk.i|0));
+    if(pk.hp!=null) b.hp=pk.hp|0;
+    b._netHp=b.hp|0;
+  }
+  function applyDrop(pk){
+    noteWorld(worldKey(pk));
+    if(typeof _spawnItemDrop==='function'){
+      try{ _spawnItemDrop(pk.item|0, +pk.x||0, +pk.y||0, {coopDrop:true}); }catch(e){}
+    }
+  }
+  function onPlayerHit(pk){
+    if(!inGame()||!pk||pk.st!==stageId()||typeof p==='undefined'||!p||p._netPuppet) return;
+    if((pk.victim|0)!==(mySeat|0)) return;
+    p._netGotHit=(p._netGotHit|0)+1;
+    var shove=+pk.vx||0;
+    p.vx=(p.vx||0)+shove;
+    if((p.vy||0)>-2) p.vy=-2.2;
+    p.hitF=Math.max(p.hitF|0, 8);
+    p.flashF=Math.max(p.flashF|0, 10);
+    try{ if(typeof sfx==='function') sfx('ouch',0.65); }catch(e){}
+    if(!pk.charged) return;
+    var held=(typeof ITEM==='number'&&ITEM>=0)?ITEM:((p.item|0)>=0?(p.item|0):-1);
+    if(held<0) return;
+    if(typeof _spawnItemDrop==='function'){ try{ _spawnItemDrop(held, p.x+16, p.y+24, {coopDrop:true}); }catch(e){} }
+    try{ ITEM=-1; }catch(e){}
+    p.item=-1; p.xlrOn=false; p.magOn=false;
+    emitWorld({kind:'drop', item:held, x:r1(p.x+16), y:r1(p.y+24)});
   }
   function onWorld(pk){
-    if(!inGame()||!pk||pk.st!==stageId()) return;
+    var stage=pk.stage!=null?pk.stage:pk.st;
+    if(!inGame()||!pk||stage!==stageId()) return;
     applyingWorld=true;
     try{
       if(window.MV_NET) window.MV_NET._applyingWorld=true;
-      if(pk.kind==='door'&&window.MV_DOORS&&MV_DOORS.netApplyDoor) MV_DOORS.netApplyDoor(pk);
-      else if(pk.kind==='trap'&&window.MV_DOORS&&MV_DOORS.netApplyTrap) MV_DOORS.netApplyTrap(pk);
-      else if(pk.kind==='crate'&&window.MV_BETA&&MV_BETA.netApplyCrate) MV_BETA.netApplyCrate(pk);
-      else if(pk.kind==='crateTake'&&window.MV_BETA&&MV_BETA.netApplyCrateTake) MV_BETA.netApplyCrateTake(pk);
+      if(pk.kind==='door'&&window.MV_DOORS&&MV_DOORS.netApplyDoor){ noteWorld('d:'+pk.id); MV_DOORS.netApplyDoor(pk); }
+      else if(pk.kind==='trap'&&window.MV_DOORS&&MV_DOORS.netApplyTrap){ noteWorld('t:'+pk.id); MV_DOORS.netApplyTrap(pk); }
+      else if(pk.kind==='crate'&&window.MV_BETA&&MV_BETA.netApplyCrate){ noteWorld('c:'+(pk.cell!=null?pk.cell:pk.item)); MV_BETA.netApplyCrate(pk); }
+      else if(pk.kind==='crateTake'&&window.MV_BETA&&MV_BETA.netApplyCrateTake){ noteWorld('c:'+(pk.cell!=null?pk.cell:pk.item)); MV_BETA.netApplyCrateTake(pk); }
+      else if(pk.kind==='knowl') applyKnowl(pk);
+      else if(pk.kind==='block') applyBlock(pk);
+      else if(pk.kind==='drop') applyDrop(pk);
       else if(pk.kind==='snap'){
-        if(pk.doors&&window.MV_DOORS&&MV_DOORS.netApplyDoor) for(var i=0;i<pk.doors.length;i++) MV_DOORS.netApplyDoor(pk.doors[i]);
-        if(pk.traps&&window.MV_DOORS&&MV_DOORS.netApplyTrap) for(var j=0;j<pk.traps.length;j++) MV_DOORS.netApplyTrap(pk.traps[j]);
-        if(pk.crates&&window.MV_BETA&&MV_BETA.netApplyCrate) for(var k=0;k<pk.crates.length;k++) MV_BETA.netApplyCrate(pk.crates[k]);
+        var i,j,k,d,t,c,cur;
+        if(pk.doors&&window.MV_DOORS&&MV_DOORS.netApplyDoor&&MV_DOORS.doors){
+          for(i=0;i<pk.doors.length;i++){
+            d=pk.doors[i]; if(!d||worldLocked('d:'+d.id)) continue;
+            cur=null;
+            for(j=0;j<MV_DOORS.doors.length;j++) if(MV_DOORS.doors[j]&&MV_DOORS.doors[j].id===d.id){ cur=MV_DOORS.doors[j]; break; }
+            if(cur&&doorRank(cur.st)>doorRank(d.st)) continue;
+            MV_DOORS.netApplyDoor(d);
+          }
+        }
+        if(pk.traps&&window.MV_DOORS&&MV_DOORS.netApplyTrap){
+          for(j=0;j<pk.traps.length;j++){ t=pk.traps[j]; if(t&&!worldLocked('t:'+t.id)) MV_DOORS.netApplyTrap(t); }
+        }
+        if(pk.crates&&window.MV_BETA&&MV_BETA.netApplyCrate){
+          for(k=0;k<pk.crates.length;k++){
+            c=pk.crates[k]; if(!c) continue;
+            var ck='c:'+(c.cell!=null?c.cell:c.item);
+            if(worldLocked(ck)) continue;
+            if(typeof ITEM_DROPS!=='undefined'&&c.cell){
+              var local=null;
+              for(i=0;i<ITEM_DROPS.length;i++) if(ITEM_DROPS[i]&&ITEM_DROPS[i]._cell===c.cell){ local=ITEM_DROPS[i]; break; }
+              if(local&&local._box&&local._box.broken&&!c.broken) continue;
+            }
+            MV_BETA.netApplyCrate(c);
+          }
+        }
       }
     }catch(e){ console.warn('net world',e); }
     finally{ applyingWorld=false; if(window.MV_NET) window.MV_NET._applyingWorld=false; }
@@ -1372,6 +1514,55 @@
     pruneExtras(active);
   }
 
+  function pokeOthers(pl){
+    if(!pl||pl._netPuppet) return;
+    if(!(pl.pt>0)){ pl._netHitSeats=null; return; }
+    var fx=+pl.fistWX, fy=+pl.fistWY;
+    if(!isFinite(fx)||!isFinite(fy)) return;
+    pl._netHitSeats=pl._netHitSeats||{};
+    var list=[], i;
+    try{ if(typeof p2!=='undefined'&&p2&&p2._netPuppet) list.push(p2); }catch(e){}
+    for(i=0;i<extras.length;i++) if(extras[i]&&extras[i]._netPuppet) list.push(extras[i]);
+    for(i=0;i<list.length;i++){
+      var h=list[i], seat=h._netSeat|0;
+      if(pl._netHitSeats[seat]) continue;
+      var dx=(h.x+16)-fx, dy=(h.y+30)-fy;
+      if(dx*dx+dy*dy>54*54) continue;
+      pl._netHitSeats[seat]=1;
+      var charged=(pl.pCharge||0)>14;
+      var vx=(h.x>=pl.x)?3.4:-3.4;
+      remember({t:'phit', st:stageId(), from:mySeat|0, victim:seat, charged:charged?1:0, vx:r1(vx), fx:r1(fx), fy:r1(fy)});
+      try{ if(typeof spawnHitBurst==='function') spawnHitBurst(h.x+16,h.y+30,vx*0.4,-1,'#ffe0a0',8); }catch(e){}
+      try{ if(typeof sfx==='function') sfx('hit'); }catch(e){}
+    }
+  }
+  function watchShared(){
+    var id=stageId();
+    if(id!==worldStage){ worldStage=id; worldAt={}; }
+    var i;
+    try{
+      if(typeof KDROP!=='undefined'&&KDROP){
+        for(i=0;i<KDROP.length;i++){
+          var k=KDROP[i];
+          if(!k||!k.got||k._netTold) continue;
+          k._netTold=1;
+          emitWorld({kind:'knowl', key:k._lk||('i'+i), i:i});
+        }
+      }
+    }catch(e){}
+    try{
+      if(typeof BWALLS!=='undefined'&&BWALLS){
+        for(i=0;i<BWALLS.length;i++){
+          var b=BWALLS[i]; if(!b) continue;
+          var hp=b.hp|0;
+          if(b._netHp==null){ b._netHp=hp; continue; }
+          if(b._netHp===hp) continue;
+          b._netHp=hp;
+          emitWorld({kind:'block', i:i, hp:hp});
+        }
+      }
+    }catch(e){}
+  }
   function tick(pl){
     lastTick=performance.now();
     if(!st.linked&&!(st.role==='host'&&st.code)) return;
@@ -1381,10 +1572,13 @@
     if(now-lastPing>PING_MS){ lastPing=now; send({t:'ping',c:now}); }
     trackStage();
     maybeFollow();
+    pumpActs();
     if(!inGame()||!pl) return;
     // apply local identity once in-stage
     try{ applyMine(pl); }catch(e){}
     syncPuppets();
+    try{ watchShared(); }catch(e){}
+    try{ pokeOthers(pl); }catch(e){}
     if(now-lastSend>=SEND_MS){
       lastSend=now;
       // One full snapshot every send (~200 B, 20 Hz): a pose-only packet in between wiped the

@@ -158,14 +158,14 @@
   S.netApplyDoor=function(pk){
     if(!pk||!S.doors) return;
     const d=S.doors.find(q=>q.id===pk.id); if(!d) return;
-    const prev=d.st; d.st=pk.st||d.st; d.t=pk.t|0; if(pk.side!=null) d.side=pk.side|0;
+    const prev=d.st; d.st=pk.st||d.st; d.t=(pk.dt!=null?pk.dt:pk.t)|0; if(pk.side!=null) d.side=pk.side|0;
     syncDoorGrid(d);
     if(prev!==d.st&&(d.st==='opening'||d.st==='smashed')){ try{ thud(1); }catch(e){} }
   };
   S.netApplyTrap=function(pk){
     if(!pk||!S.traps) return;
     const t=S.traps.find(q=>q.id===pk.id); if(!t) return;
-    t.st=pk.st||t.st; t.t=pk.t|0; t.hits=pk.hits|0;
+    t.st=pk.st||t.st; t.t=(pk.dt!=null?pk.dt:pk.t)|0; t.hits=pk.hits|0;
     if(t.st==='open'||(t.st==='opening'&&t.t>=4)){
       for(let c=t.c0;c<=t.c1;c++){ gridSet(c,t.r,MV_GRID_AIR); if(t.id==='attic') gridSet(c,t.r-1,MV_GRID_AIR); }
     }
