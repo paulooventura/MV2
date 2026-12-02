@@ -16,6 +16,9 @@
   var GOLD=P.gold||'#C9A24A', MICA=P.mica||'#B9B3A8', USU=P.usuzumi||'#8C8580';
   var NIGHT=P.violet_black||'#1E1B27', SEAL=P.vermilion||'#D9472B', MURA=P.murasaki||'#5B2A8C';
   var panel=null, el={}, view='menu', onDone=null, chip=null, chipHtml='';
+  // Two screens (Paulo, build 493 feedback): first the server (Palotino / host / join), then the rider
+  // (name, colour, hat, voice, GO). step is which one a room view shows.
+  var step='room', autoDone=false, ffPick=1;
   var draft={name:'', color:'', hat:'gaucho'};
 
   function css(){
@@ -128,6 +131,8 @@
             '<button type="button" class="big" id="mvNetHostBtn">HOST A ROOM</button>'+
             '<button type="button" class="big" id="mvNetJoinBtn">JOIN A ROOM</button>'+
           '</div>'+
+          '<div class="row"><button type="button" id="mvNetFf">FRIENDLY FIRE: ON</button></div>'+
+          '<div class="tiny" id="mvNetFfHint">For a room of your own. ON: a punch knocks a friend back. OFF: punches pass through friends. Palotino keeps it on.</div>'+
         '</div>'+
 
         '<div id="mvNetHostV" style="display:none">'+
@@ -147,7 +152,8 @@
         '</div>'+
 
         '<div id="mvNetId" class="idbox" style="display:none">'+
-          '<div class="sub" style="margin:0 0 4px">YOUR RIDE (session only)</div>'+
+          '<div class="sub" id="mvNetRideHdr" style="margin:0 0 4px;color:'+GOLD+'"></div>'+
+          '<div class="sub" style="margin:0 0 4px">YOUR RIDER</div>'+
           '<label for="mvNetNick">NAME — this sits above your head</label>'+
           '<input id="mvNetNick" maxlength="12" autocomplete="nickname" spellcheck="false" placeholder="YOUR NAME">'+
           '<label>COLOUR — one rider each. This paints the sprite.</label>'+
@@ -155,6 +161,7 @@
           '<label>HAT — the one you pick wears your colour</label>'+
           '<div id="mvNetHats"></div>'+
           '<div class="tiny">Gaucho or baseball cap. The hat is the same colour as you. Your name rides above your head.</div>'+
+          '<div class="roster" id="mvNetRosterR"></div>'+
         '</div>'+
 
         '<div id="mvNetClockBox" style="display:none">'+
@@ -163,7 +170,7 @@
         '</div>'+
         '<div id="mvNetStatus">Pick HOST or JOIN.</div>'+
 
-        '<div class="voice">'+
+        '<div class="voice" id="mvNetVoiceBox" style="display:none">'+
           '<div>PROXIMITY VOICE <span class="tiny">— louder when your heroes are close (1 friend for now)</span></div>'+
           '<div class="row" id="mvNetVoice">'+
             '<button type="button" data-v="off">OFF</button>'+
@@ -174,16 +181,19 @@
         '</div>'+
 
         '<div class="row goRow">'+
+          '<button type="button" id="mvNetNext" class="big" style="display:none" disabled>NEXT: YOUR RIDER</button>'+
           '<button type="button" id="mvNetDone" disabled>GO</button>'+
           '<button type="button" id="mvNetBack">BACK</button>'+
         '</div>'+
         '<div class="tiny">Palotino is the main room and stays open. A room of your own waits 15 minutes.</div>'+
       '</div>';
     document.body.appendChild(panel);
-    ['Menu','HostV','JoinV','HostCode','Link','Qr','Code','Go','Status','Done','Back','Voice','VoiceHint','HostBtn','JoinBtn','PaloBtn','Roster','RosterJ','Count','Id','Nick','Colors','Hats','Clock','ClockBox'].forEach(function(k){
+    ['Menu','HostV','JoinV','HostCode','Link','Qr','Code','Go','Status','Done','Back','Voice','VoiceHint','HostBtn','JoinBtn','PaloBtn','Roster','RosterJ','Count','Id','Nick','Colors','Hats','Clock','ClockBox','Ff','Next','RideHdr','RosterR','VoiceBox'].forEach(function(k){
       el[k]=document.getElementById('mvNet'+k);
     });
     el.HostBtn.onclick=startHost;
+    el.Ff.onclick=function(){ ffPick=ffPick?0:1; el.Ff.textContent='FRIENDLY FIRE: '+(ffPick?'ON':'OFF'); };
+    el.Next.onclick=function(){ if(el.Next.disabled) return; step='rider'; autoDone=true; paintStep(); padFocus(0); };
     el.PaloBtn.onclick=startPalotino;
     el.JoinBtn.onclick=function(){ setView('join'); setTimeout(function(){ try{ el.Code.focus(); }catch(e){} },30); };
     el.Go.onclick=function(){ startJoin(el.Code.value); };
@@ -291,12 +301,28 @@
       if(el.Status) el.Status.textContent='That colour is taken. Yours is '+String(got.color).toUpperCase()+'.';
     }
   }
-  function showIdentity(seat){
-    if(!el.Id) return;
-    var open=!!(NET.role&&NET.role())||!!NET.isLinked();
-    el.Id.style.display=open?'block':'none';
-    if(el.Colors) el.Colors.style.opacity=1;
-    if(el.Hats) el.Hats.style.opacity=1;
+  function showIdentity(seat){ paintStep(); }
+  function inRoom(){
+    var s=NET.status?NET.status():{};
+    return !!s.role&&(!!s.linked||s.status==='hosting'||s.status==='connected');
+  }
+  function paintStep(){
+    if(!panel||!el.Menu) return;
+    var rider=step==='rider'&&view!=='menu';
+    el.Menu.style.display=view==='menu'?'':'none';
+    el.HostV.style.display=(view==='host'&&!rider)?'':'none';
+    el.JoinV.style.display=(view==='join'&&!rider)?'':'none';
+    el.Id.style.display=rider?'block':'none';
+    el.VoiceBox.style.display=rider?'':'none';
+    el.Done.style.display=rider?'':'none';
+    el.Next.style.display=(view!=='menu'&&!rider)?'':'none';
+    el.Next.disabled=!inRoom();
+    el.Back.textContent=view==='menu'?'CLOSE':'BACK';
+    if(rider&&el.RideHdr){
+      var s=NET.status(), max=s.maxPeers||NET.MAX_PEERS||5;
+      var name=s.code==='PALOTINO'?'PALOTINO':('ROOM '+(s.code||'····'));
+      el.RideHdr.textContent=name+' · '+(s.peers||1)+'/'+max+' · FRIENDLY FIRE '+(s.ff===0?'OFF':'ON');
+    }
   }
   function drawFace(cv){
     var g=cv.getContext('2d'); if(!g) return;
@@ -355,13 +381,9 @@
   }
 
   function setView(v){
-    view=v;
+    view=v; step='room'; autoDone=false;
     if(!panel) return;
-    el.Menu.style.display=v==='menu'?'':'none';
-    el.HostV.style.display=v==='host'?'':'none';
-    el.JoinV.style.display=v==='join'?'':'none';
-    el.Done.style.display=v==='menu'?'none':'';
-    el.Back.textContent=v==='menu'?'CLOSE':'BACK';
+    paintStep();
     if(v==='menu') el.Status.textContent='Walk into Palotino, or open a room of your own.';
     padFocus(0);
   }
@@ -370,7 +392,7 @@
     el.HostCode.style.fontSize='';
     var lbl=document.getElementById('mvNetHostLbl'); if(lbl) lbl.textContent='ROOM CODE — tell your friends';
     el.HostCode.textContent='····'; el.Link.textContent=''; qr('');
-    NET.host().then(function(r){
+    NET.host(null, {ff:ffPick}).then(function(r){
       el.HostCode.textContent=r.code;
       var link=NET.joinLink(r.code);
       el.Link.textContent=link; qr(link);
@@ -443,6 +465,12 @@
   }
   function render(s){
     keepUnique();
+    // A joiner (or anyone in Palotino) already knows the room: go straight on to the rider screen.
+    // The host of a private room stays on the code and QR until NEXT, so friends can read them.
+    if(panel&&step==='room'&&!autoDone&&view!=='menu'&&s.role&&
+       ((s.role==='joiner'&&s.linked)||(s.code==='PALOTINO'&&(s.status==='hosting'||s.linked)))){
+      step='rider'; autoDone=true; paintStep(); padFocus(0);
+    }
     if(panel){
       var max=s.maxPeers||NET.MAX_PEERS||5;
       var txt=s.detail||String(s.status||'').toUpperCase();
@@ -461,7 +489,7 @@
       el.Status.style.borderLeftColor=hardErr?SEAL:(s.linked||s.status==='hosting'?GOLD:USU);
       el.Done.disabled=!(s.role==='host'||s.role==='joiner');
       if(el.Count) el.Count.textContent=(s.peers||(s.linked?2:1))+' / '+max+' in the room';
-      renderRoster(el.Roster); renderRoster(el.RosterJ);
+      renderRoster(el.Roster); renderRoster(el.RosterJ); renderRoster(el.RosterR);
       paintIdButtons();   // a colour someone just took greys out here too
       showIdentity(typeof NET.seat==='function'?NET.seat():0);
     }
@@ -522,7 +550,8 @@
     panel.style.display='flex';
     panel.style.pointerEvents='auto';
     if(el.Done) el.Done._gone=0;
-    if(NET.isLinked()) setView(NET.role()==='host'?'host':'join'); else setView('menu');
+    if(NET.isLinked()){ setView(NET.role()==='host'?'host':'join'); step='rider'; autoDone=true; paintStep(); }
+    else setView('menu');
     render(NET.status()); renderVoice();
   }
   function hide(){ if(panel){ panel.style.display='none'; panel.style.pointerEvents='none'; } }
@@ -530,6 +559,7 @@
   function goMap(){
     if(el.Done&&el.Done._gone) return;
     if(draft.touched) commitId();
+    try{ if(NET.askNotify) NET.askNotify(); }catch(e){}
     var ready=false;
     try{ ready=NET.beginShared?NET.beginShared('1.1'):false; }catch(err){ console.error('go map', err); ready=false; }
     // A linked room must never park the player on "wait": GO means go.
@@ -565,6 +595,7 @@
     if(typeof cb==='function'){ try{ cb(); }catch(e){} }
   }
   function back(){
+    if(view!=='menu'&&step==='rider'){ step='room'; autoDone=true; paintStep(); padFocus(0); return; }
     if(view!=='menu'){ NET.disconnect(); setView('menu'); if(el.Id) el.Id.style.display='none'; return; }
     hide(); onDone=null;
     try{ if(!NET.isLinked()&&typeof _playModeIdx!=='undefined'&&_playModeIdx===3) _playModeIdx=0; }catch(e){}
@@ -715,5 +746,5 @@
     },300);
   })();
 
-  window.MV_NET_UI={open:show, hide:hide, close:back, isOpen:isOpen, host:startHost, join:startJoin, view:function(){ return view; }};
+  window.MV_NET_UI={open:show, hide:hide, close:back, isOpen:isOpen, host:startHost, join:startJoin, view:function(){ return view; }, step:function(){ return view==='menu'?'menu':step; }};
 })();

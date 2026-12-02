@@ -114,6 +114,22 @@
     lastLaitu=now;
     sendState({t:'l', st:stageId(), seat:mySeat, x:r1(L.x), dir:L.dir|0, face:L.face|0, mv:L.moving?1:0, sp:r1(L.stepT||0), met:L.met?1:0, ln:L.line|0});
   }
+  // Level music in step for everyone in a stage (Paulo, build 493 feedback). The stage leader's song
+  // position goes out once a second; the others nudge their own (MV_MUSIC in beta_audio.js: a tempo trim
+  // under 1.5 s of drift, one faded seek past that). Song time only, never wall-clock time.
+  var lastMusic=0, musicIn=0;
+  function sendMusic(now){
+    var M=window.MV_MUSIC; if(!M||typeof M.clock!=='function'||leaderV!==(mySeat|0)||now-lastMusic<1000) return;
+    lastMusic=now;
+    var c=null; try{ c=M.clock(); }catch(e){}
+    if(c) sendState({t:'mclk', st:stageId(), seat:mySeat, c:c});
+  }
+  function onMusic(pk){
+    var M=window.MV_MUSIC;
+    if(!M||typeof M.follow!=='function'||!pk.c||pk.st!==stageId()||(pk.seat|0)===(mySeat|0)||leaderV===(mySeat|0)) return;
+    musicIn++;
+    try{ M.follow(pk.c, Math.max(0,(st.ping||0)/2)+Math.max(0,performance.now()-(pk._at||performance.now()))); }catch(e){}
+  }
   function followLaitu(){
     var L=B()&&B().laitu;
     if(!L||!laituNet||leaderV===(mySeat|0)||laituNet.st!==stageId()||Date.now()-laituNet.at>1500) return;
@@ -155,7 +171,7 @@
             code:st.code, ping:st.ping, buffered:buffered(), remoteHero:primaryLatest()?primaryLatest().h:null,
             remoteStage:primaryLatest()?primaryLatest().st:null, phase:phase(),
             seat:mySeat, peers:linkedCount(), maxPeers:MAX_PEERS, roster:rosterSnapshot(),
-            until:roomUntil||0, open:!!hostOpen, run:runId||0, stage:liveStage,
+            until:roomUntil||0, open:!!hostOpen, run:runId||0, stage:liveStage, ff:roomOpts.ff?1:0,
             relay:openConns().some(function(c){ return !!c.relay; })};
   }
   function setStatus(s,d){
@@ -168,7 +184,7 @@
   function peerOpts(){
     var o={debug:0};
     ['host','port','path','secure','key'].forEach(function(k){ if(CFG[k]!=null) o[k]=CFG[k]; });
-    var ice=(CFG.iceServers&&CFG.iceServers.length)?CFG.iceServers:DEFAULT_ICE;
+    var ice=(CFG.iceServers&&CFG.iceServers.length)?CFG.iceServers:DEFAULT_ICE.concat(CFG.extraIce||[]);   // extraIce: a second TURN (mv2_net_cfg.js)
     o.pingInterval=5000;
     o.config={iceServers:ice, sdpSemantics:'unified-plan', iceCandidatePoolSize:2};
     return o;
@@ -312,6 +328,8 @@
     conns=[]; st.linked=false; st.ping=0;
     resetGame(); dropPuppets();
   }
+  // Room options, chosen by whoever opens the room (Paulo, build 493 feedback: friendly fire on/off).
+  var roomOpts={ff:1};
   var refused='', rejoinUntil=0, retryTimer=null, joinReject=null, joinResolve=null, roomUntil=0, palClaim=false, palClaimMs=4000, wantGo=false, selfLeave=false, dropGen=0;
   function minsLeft(until){ return Math.max(0, Math.ceil(((until||0)-Date.now())/60000)); }
   function scheduleRetry(ms){
@@ -358,7 +376,10 @@
     var R=window.MV_RELAY; if(!R||!R.available()||stopRelay) return;
     stopRelay=R.listen(PREFIX+code, 'host', function(L){ if(st.role==='host') wireConn(L); });
   }
+  // LEAVE SERVER (pause menu): the seat is let go at once, no sleeper stays behind, and coming
+  // back later starts at the 1.1 gate. A blink or a closed app keeps the seat for 15 minutes instead.
   function leave(){
+    try{ sendAll({t:'bye', seat:mySeat, left:1}); }catch(e){}
     disconnect();
     try{
       _paused=false;
@@ -525,7 +546,9 @@
         upsertRoster(0, Object.assign({id:MY_ID, role:'host'}, myIdPack, {seat:0, hero:heroName()}));
         var back=remotes[seat]&&remotes[seat].latest, pos=null;
         if(back&&back.st&&back.a&&back.a.length>1) pos={st:back.st, x:+back.a[0]||0, y:+back.a[1]||0};
-        sendOne(c,{t:'seat', seat:seat, max:MAX_PEERS, roster:rosterSnapshot(), until:roomUntil, go:liveStage, gen:runId||0, h:heroName(), pos:pos});
+        // A rider coming back to their held seat picks up where they stood. Anyone new (or who
+        // pressed LEAVE SERVER, which frees the seat) starts at the 1.1 gate.
+        sendOne(c,{t:'seat', seat:seat, max:MAX_PEERS, roster:rosterSnapshot(), until:roomUntil, go:pos?liveStage:(liveStage?'1.1':null), gen:runId||0, h:heroName(), pos:pos, opts:roomOpts});
         try{ sendOne(c,{t:'led', d:ledger}); }catch(e){}
         setStatus('connected','In the room · '+peerCount()+'/'+MAX_PEERS+'. Pick heroes; extras pick crayon, name and hat.');
       }else{
@@ -545,7 +568,7 @@
       var leftSeat=c._mvSeat;
       if(leftSeat!=null&&st.role==='host'){
         var held=roster[String(leftSeat)];
-        if(held&&held.id&&held.id!=='pending'){
+        if(held&&held.id&&held.id!=='pending'&&!c._mvLeft){
           held.holdId=held.id; held.holdUntil=Date.now()+ROOM_JOIN_MS;
         }else{
           delete roster[String(leftSeat)];
@@ -623,7 +646,7 @@
 
   function broadcastRoster(){
     upsertRoster(mySeat, Object.assign({id:MY_ID, role:st.role}, myIdPack||{}, {seat:mySeat, hero:heroName()}));
-    sendAll({t:'roster', roster:rosterSnapshot(), max:MAX_PEERS, until:roomUntil});
+    sendAll({t:'roster', roster:rosterSnapshot(), max:MAX_PEERS, until:roomUntil, opts:roomOpts});
   }
 
   function makePeer(id){
@@ -667,10 +690,11 @@
       setStatus('error',errText(e));
     });
   }
-  function host(fixed){
+  function host(fixed, opts){
     var pin=String(fixed||'').toUpperCase();
     var standing=pin==='PALOTINO';
     disconnect();
+    roomOpts={ff:(opts&&opts.ff===0)?0:1};
     selfLeave=false;
     st.role='host'; mySeat=0; joinTries=0; hostOpen=false;
     roomUntil=standing?0:(Date.now()+ROOM_JOIN_MS);
@@ -857,6 +881,7 @@
       case 'seat':
         mySeat=pk.seat|0;
         if(pk.until!=null) roomUntil=+pk.until||0;
+        if(pk.opts) roomOpts={ff:pk.opts.ff?1:0};
         if(pk.pos&&pk.pos.st) returnPos=pk.pos;
         if(pk.go&&st.role!=='host') followStage((pk.pos&&pk.pos.st)||pk.go, 15, pk.h||null, pk.gen|0);
         if(pk.roster) pk.roster.forEach(function(r){ upsertRoster(r.seat,r); });
@@ -886,8 +911,11 @@
         break;
       case 'roster':
         if(pk.until!=null&&st.role!=='host') roomUntil=+pk.until||0;
+        if(pk.opts&&st.role!=='host') roomOpts={ff:pk.opts.ff?1:0};
         roster={};
         (pk.roster||[]).forEach(function(r){ upsertRoster(r.seat,r); });
+        // a seat the host let go of (LEAVE SERVER, or nobody came back in 15 minutes): their sleeper goes too
+        if(st.role!=='host') Object.keys(remotes).forEach(function(k){ if(!roster[k]&&(k|0)!==(mySeat|0)){ delete remotes[k]; seatsVer++; } });
         break;
       case 'id':
         (function(){
@@ -920,7 +948,7 @@
           replayAt=Date.now()+200; replayN=0;
         })();
         break;
-      case 'bye': break;
+      case 'bye': if(pk.left&&fromConn) fromConn._mvLeft=1; break;
       case 'go':
         if(st.role==='host') break;
         followStage(pk.st||'1.1', pk.cm|0, pk.h||null, pk.gen|0);
@@ -949,7 +977,7 @@
           }else pk._rx=nowP;
           if(b.buf.length&&pk._rx<=b.buf[b.buf.length-1]._rx) pk._rx=b.buf[b.buf.length-1]._rx+1;
           // Room presence ({a:[]}) still says where they are (phase, follow) and who they are.
-          if(pk.a&&pk.a.length>=2){ b.buf.push(pk); if(b.buf.length>BUF_MAX) b.buf.shift(); }
+          if(pk.a&&pk.a.length>=2){ b.buf.push(pk); if(b.buf.length>BUF_MAX) b.buf.shift(); if(pk.gs==='game'&&pk.st) b.body=pk; }
           else b.buf.length=0;
           b.latest=pk;
           var q=pk.idp||pk, cur=roster[String(seat)];
@@ -963,6 +991,9 @@
       case 'e': onEnemies(pk); if(st.role==='host') relay(fromConn, pk); break;
       case 'hit': if(actFresh(pk)) onHit(pk); if(st.role==='host') relay(fromConn, pk); break;
       case 'phit': if(actFresh(pk)) onPlayerHit(pk); if(st.role==='host') relay(fromConn, pk); break;
+      case 'fhit': if(actFresh(pk)) onFoeHit(pk); if(st.role==='host') relay(fromConn, pk); break;
+      case 'poke': onPoke(pk); if(st.role==='host') relay(fromConn, pk); break;
+      case 'mclk': pk._at=performance.now(); if(inGame()) onMusic(pk); if(st.role==='host') relay(fromConn, pk); break;
       case 'l': if((pk.seat|0)!==(mySeat|0)){ laituNet={st:pk.st,x:+pk.x||0,dir:pk.dir|0,face:pk.face|0,mv:pk.mv|0,sp:+pk.sp||0,met:pk.met|0,at:Date.now()}; } if(st.role==='host') relay(fromConn, pk); break;
       case 'w': ledgerPut(pk); if(actFresh(pk)) onWorld(pk); if(st.role==='host') relay(fromConn, pk); break;
       case 'wreq': sendWorldSnap(); break;
@@ -1038,10 +1069,31 @@
       ctx.fillStyle='rgba(110,190,245,0.75)'; ctx.beginPath(); ctx.arc(sx(g.w[1]),sy(g.w[2]),wr,0,Math.PI*2); ctx.fill();
       ctx.strokeStyle='rgba(235,250,255,0.9)'; ctx.lineWidth=Math.max(1.5,sc(2)); ctx.stroke();
     }
+    drawSleepers(now);
     ctx.restore();
     try{
       if(typeof p!=='undefined'&&p&&ID) applyMine(p);
     }catch(e){}
+  }
+  function drawSleepers(now){
+    var list=[];
+    try{ if(typeof p2!=='undefined'&&p2&&p2._netPuppet&&p2._netAsleep) list.push(p2); }catch(e){}
+    for(var i=0;i<extras.length;i++) if(extras[i]&&extras[i]._netAsleep) list.push(extras[i]);
+    if(!list.length) return;
+    ctx.textAlign='center'; ctx.textBaseline='middle';
+    for(var j=0;j<list.length;j++){
+      var a=list[j], t=now/1000+j*0.7;
+      for(var z=0;z<3;z++){
+        var ph=(t*0.6+z/3)%1;
+        var zx=sx(a.x+24+ph*14+Math.sin((t+z)*2)*3), zy=sy(a.y-14-ph*30);
+        var fs=Math.max(8,sc(8+z*3));
+        ctx.globalAlpha=Math.max(0,Math.min(1,(1-ph)*1.4));
+        ctx.font='bold '+Math.round(fs)+'px monospace';
+        ctx.lineWidth=Math.max(2,sc(2.5)); ctx.strokeStyle='#14101c'; ctx.strokeText('z',zx,zy);
+        ctx.fillStyle='#f4ecd8'; ctx.fillText('z',zx,zy);
+      }
+    }
+    ctx.globalAlpha=1;
   }
 
   function heroSnap(actor){
@@ -1517,6 +1569,7 @@
   function onPlayerHit(pk){
     if(!inGame()||!pk||pk.st!==stageId()||typeof p==='undefined'||!p||p._netPuppet) return;
     if((pk.victim|0)!==(mySeat|0)) return;
+    if(!roomOpts.ff) return;   // friendly fire is off in this room
     p._netGotHit=(p._netGotHit|0)+1;
     var shove=+pk.vx||0;
     p.vx=(p.vx||0)+shove;
@@ -1595,14 +1648,30 @@
     send(snap);
   }
 
+  // A rider who paused, hid the app, or lost the link sends no poses. They stay in the world, asleep,
+  // where they last stood (Paulo, build 493 feedback), until they come back or their seat is let go.
+  var SLEEP_MS=2500;
+  function asleep(bucket){
+    if(!bucket) return false;
+    var l=bucket.latest;
+    if(l&&l.zz) return true;
+    return !!bucket.lastIn&&Date.now()-bucket.lastIn>SLEEP_MS;
+  }
   function syncPuppets(){
     var active=activeSeats, seats=seatKeys();
     for(var k in active) delete active[k];
     for(var i=0;i<seats.length;i++){
       var seat=seats[i], bucket=remotes[seat];
       if(!bucket||!bucket.latest||seat===mySeat) continue;
-      var pup=ensurePuppetFor(seat, bucket.latest);
-      if(pup){ active[seat]=1; applyHero(pup, bucket); }
+      var zz=asleep(bucket), src=bucket.latest;
+      if(zz&&bucket.body&&bucket.body.st===stageId()) src=bucket.body;
+      var pup=ensurePuppetFor(seat, src);
+      if(!pup) continue;
+      active[seat]=1;
+      if(zz){
+        if(!pup._netAsleep){ unpackInto(pup,HERO_F,src.a,false); pup.vx=0; pup.vy=0; pup.pt=0; pup.pCharging=false; }
+        pup._netAsleep=true;
+      }else{ pup._netAsleep=false; applyHero(pup, bucket); }
     }
     pruneExtras(active);
   }
@@ -1622,12 +1691,68 @@
       var dx=(h.x+16)-fx, dy=(h.y+30)-fy;
       if(dx*dx+dy*dy>54*54) continue;
       pl._netHitSeats[seat]=1;
+      if(h._netAsleep){ pokeSleeper(h, seat); continue; }
+      if(!roomOpts.ff) continue;
       var charged=(pl.pCharge||0)>14;
       var vx=(h.x>=pl.x)?3.4:-3.4;
       remember({t:'phit', st:stageId(), from:mySeat|0, victim:seat, charged:charged?1:0, vx:r1(vx), fx:r1(fx), fy:r1(fy)});
       try{ if(typeof spawnHitBurst==='function') spawnHitBurst(h.x+16,h.y+30,vx*0.4,-1,'#ffe0a0',8); }catch(e){}
       try{ if(typeof sfx==='function') sfx('hit'); }catch(e){}
     }
+  }
+  var pokedAt={};
+  function pokeSleeper(h, seat){
+    var now=Date.now();
+    if(pokedAt[seat]&&now-pokedAt[seat]<4000) return;
+    pokedAt[seat]=now;
+    var me=localIdentity()||{};
+    send({t:'poke', from:mySeat|0, victim:seat, nm:String(me.name||heroName()||'').slice(0,12)});
+    var who=(h._netName||('RIDER '+(seat+1))).toUpperCase();
+    toast(who+' IS ASLEEP. THEY HEAR YOU KNOCKING.');
+    try{ if(typeof sfx==='function') sfx('confirm'); }catch(e){}
+  }
+  // "X is asking you to come play": on screen if the game is open, as a phone notification if it is hidden
+  function onPoke(pk){
+    if((pk.victim|0)!==(mySeat|0)) return;
+    var nm=String(pk.nm||'').trim().toUpperCase()||('RIDER '+((pk.from|0)+1));
+    var msg=nm+' is asking you to come play';
+    diag.pokes=(diag.pokes|0)+1; diag.lastPoke=msg;
+    toast(msg.toUpperCase());
+    try{ if(navigator.vibrate) navigator.vibrate([120,80,120]); }catch(e){}
+    try{
+      if(document.visibilityState!=='visible'&&window.Notification&&Notification.permission==='granted'){
+        var opt={body:msg, tag:'mv2-poke', icon:'assets/ui/icon-192.png'};
+        if(navigator.serviceWorker&&navigator.serviceWorker.getRegistration){
+          navigator.serviceWorker.getRegistration().then(function(r){ if(r&&r.showNotification) r.showNotification('Mind & Venture', opt); else new Notification('Mind & Venture', opt); }).catch(function(){});
+        }else new Notification('Mind & Venture', opt);
+      }
+    }catch(e){}
+  }
+  // Asked once, on GO: lets a friend's knock reach a phone whose game is in the background.
+  function askNotify(){
+    try{ if(window.Notification&&Notification.permission==='default'&&Notification.requestPermission) Notification.requestPermission().catch(function(){}); }catch(e){}
+  }
+  // Foes chase every rider (Paulo, build 493 feedback). The screen that runs a foe (the stage leader)
+  // asks heroes() for every awake rider in its stage, and lands a foe's hit on a friend with hitRider():
+  // the hit goes to that rider's own game, which applies it with applyPlayerHit.
+  function heroesHere(){
+    var out=[], seen={};
+    try{ if(typeof p!=='undefined'&&p&&!p._netPuppet){ out.push({actor:p, seat:mySeat|0, me:true}); seen[mySeat|0]=1; } }catch(e){}
+    var list=[];
+    try{ if(typeof p2!=='undefined'&&p2&&p2._netPuppet) list.push(p2); }catch(e){}
+    for(var i=0;i<extras.length;i++) if(extras[i]&&extras[i]._netPuppet) list.push(extras[i]);
+    for(var j=0;j<list.length;j++){ var a=list[j], s0=a._netSeat|0; if(seen[s0]||a._netAsleep) continue; seen[s0]=1; out.push({actor:a, seat:s0, me:false}); }
+    return out;
+  }
+  function hitRider(actor, kx, ky, dmg){
+    if(!actor||!actor._netPuppet) return false;          // the local hero: the caller applies it itself
+    if(actor._netAsleep) return true;                    // sleepers are never hurt
+    remember({t:'fhit', st:stageId(), victim:actor._netSeat|0, kx:r1(kx), ky:r1(ky), dmg:r1(dmg)});
+    return true;
+  }
+  function onFoeHit(pk){
+    if(!inGame()||pk.st!==stageId()||(pk.victim|0)!==(mySeat|0)||typeof p==='undefined'||!p) return;
+    try{ if(typeof applyPlayerHit==='function') applyPlayerHit(+pk.kx||0, +pk.ky||0, pk.dmg!=null?+pk.dmg:undefined); }catch(e){}
   }
   function watchShared(){
     var id=stageId();
@@ -1687,6 +1812,7 @@
     if(now-lastEnemy>=ENEMY_MS&&!loading()){ lastEnemy=now; computeOwners(); sendEnemies(); }
     if(st.role==='host'&&now-lastWorldSnap>=WORLD_SNAP_MS&&!loading()){ lastWorldSnap=now; sendWorldSnap(); }
     try{ sendLaitu(now); followLaitu(); }catch(e){}
+    try{ sendMusic(now); }catch(e){}
     applyEnemies();
   }
   function applyVisual(){
@@ -1770,9 +1896,12 @@
     identity:localIdentity, setIdentity:setIdentity,
     claimColor:claimColor, colorTaken:colorTaken,
     peerCount:linkedCount,
+    heroes:heroesHere, hitRider:hitRider,
+    roomOpts:function(){ return {ff:roomOpts.ff?1:0}; }, askNotify:askNotify,
+    asleep:function(seat){ return asleep(remotes[seat|0]); },
     diag:function(){ return {pktOut:diag.pktOut,pktIn:diag.pktIn,
       pktOutAt:diag.pktOutAt,pktInAt:diag.pktInAt,
       worldOut:diag.worldOut,worldIn:diag.worldIn,hitOut:diag.hitOut,hitIn:diag.hitIn,
-      poseOut:diag.poseOut,poseIn:diag.poseIn,lastType:diag.lastType,lastTypeAt:diag.lastTypeAt}; }
+      poseOut:diag.poseOut,poseIn:diag.poseIn,lastType:diag.lastType,lastTypeAt:diag.lastTypeAt,pokes:diag.pokes|0,lastPoke:diag.lastPoke||'',musicIn:musicIn}; }
   };
 })();

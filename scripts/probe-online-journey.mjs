@@ -147,6 +147,17 @@ async function privateRoom(prefix) {
     ok(3, 'the 15:00 join clock counts down', !!clk1 && /^1[45]:\d\d$/.test(clk1) && clk2 !== clk1, { clk1, clk2 });
     ok(4, 'host row in the roster: name, colour, hat', await until(H, () => /MIND/.test(document.getElementById('mvNetRoster').textContent) && /PURPLE/.test(document.getElementById('mvNetRoster').textContent), null, 4000),
       await H.evaluate(() => document.getElementById('mvNetRoster').textContent));
+    const vis = (pg, ids) => pg.evaluate(ids => ids.map(i => !!(document.getElementById(i) && document.getElementById(i).offsetParent)), ids);
+    const RIDER = ['mvNetNick', 'mvNetColors', 'mvNetHats', 'mvNetVoiceBox', 'mvNetDone'];
+    ok(34, 'the host sees the room first: code, QR and NEXT, no rider picker yet', await H.evaluate(() => MV_NET_UI.step() === 'room') && (await vis(H, ['mvNetQr', 'mvNetNext'])).every(Boolean) && !(await vis(H, RIDER)).some(Boolean),
+      { step: await H.evaluate(() => MV_NET_UI.step()), rider: await vis(H, RIDER) });
+    await press(H, '#mvNetNext');
+    ok(34, 'NEXT opens the rider screen: name, colour, hat, voice and GO', await until(H, () => MV_NET_UI.step() === 'rider', null, 3000) && (await vis(H, RIDER)).every(Boolean) && !(await vis(H, ['mvNetQr']))[0],
+      { step: await H.evaluate(() => MV_NET_UI.step()), rider: await vis(H, RIDER) });
+    ok(34, 'the rider screen names the room and its friendly-fire rule', await H.evaluate(c => document.getElementById('mvNetRideHdr').textContent.includes('ROOM ' + c) && /FRIENDLY FIRE ON/.test(document.getElementById('mvNetRideHdr').textContent), code));
+    await press(H, '#mvNetBack');
+    ok(34, 'BACK goes to the room screen and keeps the room open', await until(H, () => MV_NET_UI.step() === 'room' && MV_NET.status().status === 'hosting', null, 3000) && await H.evaluate(c => MV_NET.code() === c, code));
+    await press(H, '#mvNetNext');
 
     // ── B: the phone joins by typing the code ──
     ok(5, 'phone boots', await boot(P));
@@ -163,6 +174,8 @@ async function privateRoom(prefix) {
     ok(9, 'both rosters show 2/5 with each rider', await until(H, () => MV_NET.roster().length === 2 && /2 \/ 5/.test(document.getElementById('mvNetRoster').textContent), null, 8000) &&
       await until(P, () => MV_NET.roster().length === 2 && /2 \/ 5/.test(document.getElementById('mvNetRosterJ').textContent), null, 8000),
       { H: await H.evaluate(() => MV_NET.roster()), P: await P.evaluate(() => MV_NET.roster()) });
+
+    ok(34, 'a joiner goes straight on to the rider screen', await until(P, () => MV_NET_UI.step() === 'rider' && !!document.getElementById('mvNetNick').offsetParent, null, 5000), await P.evaluate(() => MV_NET_UI.step()));
 
     // ── C: identity ──
     ok(11, "the host's colour is greyed out on the phone", await until(P, () => { const b = document.querySelector('#mvNetColors button[data-color="purple"]'); return b && b.disabled; }, null, 5000));
@@ -269,6 +282,24 @@ async function privateRoom(prefix) {
     ok(24, 'the music still plays after voice', await H.evaluate(() => { try { return !window._bgmAC || _bgmAC.state !== 'closed'; } catch (e) { return true; } }));
     if (SHOTS) { await H.screenshot({ path: 'test-results/journey-host.png' }); await P.screenshot({ path: 'test-results/journey-phone.png' }); }
 
+    // ── a rider who pauses stays in the world asleep; a punch knocks instead of hurting ──
+    await P.evaluate(() => { p.x = p2.x + 50; p.y = p2.y; });
+    await sleep(800);
+    await P.evaluate(() => { _paused = true; });
+    ok(35, 'a paused rider stays in the world, asleep (zzz)', await until(H, () => p2 && p2._netPuppet && p2._netAsleep, null, 8000), await H.evaluate(() => p2 && { asleep: p2._netAsleep, puppet: p2._netPuppet }));
+    const zx0 = await H.evaluate(() => Math.round(p2.x)); await sleep(900); const zx1 = await H.evaluate(() => Math.round(p2.x));
+    ok(35, 'and lies still where they stopped', Math.abs(zx1 - zx0) < 2, { zx0, zx1 });
+    const gotHit0 = await P.evaluate(() => p._netGotHit | 0);
+    await hold(H, 'if(p2){ p.x=p2.x-26; p.y=p2.y; p.vx=0; p.dir=1; p.facing=1; p.fistWX=p2.x+16; p.fistWY=p2.y+30; } p.pt=12; p.pCharging=true; p.pCharge=30;', 1800);
+    ok(35, 'punching a sleeper sends "<name> is asking you to come play"', await until(P, () => MV_NET.diag().pokes > 0 && /asking you to come play/.test(MV_NET.diag().lastPoke), null, 6000), await P.evaluate(() => MV_NET.diag()));
+    ok(35, 'and does not hurt them', await P.evaluate(g => (p._netGotHit | 0) === g, gotHit0));
+    await P.evaluate(() => { _paused = false; });
+    ok(35, 'back from pause: awake again', await until(H, () => p2 && !p2._netAsleep, null, 6000));
+    await sleep(1500); await until(H, () => p2 && !p2._netAsleep, null, 4000);
+    await H.evaluate(() => { p.pt = 0; p.pCharging = false; }); await sleep(200);   // the knock's punch ends; a new punch starts from pt 0, as in play
+    await hold(H, 'if(p2){ p.x=p2.x-26; p.y=p2.y; p.vx=0; p.dir=1; p.facing=1; p.fistWX=p2.x+16; p.fistWY=p2.y+30; } p.pt=12; p.pCharging=true; p.pCharge=30;', 1800);
+    ok(36, 'friendly fire ON (this room): a punch knocks the friend back', await until(P, g => (p._netGotHit | 0) > g, gotHit0, 6000), { got: await P.evaluate(() => ({ hit: p._netGotHit | 0, ff: MV_NET.status().ff, hitIn: MV_NET.diag().hitIn })), host: await H.evaluate(() => ({ hitOut: MV_NET.diag().hitOut, asleep: p2 && p2._netAsleep, ff: MV_NET.status().ff })) });
+
     // ── F: the phone sleeps (page frozen 20 s), then wakes ──
     const cdp = await P.context().newCDPSession(P);
     await cdp.send('Page.setWebLifecycleState', { state: 'frozen' });
@@ -358,6 +389,7 @@ async function palotino(prefix) {
     ok(18, 'the phone walks into the open Palotino', await until(P, () => MV_NET.role() === 'joiner' && MV_NET.isLinked() && MV_NET.seat() === 1, null, 45000) && await until(H, () => MV_NET.isLinked(), null, 10000), { H: await st(H), P: await st(P) });
     await press(H, '#mvNetDone');
     ok(16, 'host GO takes both into the same stage', await inStage(H, '1.1') && await inStage(P, '1.1'), { H: await st(H), P: await st(P) });
+    const spawnX = await P.evaluate(() => (window.__spawnX = Math.round(p.x)));
     ok(18, 'and the phone shows up on the map', await together(H) && await together(P));
     await sleep(2500);
     ok(18, 'the phone stays in Palotino', await P.evaluate(() => MV_NET.isLinked() && MV_NET.inTimeline()) && await H.evaluate(() => MV_NET.isLinked()), { P: await st(P) });
@@ -381,6 +413,16 @@ async function palotino(prefix) {
     await holdMove(Q, 1, 1000); await sleep(600);
     const p0b = await pOn(P, 2), qxx = await Q.evaluate(() => Math.round(p.x));
     ok(32, 'rider 2 sees rider 3 where rider 3 really is', p0b != null && Math.abs(p0b - qxx) < 60, { p0b, qxx });
+    // LEAVE SERVER (pause menu): the seat is let go at once and no sleeper stays behind
+    await P.evaluate(() => { p.x = Math.min(WW - 200, __spawnX + 420); });
+    await sleep(500);
+    await P.evaluate(() => MV_NET.leave());
+    ok(37, 'LEAVE SERVER lets the seat go at once (no 15-minute hold)', await until(H, () => !MV_NET.roster().some(r => r.seat === 1), null, 8000), await H.evaluate(() => MV_NET.roster().map(r => r.seat + ':' + (r.holdUntil ? 'held' : 'in'))));
+    ok(37, 'and leaves no sleeper behind', await until(Q, () => ![p2, ...MV_NET.extras()].some(a => a && a._netPuppet && a._netSeat === 1), null, 8000) && await until(H, () => ![p2, ...MV_NET.extras()].some(a => a && a._netPuppet && a._netSeat === 1), null, 8000));
+    await boot(P); await openOnline(P); await press(P, '#mvNetPaloBtn');
+    const backIn = await until(P, () => MV_NET.isLinked(), null, 45000) && await inStage(P, '1.1');
+    const gate = { x: await P.evaluate(() => Math.round(p.x)), spawn: spawnX };
+    ok(37, 'coming back after LEAVE SERVER starts at the 1.1 gate', backIn && gate.spawn != null && Math.abs(gate.x - gate.spawn) < 90, gate);
   } catch (e) { ok(0, 'Palotino journey ran to the end', false, e.message); }
   for (const pg of pages) await pg._ctx.close().catch(() => {});
 
@@ -406,7 +448,10 @@ async function relayRoom(prefix) {
   try {
     await boot(H);
     ok(31, 'relay is configured on this build', await H.evaluate(() => !!(window.MV_RELAY && MV_RELAY.available())));
-    await openOnline(H); await press(H, '#mvNetHostBtn');
+    await openOnline(H);
+    await press(H, '#mvNetFf');
+    ok(36, 'the room menu offers FRIENDLY FIRE ON / OFF', await H.evaluate(() => document.getElementById('mvNetFf').textContent === 'FRIENDLY FIRE: OFF'));
+    await press(H, '#mvNetHostBtn');
     await until(H, () => /^[A-Z]{4}$/.test(MV_NET.code()) && MV_NET.status().status === 'hosting', null, 30000);
     const code = await H.evaluate(() => MV_NET.code());
     await until(H, () => Object.values(MV_RELAY.state().topics).some(t => t.listen && t.joined), null, 15000);
@@ -416,6 +461,7 @@ async function relayRoom(prefix) {
     ok(31, 'a phone with no direct link joins through the relay', await until(P, () => MV_NET.isLinked() && MV_NET.seat() === 1 && MV_NET.status().relay, null, 45000) && await until(H, () => MV_NET.isLinked() && MV_NET.status().relay, null, 10000),
       { H: await st(H), P: await st(P), relay: await P.evaluate(() => MV_RELAY.state()) });
     ok(31, 'roster crosses the relay', await until(H, () => MV_NET.roster().length === 2, null, 8000) && await until(P, () => MV_NET.roster().length === 2, null, 8000));
+    ok(36, 'the joiner learns the room has friendly fire OFF', await until(P, () => MV_NET.status().ff === 0 && /FRIENDLY FIRE OFF/.test(document.getElementById('mvNetRideHdr').textContent), null, 6000), await P.evaluate(() => MV_NET.status().ff));
     await press(P, '#mvNetDone'); await sleep(400);
     if (await H.evaluate(() => MV_NET_UI.isOpen() && !!document.getElementById('mvNetDone').offsetParent)) await press(H, '#mvNetDone');
     ok(31, 'GO over the relay: both in the same run of 1.1, each sees the other', await inStage(H, '1.1') && await inStage(P, '1.1') && await together(H) && await together(P), { H: await st(H), P: await st(P) });
@@ -428,6 +474,10 @@ async function relayRoom(prefix) {
     ok(31, 'the host walks and the phone sees it, over the relay', hm0 - hm1 > 40 && await until(P, x => p2 && Math.abs(p2.x - x) < 50, hm1, 5000));
     await hold(P, 'p.pt=12; p.pCharging=true; p.pCharge=30;');
     ok(31, 'a punch crosses the relay', await until(H, () => p2 && p2.pt > 0, null, 4000));
+    const hg0 = await H.evaluate(() => p._netGotHit | 0);
+    await hold(P, 'if(p2){ p.x=p2.x-26; p.y=p2.y; p.vx=0; p.dir=1; p.facing=1; p.fistWX=p2.x+16; p.fistWY=p2.y+30; } p.pt=12; p.pCharging=true; p.pCharge=30;', 1800);
+    await sleep(1500);
+    ok(36, 'friendly fire OFF: the punch passes through the friend', await H.evaluate(g => (p._netGotHit | 0) === g, hg0), await H.evaluate(() => p._netGotHit | 0));
     ok(31, 'host frame time steady on the relay', fw.stalls === 0 && fw.netMsPerFrame < 1, fw);
     // a third rider (direct link) joins while the second is on the relay: they must see each other too
     const Q = await newPlayer('phone', prefix, 'phone2'); extra.push(Q);

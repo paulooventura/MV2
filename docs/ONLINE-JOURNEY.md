@@ -69,6 +69,27 @@ Owner: the Claude session "MV2 online play". Files: `claude/js/mv2_net.js`, `mv2
     40 Realtime messages a second (Supabase bills the send plus each receiver). The probe tests it with
     `?relay=1`, which makes the phone skip the direct link.
 
+## I. Build 494 (Paulo's build-493 feedback)
+
+34. **Two screens.** ONLINE first shows the server screen (PALOTINO, HOST A ROOM, JOIN A ROOM). Once you
+    are in a room, the rider screen comes next: name, colour, hat, voice and GO, with the room name, the
+    head count and the friendly-fire rule at the top. The host of a private room stays on the code and QR
+    until NEXT, so friends can read them. A joiner, and anyone in Palotino, goes straight on. BACK on the
+    rider screen returns to the room screen and keeps the room.
+35. **Sleepers.** A rider who pauses, hides the app or loses the link stays in the world, still, with zzz
+    over their head, until they come back or their seat is let go. Foes leave sleepers alone. A punch on a
+    sleeper never hurts. It sends them "<name> is asking you to come play": on screen, a buzz, and a phone
+    notification when the game is in the background (permission is asked once, on GO).
+36. **Friendly fire** is chosen on the server screen before HOST A ROOM (ON by default; Palotino is ON).
+    ON: a punch knocks a friend back. OFF: punches pass through friends. Every rider's screen follows the
+    host's choice.
+37. **LEAVE SERVER** (pause menu) lets the seat go at once, leaving no sleeper behind. Coming back later
+    starts at the 1.1 gate. A blink or a closed app still holds the seat for 15 minutes (step 27), and that
+    rider comes back where they stood.
+
+Also in 494, with no probe step yet: level music follows the stage leader's song position once a second
+(MV_MUSIC in beta_audio.js). `MV_NET.heroes()` and `MV_NET.hitRider()` are ready for foes to chase every rider.
+
 ## What the probe cannot prove
 
 - Real phone radios, carrier NAT and the TURN relay across the ocean. The probe runs both browsers on one PC
