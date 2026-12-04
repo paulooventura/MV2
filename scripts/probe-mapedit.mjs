@@ -33,6 +33,9 @@ const load = (id) => async (page) => {
   const u = await page.evaluate(() => { const d = Array.from({ length: 6 }, () => Array(8).fill(0)); d[1][1] = 1; d[1][2] = 1;
     MV_MAPOPS.apply(d, [{ op: 'move', sc: 1, sr: 1, sw: 2, sh: 1, dc: 4, dr: 3, dw: 4, dh: 2 }]); return d.map((r) => r.join('')); });
   ok(u[1] === '00000000' && u[3] === '00001111' && u[4] === '00001111', 'move lifts the piece out and stretches it into the new place', u);
+  const m = await page.evaluate(() => { const d = ['0000000000','0110110000','0110110000','0000000000'].map((r) => r.split('').map(Number));
+    MV_MAPOPS.apply(d, [{ op: 'move', sc: 0, sr: 0, sw: 7, sh: 4, dc: 0, dr: 1, dw: 7, dh: 4, seed: [1, 1] }]); return d.map((r) => r.join('')); });
+  ok(m[1] === '0000110000' && m[2] === '0110110000' && m[3] === '0110000000', 'mass pick-up lifts one connected piece and leaves the other rock where it was', m);
   const c = await page.evaluate(() => MV_MAPOPS.clean([{ op: 'fill', c: 1.2, r: 2, w: 0, h: 3, t: 9 }, { op: 'fill', c: 1, r: 2, w: 2, h: 3, t: 1 }, { op: 'bogus' }]));
   ok(c.length === 1 && c[0].t === 1, 'bad edits are dropped, good ones kept', c);
   await page.close(); }
