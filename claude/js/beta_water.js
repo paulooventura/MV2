@@ -627,10 +627,13 @@
       const lap=WH[x-1]+WH[x+1]-2*WH[x];
       const cap=(x>1&&x<NX-2)?(WH[x-2]+WH[x+2]-4*(WH[x-1]+WH[x+1])+6*WH[x])*0.035:0;     // 4th difference: tiny wavelengths travel fastest
       WV[x]=(WV[x]+0.27*lap-0.045*WH[x]-cap)*0.935;
+      // viscosity: neighbours drag each other's speed, so no needle-thin spike survives beside a wall
+      WV[x]+=0.12*(WV[x-1]+WV[x+1]-2*WV[x]);
     }
     for(let x=x0;x<=x1;x++){
       let h=WH[x]+WV[x];
-      if(h>10) h=10+(h-10)*0.45; else if(h<-10) h=-10+(h+10)*0.45;
+      if(h>9) h=9+(h-9)*0.4; else if(h<-9) h=-9+(h+9)*0.4;
+      if(Math.abs(h-WH[x-1])>8) h=WH[x-1]+Math.sign(h-WH[x-1])*8;   // no cliff between neighbouring columns
       if(h>26) h=26; else if(h<-26) h=-26;
       WH[x]=h;
       // a crest that is still rising sheds a few droplets and a streak of foam
@@ -1233,12 +1236,48 @@
       }
     }
   }
+  // Paulo, Dec 4: a pool's top layer must level out like a real surface. The pressure flow is too slow to
+  // finish the last fraction of a cell, so a half-full row used to sit tilted for good. Neighbouring
+  // column tops move toward the same height here (mass is moved, never made or lost).
+  function surfaceRelax(){
+    const {NX,NY,M,BLK}=F, b=F.bb; if(b.x1<b.x0) return;
+    const y0=Math.max(1,b.y0-1), y1=Math.min(NY-2,b.y1+1), x0=Math.max(0,b.x0), x1=Math.min(NX-1,b.x1);
+    if(!F._tops||F._tops.length!==NX) F._tops=new Int32Array(NX);
+    const T2=F._tops;
+    for(let x=x0;x<=x1;x++){ T2[x]=-1;
+      for(let y=y0;y<=y1;y++){ const i=y*NX+x; if(BLK[i]&1) break; if(BLK[i]) continue;
+        if(M[i]>0.02){ if(!BLK[i-NX]) T2[x]=y; break; } } }
+    for(let pass=0;pass<10;pass++){
+      for(let x=x0;x<x1;x++){
+        const ya=T2[x], yc=T2[x+1]; if(ya<0||yc<0||Math.abs(ya-yc)>1) continue;
+        const ia=ya*NX+x, ic=yc*NX+x+1;
+        const la=ya+1-Math.min(1,M[ia]), lc=yc+1-Math.min(1,M[ic]), d=lc-la;      // smaller = higher water
+        if(Math.abs(d)<0.004||Math.abs(d)>1.6) continue;
+        const hi=d>0?ia:ic, lo=d>0?x+1:x, loY=d>0?yc:ya;
+        let tgt=loY*NX+lo; if(M[tgt]>=0.98){ if(loY<1) continue; tgt-=NX; if(BLK[tgt]) continue; }
+        if(tgt===hi||(BLK[tgt]&1)) continue;
+        const room=Math.max(0,1-M[tgt]); const t=Math.min(Math.abs(d)*0.45, M[hi]*0.5, room); if(t<=0.0002) continue;
+        M[hi]-=t; M[tgt]+=t; grow(tgt);
+      }
+    }
+  }
   function slopeClip(){                                    // punch solid ramp triangles out of the water fill
     const S2=F.slopes; if(!S2||!S2.length) return null;
     const path=new Path2D(); path.rect(-10,-10,W+20,H+20); const t=MV_GRID.tile;
     for(let k=0;k<S2.length;k+=3){ const c=S2[k], r=S2[k+1], x0=c*t, x1=x0+t, y0=r*t, y1=y0+t; if(sx(x1)<-8||sx(x0)>W+8||sy(y1)<-8||sy(y0)>H+8) continue;
       const yl=gridSlopeY(c,r,x0+0.01), yr=gridSlopeY(c,r,x1-0.01);
       path.moveTo(sx(x0),sy(yl)); path.lineTo(sx(x1),sy(yr)); path.lineTo(sx(x1),sy(y1)); path.lineTo(sx(x0),sy(y1)); path.closePath(); }
+    // Paulo, Dec 4: water never shows inside solid rock. Every solid tile around the water (merged per row) is
+    // punched out of the fill, so a surge or a falling sheet at a wall can't paint itself through it.
+    const bb=F.bb;
+    if(bb&&bb.x1>=bb.x0&&typeof gridSolid==='function'){
+      const tc0=Math.max(0,(bb.x0>>1)-2), tc1=Math.min(MV_GRID.cols-1,(bb.x1>>1)+2);
+      const tr0=Math.max(0,Math.max(bb.y0>>1,Math.floor(_rcamY/t))-1), tr1=Math.min(MV_GRID.rows-1,Math.min((bb.y1>>1)+1,Math.ceil((_rcamY+H)/t)+1));
+      for(let r=tr0;r<=tr1;r++){ let c=tc0;
+        while(c<=tc1){ if(!gridSolid(c,r)){ c++; continue; } let c2=c; while(c2+1<=tc1&&gridSolid(c2+1,r)) c2++;
+          const xa=sx(c*t), xb=sx((c2+1)*t); if(xb>=-8&&xa<=W+8) path.rect(xa,sy(r*t),xb-xa,sy((r+1)*t)-sy(r*t));
+          c=c2+1; } }
+    }
     return path;
   }
   // Continuous slope-surface polyline samples (world) for ribbon drawing — one band per run.
@@ -1275,6 +1314,7 @@
     hookWaterTick(); magnetWater(); magWaterTick(); itemWater(); magCoreTick(); airBubbleTick(); ringsTick();
     for(let s=0;s<SUB;s++) step(!(s&1));
     slopeSlide();
+    surfaceRelax();
     displace();
     dropsTick(); wavesTick(); elecTick(); filmTick(); steamTick(); plugTick(); pourFx();
     const list=bodies();
