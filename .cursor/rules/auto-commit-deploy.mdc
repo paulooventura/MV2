@@ -6,7 +6,7 @@ alwaysApply: true
 # Auto commit & push dev — Mind & Venture (MV2)
 
 After completing substantive work in this repo, **commit and push `dev` without asking**.
-Never push `main` by hand: Homebase Daily Ship (05:00) merges dev into main, runs the
+Never push `main` by hand: daily-ship.ps1 (run by hand after each change; the hourly schedule was retired by Paulo, Dec 4 2026) merges dev into main, runs the
 selftest, and takes it live (GitHub Pages + itch) only if dev has new commits.
 
 ## When to commit
