@@ -11,6 +11,11 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
+      - name: Choose what to publish
+        id: site
+        run: |
+          if [ -f UNDER-CONSTRUCTION ]; then echo "path=construction" >> "$GITHUB_OUTPUT"; else echo "path=." >> "$GITHUB_OUTPUT"; fi
+
       - name: Check Netlify secrets
         id: netlify
         env:
@@ -28,7 +33,7 @@ jobs:
         if: steps.netlify.outputs.configured == 'true'
         uses: netlify/actions/cli@master
         with:
-          args: deploy --prod --dir=.
+          args: deploy --prod --dir=${{ steps.site.outputs.path }}
         env:
           NETLIFY_AUTH_TOKEN: ${{ secrets.NETLIFY_AUTH_TOKEN }}
           NETLIFY_SITE_ID: ${{ secrets.NETLIFY_SITE_ID }}

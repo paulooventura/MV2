@@ -1,0 +1,24 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex,nofollow">
+<title>Under construction</title>
+<style>
+  html,body{height:100%;margin:0;background:#0b0b10;color:#d8d8e0;font:16px/1.4 system-ui,sans-serif}
+  body{display:flex;align-items:center;justify-content:center;padding:0 16px}
+  p{letter-spacing:.18em;text-transform:uppercase;font-size:14px;opacity:.8;text-align:center}
+</style>
+</head>
+<body>
+<p>Under construction</p>
+<script>
+// Visitors who played before may still hold the old game in a service worker. Drop it.
+try{
+  if('serviceWorker' in navigator) navigator.serviceWorker.getRegistrations().then(function(r){r.forEach(function(x){x.unregister();});});
+  if(window.caches) caches.keys().then(function(k){k.forEach(function(n){caches.delete(n);});});
+}catch(e){}
+</script>
+</body>
+</html>

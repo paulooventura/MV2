@@ -23,8 +23,15 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
+      # Paulo (Dec 4 2026): while the UNDER-CONSTRUCTION file exists, publish only construction/.
+      - name: Choose what to publish
+        id: site
+        run: |
+          if [ -f UNDER-CONSTRUCTION ]; then echo "path=construction" >> "$GITHUB_OUTPUT"; else echo "path=." >> "$GITHUB_OUTPUT"; fi
+
       # Only claude/** ships to the web; pulling all LFS would burn the 1 GB/month free quota.
       - name: Real sound files (LFS), game folder only
+        if: steps.site.outputs.path == '.'
         run: git lfs pull --include "claude/**"
 
       - uses: actions/configure-pages@v5
@@ -33,7 +40,7 @@ jobs:
 
       - uses: actions/upload-pages-artifact@v3
         with:
-          path: .
+          path: ${{ steps.site.outputs.path }}
 
   deploy:
     needs: build

@@ -1,0 +1,4 @@
+While this file exists, the web deploys (GitHub Pages + Netlify) publish only the construction/ folder
+(the words "Under construction", nothing else), and the itch.io push uploads the same page.
+Paulo, Dec 4 2026: the game stays private while we test.
+To open the game again: delete this file, commit, ship.
