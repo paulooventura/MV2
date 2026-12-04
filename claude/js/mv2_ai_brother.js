@@ -274,7 +274,7 @@
     if(b.t<b.T) return true;
     const keep=st.item, x=b.x, y=b.y, k=b.k;
     if(k==='rejoin'&&wetBody(x+SW/2,y+FEET_OFF)){ st.beacon=null; st.lostT=600; return false; }   // the spot went under: try again in a moment
-    const nb=fresh(x,y); nb.hero=bro?bro.hero:otherHero(); nb.item=keep; nb.inv=90;
+    const nb=fresh(x,y); nb.hero=bro?bro.hero:otherHero(); nb.item=keep; nb.inv=90; nb._ownMask=bro?(bro._ownMask|0):0;
     warp(k,x,y); bro=nb; p2=bro; st.beacon=null; st.path=null; st.search=null;
     if(k==='reboot') stats.reboots++; else stats.rejoins++;
     st.lost=0; st.bestD=1e9; st.lostT=0;

@@ -34,6 +34,24 @@
   const rectOf=c=>({x:c.cx-CR.W/2, y:c.bottom-CR.H, w:CR.W, h:CR.H});
   B.crateList=list;
 
+  // Paulo, Dec 4 (build 503): who already HAS an item never takes another from a crate, and a crate gives one
+  // jack to each player who does not have it yet (online: 5 players, 2 have it -> 3 jacks).
+  const BIT=i=>(typeof ITEM_UNLOCK_BITS!=='undefined'?ITEM_UNLOCK_BITS[i]:(1<<i));
+  B.actorOwns=function(a,idx){
+    if(idx<0||idx>3||!a) return false;
+    if(a===p) return _itemUnlocked(idx);
+    if(a._aiBro||a._netPuppet) return ((a._ownMask|0)&BIT(idx))!==0;       // the AI brother and remote players keep their own set
+    return _itemUnlocked(idx);                                             // a local second player shares the unlock mask
+  };
+  B.crateActors=function(){
+    const out=[p];
+    if(p2&&p2!==p&&(p2._aiBro||p2._netPuppet||(typeof _playerCount!=='undefined'&&_playerCount===2&&!p2._aiCompanion))) out.push(p2);
+    const ex=window.MV_NET&&MV_NET.extras?MV_NET.extras():[];
+    for(const e of ex) if(e&&!out.includes(e)) out.push(e);
+    return out.filter(Boolean);
+  };
+  B.crateWanted=idx=>B.crateActors().filter(a=>!B.actorOwns(a,idx)).length;
+
   // Loose jacks on a broken crate (Build 427: always TWO so co-op can share).
   function looseList(b){
     if(!b||!b.broken) return [];
@@ -68,6 +86,7 @@
     if(!d) return;
     const b=box({o:d, idx:d.item, enh:!!d.enhanced, cx:d.x+d.w/2, bottom:d.y+d.h});
     b.hp=pk.hp|0; b.broken=!!pk.broken; d.dual=!!pk.dual; if(pk.dual) d.coopDrop=true;
+    if(pk.broken&&(!pk.items||!pk.items.length)){ b.items=[]; b.item=null; d.got=true; }   // broken with nothing inside: everybody had it
     if(pk.items&&pk.items.length){
       b.items=pk.items.map(it=>({x:+it.x||0,y:+it.y||0,vx:+it.vx||0,vy:+it.vy||0,rot:0,vr:0,og:false,noPick:it.noPick|0,taken:!!it.taken}));
       b.item=b.items.find(it=>it&&!it.taken)||b.items[0]||null;
@@ -177,9 +196,11 @@
     if(B.shake!=null) B.shake=Math.max(B.shake||0,4);
     const over=force, dual=c.idx>=0&&c.idx<=3;
     if(dual){
-      b.items=[makeLoose(c,ang,over,-1), makeLoose(c,ang,over,1)];
-      b.item=b.items[0];
-      c.o.dual=true; c.o.coopDrop=true;               // second copy stays pickable after unlock
+      const n=Math.min(8,B.crateWanted(c.idx)); b.items=[];
+      for(let k=0;k<n;k++) b.items.push(makeLoose(c,ang,over,n===1?0:(k/(n-1))*2-1));   // one jack for every player who lacks it, spread side to side
+      b.item=b.items[0]||null;
+      if(!n) c.o.got=true;                             // everybody already has it: an empty crate
+      c.o.dual=n>1; c.o.coopDrop=n>1;
     }else{
       b.items=[makeLoose(c,ang,over,0)];
       b.item=b.items[0];
@@ -227,7 +248,8 @@
   }
   function giveBack(c,b){
     // restore any lost (fallen) untaken jacks as a fresh dual pair
-    b.items=[makeLoose(c,0,2,-1), makeLoose(c,0,2,1)];
+    { const left=looseList(b).filter(q=>q&&!q.taken).length, n=Math.max(1,Math.min(8,Math.max(left,B.crateWanted(c.idx))));
+      b.items=[]; for(let k=0;k<n;k++) b.items.push(makeLoose(c,0,2,n===1?0:(k/(n-1))*2-1)); }
     b.items.forEach(it=>{ it.vy=-2; it.noPick=20; });
     b.item=b.items[0];
     b.glow=14;
@@ -309,6 +331,15 @@
     ctx.fillRect(X(R.x),Y(R.y),Wd(5*k),Wd(R.h)); ctx.fillRect(X(R.x+R.w-5*k),Y(R.y),Wd(5*k),Wd(R.h)); ctx.fillRect(X(R.x+R.w/2-2.5*k),Y(R.y),Wd(5*k),Wd(R.h));
     ctx.fillRect(X(R.x),Y(R.y),Wd(R.w),Wd(3*k)); ctx.fillRect(X(R.x),Y(R.y+R.h-3*k),Wd(R.w),Wd(3*k));
     ctx.fillStyle='#c8ccd4'; for(const [ox,oy] of [[2.5*k,2*k],[R.w-2.5*k,2*k],[2.5*k,R.h-2*k],[R.w-2.5*k,R.h-2*k],[R.w/2,R.h/2]]){ ctx.beginPath(); ctx.arc(X(R.x+ox),Y(R.y+oy),Wd(1.3*k),0,Math.PI*2); ctx.fill(); }
+    // the label: a picture of what is inside, so players know before they break it (Paulo, Dec 4)
+    { const lw=R.w*0.5, lh=R.h*0.5, lx=R.x+R.w*0.25, ly=R.y+R.h*0.22;
+      ctx.fillStyle='#5a3a1c'; ctx.fillRect(X(lx-2*k),Y(ly-2*k),Wd(lw+4*k),Wd(lh+4*k));
+      ctx.fillStyle='#efe2c0'; ctx.fillRect(X(lx),Y(ly),Wd(lw),Wd(lh)); ctx.fillStyle='#fff6dc'; ctx.fillRect(X(lx),Y(ly),Wd(lw),Wd(2*k));
+      ctx.save(); ctx.beginPath(); ctx.rect(X(lx+1),Y(ly+1),Wd(lw-2),Wd(lh-2)); ctx.clip();
+      ctx.translate(X(lx+lw/2-1*k),Y(ly+lh/2)); const D=window.MV_BETA_DECOR;
+      if(c.idx===4){ if(D&&D.isolatorIcon) D.isolatorIcon(0,0,0.8*sw(10)/10); }
+      else{ const kk=sw(10)/10*0.92; ctx.scale(kk,kk); if(typeof drawConnectorTip==='function') drawConnectorTip(c.idx===3?-14:-16,0,0,0,c.idx,c.enh); }
+      ctx.restore(); }
     // cracks as it takes damage
     if(dmg>0.05){
       ctx.strokeStyle='rgba(20,8,0,0.85)'; ctx.lineWidth=Wd(1.4*k);

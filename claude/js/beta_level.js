@@ -2221,14 +2221,15 @@
     if(!d||!it||it.taken) return false;
     const online=!!(window.MV_NET&&MV_NET.isLinked&&MV_NET.isLinked());
     const localTwo=!!(p2&&p2._aiBro)||typeof _playerCount!=='undefined'&&_playerCount===2&&p2&&!p2._aiCompanion;
-    const spare=!!(d.dual||d.coopDrop||d.enhanced||online||localTwo);
     const unlocked=_itemUnlocked(d.item);
-    if(unlocked&&!spare&&!d._knocked) return false;
+    // Paulo, Dec 4 (build 503): someone who already has this item leaves the jack for those who do not
+    if(B.actorOwns&&B.actorOwns(who||p,d.item)&&!d._knocked) return false;
     it.taken=true;
     const left=(B.crateLoose?B.crateLoose(d):[]).filter(q=>q&&!q.taken);
     if(!left.length) d.got=true;
     B._itemWho=who||p;
-    if(who&&typeof p2!=='undefined'&&who===p2&&!p2._aiCompanion){
+    if(who&&who._aiBro){ who._ownMask=(who._ownMask|0)|ITEM_UNLOCK_BITS[d.item]; who.item=d.item; who.itemStamina=100; try{ sfx('knowl_pickup'); }catch(e){} }
+    else if(who&&typeof p2!=='undefined'&&who===p2&&!p2._aiCompanion){
       if(!unlocked) _grantPlayerItem(d.item);
       else { p2.item=d.item; p2.itemStamina=100; try{ sfx('knowl_pickup'); }catch(e){} }
     }else{

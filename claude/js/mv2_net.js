@@ -1100,7 +1100,7 @@
     var b=B()||{};
     refreshMyPack();
     var pk={t:'p', a:pack(actor,HERO_F), h:String(actor.hero||'mind'),
-            st:b.stageId||null, se:myEpoch, ld:0, gs:gs(), cm:(b.carryMask|0),
+            st:b.stageId||null, se:myEpoch, ld:0, gs:gs(), cm:(b.carryMask|0), om:(typeof _unlockedMask==='number'?_unlockedMask|0:0),
             seat:mySeat, gen:runId||0, q:++sendSeq, ts:Math.round(performance.now())};
     // identity rides along only when it changed, and once a second for late joiners
     var nowI=Date.now();
@@ -1140,7 +1140,7 @@
     a[8]=actor.item|0; a[9]=r1(actor.pt||0); a[10]=r1(actor.pCharge||0); a[11]=actor.pCharging?1:0;
     a[15]=!!actor.xlrOn; a[16]=!!actor.magOn;
     a[24]=r1(actor.duckCharge||0); a[25]=!!actor.duckBoostReady; a[26]=r1(actor.wallGrip||0); a[27]=!!actor._wallChargeReady; a[29]=r1(actor.runRamp||0);
-    return {t:'p', a:a,
+    return {t:'p', a:a, om:(typeof _unlockedMask==='number'?_unlockedMask|0:0),
       h:String(actor.hero||'mind'), st:b.stageId||null, se:myEpoch, cm:(b.carryMask|0), ld:0, gs:gs(),
       seat:mySeat, gen:runId||0, q:++sendSeq};
   }
@@ -1219,6 +1219,7 @@
     }
     if(isFinite(x)&&isFinite(y)){ actor.x=x; actor.y=y; }
     actor.hero=b.h||actor.hero; actor._aiCompanion=false;
+    if(b.om!=null) actor._ownMask=b.om|0;        // which jacks that player already has (crates give only to those who lack one)
     // the rest only changes when a new packet becomes current: no per-frame allocations
     var fresh=actor._netPk!==b; actor._netPk=b;
     if(fresh) applyIdentity(actor, b, actor._netSeat);
