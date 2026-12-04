@@ -1,0 +1,220 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>MV2 · Map Editor</title>
+<style>
+:root{--washi:#efe3cd;--washi2:#e6d6ba;--sumi:#1c1917;--verm:#b3372c;--gold:#c9962f;--indigo:#2c3e66;--celadon:#7c9b82;--mica:#8c8477;}
+*{box-sizing:border-box}
+body{margin:0;background:var(--washi);color:var(--sumi);font-family:"Palatino Linotype",Georgia,serif;display:flex;flex-direction:column;height:100vh}
+header{background:var(--washi2);border-bottom:2px solid var(--sumi);padding:8px 12px;display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+h1{font-size:17px;margin:0 8px 0 0;letter-spacing:.06em}
+button,.btn{font:inherit;font-size:12px;border:1.4px solid var(--sumi);background:#fbf5e9;padding:4px 9px;border-radius:2px;cursor:pointer;color:var(--sumi);text-decoration:none}
+button:hover,.btn:hover{background:var(--gold);color:#fff}
+button.on{background:var(--indigo);color:#fff;border-color:var(--indigo)}
+button.save{background:var(--verm);color:#fff;border-color:var(--verm)}
+.sep{width:1px;align-self:stretch;background:var(--mica);margin:0 4px}
+label{font-size:12px;display:inline-flex;gap:4px;align-items:center}
+#wrap{flex:1;display:flex;min-height:0}
+#cv{flex:1;min-width:0;display:block;background:#10121a;cursor:crosshair}
+aside{width:290px;border-left:2px solid var(--sumi);background:#fbf5e9;overflow:auto;padding:10px;font-size:12px}
+aside h3{margin:0 0 6px;font-size:12px;letter-spacing:.1em;text-transform:uppercase;border-bottom:1px solid var(--mica);padding-bottom:3px}
+.op{border:1.2px solid var(--mica);padding:4px 6px;margin:3px 0;cursor:pointer;display:flex;justify-content:space-between;gap:6px}
+.op.sel{border-color:var(--verm);background:#f6e3d8}
+.op span:last-child{color:var(--verm);font-weight:bold}
+#status{font-size:12px;color:var(--mica);padding:4px 12px;border-top:1px solid var(--mica);background:var(--washi2)}
+.hint{color:var(--mica);line-height:1.45;margin:6px 0 12px}
+.key{display:inline-block;border:1px solid var(--mica);padding:0 4px;border-radius:2px;background:#fff}
+</style>
+</head>
+<body>
+<header>
+  <h1>◆ MAP EDITOR</h1>
+  <span id="stages"></span>
+  <span class="sep"></span>
+  <span id="tools"></span>
+  <span class="sep"></span>
+  <button id="undo">Undo</button><button id="redo">Redo</button>
+  <span class="sep"></span>
+  <label><input type="checkbox" id="lEnt" checked> things placed</label>
+  <label><input type="checkbox" id="lGap" checked> leaks &amp; gaps</label>
+  <label><input type="checkbox" id="lGrid"> grid</label>
+  <span class="sep"></span>
+  <button id="save" class="save">Save to the game</button>
+  <a class="btn" id="play" href="play-beta.html" target="_blank">Play this stage</a>
+  <a class="btn" href="mv2-hub.html">Hub</a>
+</header>
+<div id="wrap">
+  <canvas id="cv"></canvas>
+  <aside>
+    <h3>Your edits on this stage</h3>
+    <div id="ops"></div>
+    <p class="hint" id="opsHint"></p>
+    <h3>How it works</h3>
+    <div class="hint">
+      <b>Draw</b> a tool rectangle on the map: solid, one-way, breakable, slope or air (erase).<br>
+      <b>Grab</b> a rectangle of the existing map: it lifts that piece out. Drag it to move it, pull its square handles to stretch it.<br>
+      <b>Select</b> one of your edits (click it, or in this list) to move or stretch it; <span class="key">Del</span> removes it.<br>
+      <span class="key">Space</span>+drag or middle-drag pans, the wheel zooms. <span class="key">Ctrl+Z</span> / <span class="key">Ctrl+Y</span> undo and redo.<br><br>
+      <b>Magenta</b> = a gap a liquid can seep through (a one-tile slit, or two rocks touching only at a corner). Draw solid over it.<br>
+      <b>Orange bars</b> = one-way platforms. You walk through them from below, but the water engine treats them as open air, so water falls straight through. Turn one to <b>Solid</b> to make it hold water (you then cannot jump up through it).<br>
+      The game uses what you saved the next time a stage loads. Only the collision changes: the pictures stay where they were drawn.
+    </div>
+  </aside>
+</div>
+<div id="status">loading…</div>
+<script src="js/map_ops.js"></script>
+<script>
+const COL={1:'#8c8f99',2:'#3fd0ff',3:'#ff9a3c'}, ENTCOL={hero:'#b48cff',block:'#ffd84a',shell:'#5affc8',water:'#4aa8ff'};
+const TOOLS=[['select','Select'],['grab','Grab'],['t1','Solid'],['t2','One-way'],['t3','Breakable'],['t4','Slope ↘'],['t5','Slope ↗'],['t0','Air (erase)'],['pan','Pan']];
+const cv=document.getElementById('cv'), g=cv.getContext('2d'), st=document.getElementById('status');
+let grids=null, edits={}, stage='1.1', tool='select', sel=-1, view={s:12,ox:20,oy:20}, drag=null, space=false, cur=null, hist=[], redo=[], dirty=false, base=null, data=null, gaps=[];
+
+const ops=()=>(edits[stage]=edits[stage]||{ops:[]}).ops;
+function snap(){ hist.push(JSON.stringify(edits)); if(hist.length>80) hist.shift(); redo.length=0; }
+function recompute(){
+  const G=grids.stages[stage]; base=G.grid.map(r=>r.split('').map(Number));
+  data=base.map(r=>r.slice()); MV_MAPOPS.apply(data,MV_MAPOPS.clean(ops()));
+  gaps=findGaps(data,G.cols,G.rows); renderList(); draw();
+}
+function solid(d,c,r){ return r<0||c<0||r>=d.length||c>=d[0].length||d[r][c]===1||d[r][c]===3; }
+function findGaps(d,C,R){
+  const out=[];
+  for(let r=0;r<R;r++) for(let c=0;c<C;c++){
+    if(d[r][c]===2){ out.push([c,r,'oneway']); continue; }                  // the liquids treat a one-way platform as open air: water falls straight through it
+    if(d[r][c]!==0) continue;
+    const L=solid(d,c-1,r),Rt=solid(d,c+1,r),U=solid(d,c,r-1),D=solid(d,c,r+1);
+    if(L&&Rt&&!U&&!D&&c>0&&c<C-1) out.push([c,r,'slit']);                    // a one-wide upright slit
+    else if(U&&D&&!L&&!Rt&&r>0&&r<R-1) out.push([c,r,'slit']);               // a one-high sideways slit
+    else if(!L&&!Rt&&!U&&!D&&((solid(d,c-1,r-1)&&solid(d,c+1,r+1))||(solid(d,c+1,r-1)&&solid(d,c-1,r+1)))) out.push([c,r,'corner']);   // rocks meeting only at a corner
+  }
+  return out;
+}
+function fit(){ cv.width=cv.clientWidth; cv.height=cv.clientHeight; draw(); }
+const w2c=(x,y)=>[(x-view.ox)/view.s,(y-view.oy)/view.s];
+function cell(e){ const b=cv.getBoundingClientRect(); const [x,y]=w2c(e.clientX-b.left,e.clientY-b.top); return [Math.floor(x),Math.floor(y)]; }
+function rectOf(o){ return o.op==='fill'?{c:o.c,r:o.r,w:o.w,h:o.h}:{c:o.dc,r:o.dr,w:o.dw,h:o.dh}; }
+function setRect(o,R){ if(o.op==='fill'){ o.c=R.c;o.r=R.r;o.w=R.w;o.h=R.h; } else { o.dc=R.c;o.dr=R.r;o.dw=R.w;o.dh=R.h; } }
+function draw(){
+  if(!data) return; const G=grids.stages[stage], s=view.s;
+  g.fillStyle='#10121a'; g.fillRect(0,0,cv.width,cv.height); g.save(); g.translate(view.ox,view.oy);
+  g.fillStyle='#181b27'; g.fillRect(0,0,G.cols*s,G.rows*s);
+  for(let r=0;r<G.rows;r++) for(let c=0;c<G.cols;c++){
+    const v=data[r][c]; if(!v) continue; const x=c*s,y=r*s;
+    if(v===4||v===5){ g.fillStyle='#6ad06a'; g.beginPath(); if(v===5){ g.moveTo(x,y+s); g.lineTo(x+s,y); g.lineTo(x+s,y+s);} else { g.moveTo(x,y); g.lineTo(x+s,y+s); g.lineTo(x,y+s);} g.fill(); continue; }
+    if(v===2){ g.fillStyle=COL[2]; g.fillRect(x,y,s,Math.max(2,s*.25)); continue; }
+    g.fillStyle=COL[v]||'#c050c0'; g.fillRect(x,y,s,s);
+    if(v===3&&s>6){ g.strokeStyle='#7a4410'; g.strokeRect(x+.5,y+.5,s-1,s-1); }
+  }
+  // cells that differ from the untouched map get a faint warm tint so every change is easy to see
+  g.fillStyle='rgba(255,230,120,.18)';
+  for(let r=0;r<G.rows;r++) for(let c=0;c<G.cols;c++) if(data[r][c]!==base[r][c]) g.fillRect(c*s,r*s,s,s);
+  if(document.getElementById('lGrid').checked&&s>=8){ g.strokeStyle='rgba(255,255,255,.07)'; g.lineWidth=1; g.beginPath(); for(let c=0;c<=G.cols;c++){ g.moveTo(c*s+.5,0); g.lineTo(c*s+.5,G.rows*s);} for(let r=0;r<=G.rows;r++){ g.moveTo(0,r*s+.5); g.lineTo(G.cols*s,r*s+.5);} g.stroke(); }
+  if(document.getElementById('lEnt').checked){
+    for(const e of G.ents){ g.strokeStyle=ENTCOL[e.k]||'#ff4a5a'; g.lineWidth=e.k==='water'?1:1.5; if(e.k==='water') g.setLineDash([4,3]); g.strokeRect(e.x/G.tile*s,e.y/G.tile*s,Math.max(2,e.w/G.tile*s),Math.max(2,e.h/G.tile*s)); g.setLineDash([]); }
+  }
+  if(document.getElementById('lGap').checked){
+    for(const [c,r,k] of gaps){ g.fillStyle=k==='oneway'?'rgba(255,150,40,.9)':'rgba(255,40,220,.75)'; if(k==='oneway') g.fillRect(c*s,r*s,s,Math.max(3,s*.3)); else g.fillRect(c*s+1,r*s+1,s-2,s-2); }
+  }
+  // the selected edit: source (dashed), destination, handles
+  const o=ops()[sel];
+  if(o){
+    if(o.op==='move'){ g.strokeStyle='#fff'; g.setLineDash([5,4]); g.strokeRect(o.sc*s,o.sr*s,o.sw*s,o.sh*s); g.setLineDash([]); }
+    const R=rectOf(o); g.strokeStyle='#ff5a3a'; g.lineWidth=2; g.strokeRect(R.c*s,R.r*s,R.w*s,R.h*s);
+    g.fillStyle='#fff'; for(const [hx,hy] of handles(R)) g.fillRect(hx*s-4,hy*s-4,8,8);
+  }
+  if(drag&&drag.kind==='new'){ const R=dragRect(); g.strokeStyle='#ffe34a'; g.lineWidth=2; g.strokeRect(R.c*s,R.r*s,R.w*s,R.h*s); }
+  g.restore();
+  g.fillStyle='#fff'; g.font='12px monospace'; g.fillText(cur?('cell '+cur[0]+','+cur[1]+'  value '+(data[cur[1]]&&data[cur[1]][cur[0]])):'',8,cv.height-8);
+}
+function handles(R){ const xs=[R.c,R.c+R.w/2,R.c+R.w], ys=[R.r,R.r+R.h/2,R.r+R.h]; const o=[]; for(let i=0;i<3;i++) for(let j=0;j<3;j++) if(i!==1||j!==1) o.push([xs[i],ys[j],i-1,j-1]); return o; }
+function dragRect(d){ d=d||drag; const a=d.a,b=d.b; const c0=Math.min(a[0],b[0]), r0=Math.min(a[1],b[1]); return {c:c0,r:r0,w:Math.abs(a[0]-b[0])+1,h:Math.abs(a[1]-b[1])+1}; }
+function hitHandle(e){ const o=ops()[sel]; if(!o) return null; const b=cv.getBoundingClientRect(), px=e.clientX-b.left-view.ox, py=e.clientY-b.top-view.oy, R=rectOf(o);
+  for(const [hx,hy,ix,iy] of handles(R)) if(Math.abs(px-hx*view.s)<=7&&Math.abs(py-hy*view.s)<=7) return [ix,iy]; return null; }
+function opAt(c,r){ const L=ops(); for(let i=L.length-1;i>=0;i--){ const R=rectOf(L[i]); if(c>=R.c&&c<R.c+R.w&&r>=R.r&&r<R.r+R.h) return i; } return -1; }
+
+cv.addEventListener('mousedown',e=>{
+  const b=cv.getBoundingClientRect(); const c=cell(e);
+  if(e.button===1||space||tool==='pan'){ drag={kind:'pan',x:e.clientX,y:e.clientY,ox:view.ox,oy:view.oy}; return; }
+  if(e.button!==0) return;
+  if(tool==='select'){
+    const h=hitHandle(e);
+    if(h){ snap(); const o=ops()[sel]; drag={kind:'resize',h,R:{...rectOf(o)},a:c}; return; }
+    const i=opAt(c[0],c[1]); sel=i; renderList(); draw();
+    if(i>=0){ snap(); drag={kind:'move',R:{...rectOf(ops()[i])},a:c}; }
+    return;
+  }
+  drag={kind:'new',a:c,b:c};
+});
+window.addEventListener('mousemove',e=>{
+  const b=cv.getBoundingClientRect(); if(e.clientX>=b.left&&e.clientX<=b.right&&e.clientY>=b.top&&e.clientY<=b.bottom){ cur=cell(e); }
+  if(!drag){ if(cur) draw(); return; }
+  if(drag.kind==='pan'){ view.ox=drag.ox+e.clientX-drag.x; view.oy=drag.oy+e.clientY-drag.y; draw(); return; }
+  const c=cell(e);
+  if(drag.kind==='new'){ drag.b=c; draw(); return; }
+  const o=ops()[sel]; if(!o) return;
+  if(drag.kind==='move'){ setRect(o,{...drag.R,c:drag.R.c+c[0]-drag.a[0],r:drag.R.r+c[1]-drag.a[1]}); }
+  else if(drag.kind==='resize'){
+    let {c:x,r:y,w,h}=drag.R; const [ix,iy]=drag.h, dx=c[0]-drag.a[0], dy=c[1]-drag.a[1];
+    if(ix<0){ x+=dx; w-=dx; } else if(ix>0){ w+=dx; }
+    if(iy<0){ y+=dy; h-=dy; } else if(iy>0){ h+=dy; }
+    if(w<1){ if(ix<0) x-=1-w; w=1; } if(h<1){ if(iy<0) y-=1-h; h=1; }
+    setRect(o,{c:x,r:y,w,h});
+  }
+  recompute();
+});
+window.addEventListener('mouseup',e=>{
+  if(!drag) return; const d=drag; drag=null;
+  if(d.kind==='new'){
+    const R=dragRect(d), G=grids.stages[stage]; snap();
+    if(tool==='grab') ops().push({op:'move',sc:R.c,sr:R.r,sw:R.w,sh:R.h,dc:R.c,dr:R.r,dw:R.w,dh:R.h});
+    else ops().push({op:'fill',c:R.c,r:R.r,w:R.w,h:R.h,t:+tool.slice(1)});
+    sel=ops().length-1; if(tool==='grab') setTool('select'); dirty=true; recompute();
+  }else if(d.kind==='move'||d.kind==='resize'){ dirty=true; recompute(); }
+  setStatus();
+});
+cv.addEventListener('wheel',e=>{ e.preventDefault(); const b=cv.getBoundingClientRect(), mx=e.clientX-b.left, my=e.clientY-b.top; const k=e.deltaY<0?1.15:1/1.15, ns=Math.max(2,Math.min(60,view.s*k));
+  view.ox=mx-(mx-view.ox)*ns/view.s; view.oy=my-(my-view.oy)*ns/view.s; view.s=ns; draw(); },{passive:false});
+window.addEventListener('keydown',e=>{
+  if(e.code==='Space'){ space=true; e.preventDefault(); }
+  if((e.key==='Delete'||e.key==='Backspace')&&sel>=0){ snap(); ops().splice(sel,1); sel=-1; dirty=true; recompute(); setStatus(); }
+  if((e.ctrlKey||e.metaKey)&&e.key==='z'){ undo(); e.preventDefault(); }
+  if((e.ctrlKey||e.metaKey)&&e.key==='y'){ redoIt(); e.preventDefault(); }
+});
+window.addEventListener('keyup',e=>{ if(e.code==='Space') space=false; });
+function undo(){ if(!hist.length) return; redo.push(JSON.stringify(edits)); edits=JSON.parse(hist.pop()); sel=-1; dirty=true; recompute(); setStatus(); }
+function redoIt(){ if(!redo.length) return; hist.push(JSON.stringify(edits)); edits=JSON.parse(redo.pop()); sel=-1; dirty=true; recompute(); setStatus(); }
+document.getElementById('undo').onclick=undo; document.getElementById('redo').onclick=redoIt;
+['lEnt','lGap','lGrid'].forEach(id=>document.getElementById(id).onchange=draw);
+
+function setTool(t){ tool=t; [...document.querySelectorAll('#tools button')].forEach(b=>b.classList.toggle('on',b.dataset.t===t)); cv.style.cursor=t==='pan'?'grab':'crosshair'; }
+function renderTools(){ const el=document.getElementById('tools'); el.innerHTML=''; for(const [k,n] of TOOLS){ const b=document.createElement('button'); b.textContent=n; b.dataset.t=k; b.onclick=()=>setTool(k); el.appendChild(b); } setTool(tool); }
+const PLAY={'1.1':'play-beta.html','1.2':'play-1-2.html','1.3':'play-1-3.html'};
+function renderStages(){ const el=document.getElementById('stages'); el.innerHTML=''; for(const id of Object.keys(grids.stages)){ const b=document.createElement('button'); b.textContent='Stage '+id; b.className=id===stage?'on':''; b.onclick=()=>{ stage=id; sel=-1; hist.length=0; redo.length=0; renderStages(); fitView(); recompute(); setStatus(); }; el.appendChild(b); } document.getElementById('play').href=PLAY[stage]||'index.html'; }
+function describe(o){ return o.op==='fill'?(['air (erase)','solid','one-way','breakable','slope ↘','slope ↗'][o.t]+' '+o.w+'×'+o.h+' at '+o.c+','+o.r):('moved piece '+o.sw+'×'+o.sh+' → '+o.dw+'×'+o.dh+' at '+o.dc+','+o.dr); }
+function renderList(){ const el=document.getElementById('ops'); el.innerHTML=''; ops().forEach((o,i)=>{ const d=document.createElement('div'); d.className='op'+(i===sel?' sel':''); d.innerHTML='<span>'+(i+1)+'. '+describe(o)+'</span><span title="remove">×</span>';
+  d.onclick=ev=>{ if(ev.target.title==='remove'){ snap(); ops().splice(i,1); sel=-1; dirty=true; recompute(); setStatus(); return; } sel=i; setTool('select'); renderList(); draw(); }; el.appendChild(d); });
+  document.getElementById('opsHint').textContent=ops().length?'':'No edits on this stage yet: the game uses the original map.'; }
+function setStatus(msg){ const G=grids&&grids.stages[stage]; st.textContent=msg||(G?('Stage '+stage+' · '+G.cols+'×'+G.rows+' tiles of '+G.tile+' px · '+ops().length+' edit(s) · '+gaps.filter(q=>q[2]!=='oneway').length+' slit/corner leak(s), '+gaps.filter(q=>q[2]==='oneway').length+' one-way cell(s) water falls through'+(dirty?' · NOT SAVED YET':'')+' · map captured from build '+grids.build):''); }
+function fitView(){ const G=grids.stages[stage]; view.s=Math.max(4,Math.min(30,Math.floor(Math.min((cv.width-40)/G.cols,(cv.height-40)/G.rows)))); view.ox=20; view.oy=20; }
+
+document.getElementById('save').onclick=async()=>{
+  const body={stage,ops:MV_MAPOPS.clean(ops())};
+  try{ const r=await fetch('/api/map-edits',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)}); const j=await r.json();
+    if(!j.ok) throw new Error(j.error||'refused'); dirty=false; setStatus('Saved stage '+stage+': '+body.ops.length+' edit(s). The game uses them the next time the stage loads. '+(j.msg||'')); }
+  catch(err){ setStatus('NOT saved: '+err.message+' (open this page from the MV2 tools server, not as a file)'); }
+};
+window.addEventListener('beforeunload',e=>{ if(dirty){ e.preventDefault(); e.returnValue=''; } });
+window.addEventListener('resize',fit);
+
+(async()=>{
+  try{
+    grids=await (await fetch('assets/catalog/grids.json?t='+Date.now())).json();
+    try{ const j=await (await fetch('assets/catalog/map-edits.json?t='+Date.now())).json(); edits=j.stages||{}; }catch(e){ edits={}; }
+    stage=Object.keys(grids.stages)[0]; renderTools(); renderStages(); fit(); fitView(); recompute(); setStatus();
+  }catch(err){ st.textContent='Could not load assets/catalog/grids.json — run: node scripts/map-grids.mjs  ('+err.message+')'; }
+})();
+</script>
+</body>
+</html>
