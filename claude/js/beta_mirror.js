@@ -23,6 +23,10 @@
     return e;
   };
 
+  // Paulo, Dec 4: a defeated mirror leaves no item crate behind
+  const _dropE=window._dropEnemyItems;
+  if(typeof _dropE==='function') window._dropEnemyItems=function(e){ if(e&&e.mirror){ e._held=[]; e.item=-1; e.xlrOn=false; e.magOn=false; if(e.hook) e.hook.st='idle'; return; } return _dropE.apply(this,arguments); };
+
   // no minions from the mirror
   const _spawn=window._tickRivalMinionSpawn;
   if(typeof _spawn==='function') window._tickRivalMinionSpawn=function(e){ if(e&&e.mirror) return; return _spawn.apply(this,arguments); };
@@ -116,7 +120,8 @@
     const src=window._mirrorActing||(window._hitShotSrc&&window._hitShotSrc.mirror?window._hitShotSrc:null);
     const hp0=p?p.hp:0, inv0=p?(p.inv||0):0;
     const r=_hit.apply(this,arguments);
-    if(B.on&&src&&p&&(p.hp<hp0||(p.inv||0)>inv0&&p.hp<=hp0)) knockItem(src);
+    // Paulo, Dec 4: D no longer knocks our jack loose (too hard to beat); only a shock drops the item (beta_items shockDrop)
+    void hp0; void inv0; void src;
     return r;
   };
   let lastKnock=-999, lastLevel=null;

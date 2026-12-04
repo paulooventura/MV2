@@ -620,8 +620,24 @@
   function wavesTick(){
     const {NX,WH,WV}=F, b=F.bb; if(b.x1<b.x0) return;
     const x0=Math.max(1,b.x0-1), x1=Math.min(NX-2,b.x1+1);
-    for(let x=x0;x<=x1;x++){ const a=0.22*(WH[x-1]+WH[x+1]-2*WH[x])-0.015*WH[x]; WV[x]=(WV[x]+a)*0.972; }
-    for(let x=x0;x<=x1;x++){ WH[x]+=WV[x]; if(WH[x]>34) WH[x]=34; else if(WH[x]<-34) WH[x]=-34; }   // (Paulo, Oct 22: room for real swells)
+    // Paulo, Dec 4: no more giant sine waves. The surface is a damped height field: a stiffer restoring pull
+    // (surface tension / gravity), a capillary term that breaks long swells into ripples, quick damping so a
+    // splash rings a few times and settles, and a soft ceiling so only a real surge climbs high.
+    for(let x=x0;x<=x1;x++){
+      const lap=WH[x-1]+WH[x+1]-2*WH[x];
+      const cap=(x>1&&x<NX-2)?(WH[x-2]+WH[x+2]-4*(WH[x-1]+WH[x+1])+6*WH[x])*0.035:0;     // 4th difference: tiny wavelengths travel fastest
+      WV[x]=(WV[x]+0.27*lap-0.045*WH[x]-cap)*0.935;
+    }
+    for(let x=x0;x<=x1;x++){
+      let h=WH[x]+WV[x];
+      if(h>10) h=10+(h-10)*0.45; else if(h<-10) h=-10+(h+10)*0.45;
+      if(h>26) h=26; else if(h<-26) h=-26;
+      WH[x]=h;
+      // a crest that is still rising sheds a few droplets and a streak of foam
+      if(h>4.5&&WV[x]>0.8&&Math.random()<0.18){ let top=null; for(let yy=F.bb.y0;yy<=F.bb.y1&&yy<F.NY;yy++){ const i=yy*NX+x; if(F.BLK[i]) continue; if(F.M[i]>0.05){ top=topOf(i,yy); break; } }
+        if(top!=null){ const n=1+(Math.random()*2|0);
+          for(let k=0;k<n;k++) PFXS.push({x:(x+Math.random())*F.CS,y:top-h-1,vx:(Math.random()-0.5)*1.6+WV[x]*0.3,vy:-1.2-Math.random()*1.8-WV[x]*0.5,life:14+Math.random()*12|0,maxLife:26,r:0.9+Math.random()*1.2,col:Math.random()<0.5?'#e4f4fb':'#bfe0ee'}); } }
+    }
   }
   let _steamSpr=null;
   function steamSprite(){                                  // a soft vapour puff: no edge, a faint warm core
@@ -702,7 +718,10 @@
   B.underRoof=underRoof;
   function landed(d){
     if(d.m<0.5) return;
-    wave(d.x,-Math.min(16,d.m*2.5),d.m>3?4:2);
+    wave(d.x,-Math.min(10,d.m*1.9)*(0.7+Math.random()*0.6),d.m>3?4:2);
+    // a drop landing bounces a few smaller ones back up (a tiny crown), then a ring runs out
+    { const nb=Math.min(5,1+(d.m*1.6|0)); for(let k=0;k<nb;k++){ const a=-Math.PI*(0.2+Math.random()*0.6); const sp=0.9+Math.random()*1.5+Math.min(2.5,Math.abs(d.vy||0)*0.12);
+        PFXS.push({x:d.x,y:d.y-1,vx:Math.cos(a)*sp,vy:Math.sin(a)*sp*1.5,life:12+Math.random()*10|0,maxLife:22,r:0.8+Math.random()*1.1,col:k%2?'#dff2fa':'#a8d0e2'}); } }
     if(d.m>=2){ const sf=surfaceNear(d.x,d.y); if(sf){ const m=takeSurface(sf,Math.min(6,d.m*0.35)); spray(d.x,sf.top-3,m,Math.min(16,6+d.m),5+Math.min(9,d.m*0.8),0); ring(d.x,sf.top+8,'air',Math.min(3,0.6+d.m*0.15)); B.shake=Math.max(B.shake||0,Math.min(6,d.m*0.4)); } }   // a big lump of water lands with a crown
     for(let k=0;k<Math.min(30,6+d.m*6);k++){ const a=-Math.PI*Math.random(); PFXS.push({x:d.x,y:d.y,vx:Math.cos(a)*2.5,vy:Math.sin(a)*2.8,life:18,maxLife:18,r:2+Math.random()*2,col:k%2?'#a8c8d8':'#e4eef2'}); }
     try{ if(window.MV_BETA_AUDIO&&MV_BETA_AUDIO.splash) MV_BETA_AUDIO.splash(Math.min(1,0.25+d.m*0.2)); }catch(e){}
@@ -1179,8 +1198,15 @@
       const i=y*NX+x, j=i+NX; if(BLK[i]||M[i]<0.08) continue;
       if(i-NX>=0&&M[i-NX]>0.08&&!BLK[i-NX]&&M[i]<0.9&&(BLK[j]===1||M[j]>=SUP)&&Math.random()<0.35){
         const top=topOf(i,y);
-        PFXS.push({x:(x+Math.random())*CS,y:top-1,vx:(Math.random()-0.5)*3,vy:-1-Math.random()*2.2,life:14+Math.random()*10|0,maxLife:24,r:1.5+Math.random()*1.5,col:Math.random()<0.5?'#bfe6ff':'#ffffff'});
-        if(Math.random()<0.3) F.WV[x]-=0.4;
+        // Paulo, Dec 4: where a fall meets a surface the water bounces back: a ring of droplets thrown out to both
+        // sides (bigger for a thicker fall), a puff of mist, and the surface dimples and rebounds (noise, not a sine)
+        const thick=Math.min(1,M[i-NX]+M[i]);
+        const nd=1+(thick*3|0);
+        for(let k=0;k<nd;k++){ const side=Math.random()<0.5?-1:1;
+          PFXS.push({x:(x+Math.random())*CS,y:top-1,vx:side*(0.6+Math.random()*2.2*(0.6+thick)),vy:-1.2-Math.random()*2.6*(0.6+thick),life:14+Math.random()*12|0,maxLife:26,r:1+Math.random()*1.6,col:Math.random()<0.5?'#bfe6ff':'#ffffff'}); }
+        if(Math.random()<0.25) PFXS.push({x:(x+Math.random())*CS,y:top-3,vx:(Math.random()-0.5)*0.8,vy:-0.4-Math.random()*0.6,life:26+Math.random()*16|0,maxLife:42,r:4+Math.random()*4,col:'rgba(235,245,250,0.18)'});
+        F.WV[x]-=0.25+Math.random()*0.5*thick;
+        if(Math.random()<0.2){ const nx2=x+(Math.random()<0.5?-2:2); if(nx2>0&&nx2<NX-1) F.WV[nx2]+=0.3*thick; }
       }
     }
   }
@@ -1334,10 +1360,19 @@
     if(B.shortT>0) B.shortT--;
     if(surfSkid(bx,boxBot,bodyWet)) { if(B.kickCd>0) B.kickCd--; return; }
     // swimming: a kick on jump, a stronger one to hop out at the surface
+    // Paulo, Dec 4: near the surface a jump gets him out with ease, but a shorter hop than on dry land:
+    // the water's tension drags at him (WH decays the rise and eases off as he clears the surface).
+    const WH=B._wHop||(B._wHop={t:0});
+    if(WH.t>0){
+      if(dpt.f>0.02&&(p.vy||0)<0){ p.vy*=0.962; if(typeof isJump==='function'&&isJump()&&WH.t>10) p.vy-=0.16; }   // drag, but holding jump still lifts a little
+      else WH.t=Math.min(WH.t,3);
+      WH.t--;
+    }
     if(dpt.f>0.3&&typeof isJumpJ==='function'&&isJumpJ()&&(B.kickCd||0)<=0){
-      const out=dpt.f<0.75;
-      p.vy=out?Math.min(p.vy,JI*1.9):Math.min(p.vy,-4.2); p.og=false; p._groundHold=0; B.kickCd=12;
-      splash(p.x+SW/2,p.y+FEET_OFF-40,1.2,true);
+      const out=dpt.f<0.9;                                   // his head is clear (or nearly): hop out
+      p.vy=out?Math.min(p.vy,-8.2):Math.min(p.vy,-4.6); p.og=false; p._groundHold=0; B.kickCd=12;
+      if(out) WH.t=22;
+      splash(p.x+SW/2,p.y+FEET_OFF-40,out?1.6:1.2,true);
       try{ sfx('jump_reg'); }catch(e){}
     }
     if(B.kickCd>0) B.kickCd--;
@@ -1829,26 +1864,32 @@
     // Falling water: round-cap thick strokes + soft ellipses (T529 slopeClip kept).
     const sc2=slopeClip(); ctx.save(); if(sc2) ctx.clip(sc2,'evenodd');
     ctx.lineCap='round'; ctx.lineJoin='round';
+    // Paulo, Dec 4: a fall is a sheet that speeds up and thins as it drops: a pale aerated edge, a
+    // bright fast core with streaks that run down it, and a ragged, breaking-up trail on the sides.
     for(const s of streamSegs){
-      const x=sx(s.cx), y0=sy(s.y0), y1=sy(s.y1), lw=Math.max(2,sw(s.wd));
-      ctx.strokeStyle=elec?'rgba(170,220,250,0.55)':'rgba(120,165,190,0.4)';
-      ctx.lineWidth=lw;
-      ctx.beginPath(); ctx.moveTo(x,y0); ctx.lineTo(x,y1); ctx.stroke();
-      // Soft body so the stream isn't a hard capsule edge.
-      ctx.fillStyle=elec?'rgba(190,230,255,0.18)':'rgba(150,190,215,0.14)';
-      const mid=(y0+y1)*0.5, hh=Math.max(2,(y1-y0)*0.55), ww=lw*0.55;
-      ctx.beginPath(); ctx.ellipse(x,mid,ww,hh,0,0,Math.PI*2); ctx.fill();
+      const x=sx(s.cx), y0=sy(s.y0), y1=sy(s.y1), lw=Math.max(2,sw(s.wd)), len=Math.max(1,y1-y0);
+      const g=ctx.createLinearGradient(x-lw/2,0,x+lw/2,0);
+      const a0=elec?0.5:0.34;
+      g.addColorStop(0,'rgba(220,240,250,'+(a0*0.55)+')'); g.addColorStop(0.2,(elec?'rgba(175,225,252,':'rgba(120,170,200,')+a0+')');
+      g.addColorStop(0.55,'rgba(215,238,248,'+(a0+0.12)+')'); g.addColorStop(0.85,(elec?'rgba(175,225,252,':'rgba(120,170,200,')+a0+')'); g.addColorStop(1,'rgba(220,240,250,'+(a0*0.55)+')');
+      ctx.fillStyle=g;
+      ctx.beginPath(); ctx.moveTo(x-lw*0.5,y0); ctx.lineTo(x+lw*0.5,y0);
+      ctx.lineTo(x+lw*0.5*0.78,y1); ctx.lineTo(x-lw*0.5*0.78,y1); ctx.closePath(); ctx.fill();      // thins as it falls
     }
-    // Fine streaks inside streams
     if(streamSegs.length){
-      ctx.strokeStyle='rgba(225,240,248,0.22)'; ctx.lineWidth=1;
-      ctx.beginPath();
+      ctx.lineCap='butt';
       for(const s of streamSegs){
-        const x=sx(s.cx), y0=sy(s.y0), y1=sy(s.y1);
-        const o=((fr*11+(s.cx|0)*29)%18);
-        for(let yy=y0-8+o;yy<y1+8;yy+=18){ ctx.moveTo(x,yy); ctx.lineTo(x,yy+8); }
+        const x=sx(s.cx), y0=sy(s.y0), y1=sy(s.y1), lw=Math.max(2,sw(s.wd));
+        // fast streaks (three lanes, each a different speed) and ragged specks that peel off the edges
+        for(let lane=0;lane<3;lane++){
+          const spd=15+lane*7, per=24+lane*9, o=((fr*spd+(s.cx|0)*29+lane*57)%per), lx=x+(lane-1)*lw*0.22;
+          ctx.strokeStyle='rgba(235,247,252,'+(0.2+lane*0.07)+')'; ctx.lineWidth=Math.max(1,lw*0.09);
+          ctx.beginPath(); for(let yy=y0-per+o;yy<y1;yy+=per){ const a=Math.max(y0,yy), b2=Math.min(y1,yy+per*0.45); if(b2>a){ ctx.moveTo(lx,a); ctx.lineTo(lx,b2); } } ctx.stroke();
+        }
+        ctx.fillStyle='rgba(215,238,248,0.38)';
+        for(let k=0;k<3;k++){ const t=((fr*0.07+k*0.37+(s.cx|0)*0.013)%1), yy=y0+(y1-y0)*t, side=(k%2?1:-1), dx=side*(lw*0.5+t*lw*0.35);
+          ctx.beginPath(); ctx.ellipse(x+dx,yy,Math.max(0.8,sw(1.1)),Math.max(1.4,sw(2.4)),0,0,Math.PI*2); ctx.fill(); }
       }
-      ctx.stroke();
     }
     ctx.restore();
     // Continuous soft meniscus along each smoothed free-surface run.

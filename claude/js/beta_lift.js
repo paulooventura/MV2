@@ -543,6 +543,8 @@
           }else resumeColumn(m);
         }else if(m.phase==='shut'){
           m._lift='hold'; m.lockY=m.y; m._used=true;
+          // Paulo, Dec 4: doors shut, floor not chosen yet: jump opens them again and you walk out
+          if(aboard(m)&&(m.door||0)>0.8&&!ch&&_bindJ('jump')){ m.phase='open'; m._arrive=false; m._flash=0; S.ask=false; pressSfx(); }
           if(aboard(m)) sealed=m;
           else resumeColumn(m);
         }else if(m._lift){

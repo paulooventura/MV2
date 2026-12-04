@@ -368,6 +368,7 @@ function drawBody(bx,by,facing,ca2=0,status=null){
   const liveFrac=maxHp>0?Math.max(0,Math.min(1,hp/maxHp)):0;
   const tw=9, tx0=facing?x+bw-tw-2:x+2, ty0=top+3, th=y+bh-top-7;
   const liq=th*0.9*liveFrac, ly=ty0+th-liq;
+  if(!status&&window.MV_LIGHT) MV_LIGHT.tank(p,tx0,ty0,tw,th);
   const gore=!!(window.MV_CONSOLE&&MV_CONSOLE.mode==='gore');
   const low=liveFrac<=0.35, lc=gore?'#9a0014':(low&&fr%16<8?'#ff5a5a':(liveFrac>0.6?'#3dff7a':liveFrac>0.35?'#c8ff3a':'#ff9a2a'));
   ctx.fillStyle='#000'; ctx.fillRect(tx0-1,ty0-1,tw+2,th+2);
@@ -1866,6 +1867,7 @@ function drawCharacter(){
     drawHead(_headFollow.x,_headFollow.y,p.pupilX,p.pupilY,headTuckVis,p.hero,peekAmt,chargeInfo,hatTX,hatTY,landHeadTuck,false);
   }
   window._mindHeadDmg=0;
+  if(window.MV_LIGHT) MV_LIGHT.head(p,_headFollow.x,_headFollow.y);
 
   // 4. BODY BOX â€” in front of glove arm + head
   drawBody(wcx,bTopS,fc,0);
@@ -2782,6 +2784,7 @@ function drawCandleLights(){
   }
 }
 function drawFgLampGlow(){
+  if(window.MV_LIGHT) try{ MV_LIGHT.draw(); }catch(e){}   // the head is the light (mv2_light.js)
   drawWorldCadence();                       // global beat-breathing vignette + washi tint (all stages)
   if(window.MV_ENVDEPTH&&MV_ENVDEPTH.foreground) MV_ENVDEPTH.foreground();   // parallax foreground framing
   if(!_candleLights.length) return;

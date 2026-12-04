@@ -996,6 +996,7 @@
     k._anchored=true; k._fly=false; k._moved=false; k.vx=0; k.vy=0;
     k._mass=knowlMass(k); k._hull=knowlHull(k);
     k.rot=0; k.spin=0;
+    k._home={x:k.x,y:k.y};                       // Paulo, Dec 4: where it respawns after a pit
     return k;
   }
   function detachKnowl(k,vx,vy){
@@ -1216,6 +1217,7 @@
       }
     }
     for(const e of ENEMS) if(e._cubeHitF>0) e._cubeHitF--;
+    try{ objectForcesTick(); }catch(e){}
     knowlFlyTick();
     try{ rescueTick(); }catch(e){}
   }
@@ -1308,6 +1310,12 @@
     for(const k of KDROP){
       if(k._anchored){ k.x=k.ox; k.y=k.oy; k.vx=0; k.vy=0; k._fly=false; k.rot=0; k.spin=0; continue; }
       if(k._carried||k.got) continue;
+      // Paulo, Dec 4: a knowl that falls down a pit goes back to its spawn spot
+      if(k._home&&B.level&&k.y>(B.level.rows||B.level.h||62)*T+24){
+        k.x=k.ox=k._home.x; k.y=k.oy=k._home.y; k._anchored=true; k._fly=false; k._moved=false; k.vx=k.vy=0; k.rot=k.spin=0; k._rest=0;
+        try{ for(let i=0;i<8;i++){ const a=Math.random()*6.28; PFXS.push({x:k.x,y:k.y,vx:Math.cos(a)*2,vy:Math.sin(a)*2-1,life:18,maxLife:18,r:2,col:k.kind==='seed'?'#9be8ff':'#ffd070'}); } }catch(e){}
+        continue;
+      }
       const hull0=k._hull||knowlHull(k);
       const footOff=knowlSupport(k).drop;
       // Settled on a ramp? Keep tumbling — don't leave a seed parked mid-slope.
@@ -1405,6 +1413,80 @@
       }else{ k.ox=k.x; k.oy=k.y; }
     }
   }
+
+  // ── Paulo, Dec 4: every projectile, push and pull moves what lies on the map, by weight ──
+  // A shot that flies through a Knowl seed / crystal frees it from its spawn spot (it falls);
+  // loose jacks and crates are shoved too. Foes' shots and XLR / MEG count the same as ours.
+  const LOOSE_MASS=2, CRATE_MASS=5;
+  function looseItems(){
+    const out=[];
+    if(typeof ITEM_DROPS!=='undefined') for(const d of ITEM_DROPS){
+      if(!d||d.got) continue;
+      const its=B.crateLoose?B.crateLoose(d):[];
+      for(const it of its) if(it&&!it.taken) out.push(it);
+    }
+    return out;
+  }
+  function pokeKnowl(k,vx,vy,m){ detachKnowl(k, vx/m, vy/m-0.7); }
+  function sweepImpulse(x0,y0,x1,y1,vx,vy,power,tag){
+    const len=Math.hypot(x1-x0,y1-y0), n=Math.max(1,Math.ceil(len/8));
+    const f=(typeof fr==='number')?fr:0;
+    for(let i=0;i<=n;i++){
+      const x=x0+(x1-x0)*i/n, y=y0+(y1-y0)*i/n;
+      for(const k of KDROP){
+        if(!k||k._carried||(k.got&&!k._fly&&!k._anchored)||(f-(k['_hit'+tag]||-99))<8) continue;
+        const h=knowlHull(k), cx=k.x+h.ox, cy=k.y+h.oy;
+        const rw=h.type==='hex'?h.hw:h.r*1.2, rh=h.type==='hex'?h.hh:h.r*1.7;
+        if(Math.abs(x-cx)>rw+4||Math.abs(y-cy)>rh+4) continue;
+        k['_hit'+tag]=f; pokeKnowl(k,vx*power*0.5,vy*power*0.5,Math.max(0.6,knowlMass(k)));
+      }
+      for(const it of looseItems()){
+        if((f-(it['_hit'+tag]||-99))<8||Math.abs(x-it.x)>20||Math.abs(y-it.y)>18) continue;
+        it['_hit'+tag]=f; it.vx=(it.vx||0)+vx*power*0.5/LOOSE_MASS; it.vy=(it.vy||0)+vy*power*0.5/LOOSE_MASS-0.8; it.og=false; it.noPick=Math.max(it.noPick||0,0);
+      }
+      if(typeof CRATES!=='undefined') for(const c of CRATES){
+        if(!c||(f-(c['_hit'+tag]||-99))<8||x<c.x||x>c.x+c.w||y<c.y||y>c.y+c.h) continue;
+        c['_hit'+tag]=f; c.vx=(c.vx||0)+vx*power*0.5/CRATE_MASS; c.vy=(c.vy||0)+vy*power*0.5/CRATE_MASS-0.4; c.og=false;
+      }
+    }
+  }
+  function objectForcesTick(){
+    if(!B.on) return;
+    let pls=[]; try{ pls=typeof allP==='function'?allP():[p]; }catch(e){ pls=[p]; }
+    pls.forEach((pl,pi)=>{ if(!pl||!pl.shots) return;
+      for(const s of pl.shots){ if(!s||s._fizzle||!(s.vx||s.vy)) continue; sweepImpulse(s.x-s.vx,s.y-s.vy,s.x,s.y,s.vx,s.vy,s.power||1,'p'+pi); } });
+    if(typeof ESHOTS!=='undefined') for(const s of ESHOTS){ if(!s||!(s.vx||s.vy)||s.type==='signol_frag') continue; sweepImpulse(s.x-s.vx,s.y-s.vy,s.x,s.y,s.vx,s.vy,s.power||0.8,'e'); }
+  }
+  function rayClear(x0,y0,x1,y1){
+    if(typeof gridWorldSolid!=='function') return true;
+    const n=Math.ceil(Math.hypot(x1-x0,y1-y0)/10);
+    for(let i=1;i<n;i++){ if(gridWorldSolid(x0+(x1-x0)*i/n,y0+(y1-y0)*i/n)) return false; }
+    return true;
+  }
+  // a foe's XLR blows / MEG pulls the map's loose things just like ours (weight decides how far)
+  B.foeFieldShove=function(e,tip,aimA,sign){
+    if(typeof _tipField!=='function') return;
+    const range=sign>0?195:215, pw=0.7;
+    const hit=(ox,oy,m)=>{ const f=_tipField({x:tip.x,y:tip.y},aimA,ox,oy,range); if(!f||!rayClear(tip.x,tip.y,ox,oy)) return null;
+      const s=f.prox*f.cone*pw, mm=Math.max(0.4,m); return {ax:f.ux*s*sign*2.4/mm, ay:f.uy*s*sign*2.4/mm, s}; };
+    for(const k of KDROP){
+      if(!k||k._carried||(k.got&&!k._fly&&!k._anchored)) continue;
+      const h=knowlHull(k), m=knowlMass(k), f=hit(k.x+h.ox,k.y+h.oy,m);
+      if(!f||f.s<0.08+0.04*m) continue;
+      if(k._anchored){ if(f.s<0.14+0.05*m) continue; detachKnowl(k,f.ax*10,f.ay*10-0.8); }
+      else if(k._fly){ k.vx=(k.vx||0)+f.ax*1.5; k.vy=(k.vy||0)+f.ay*1.5; }
+      else if(f.s>0.12+0.05*m) detachKnowl(k,f.ax*9,f.ay*9-0.6);
+    }
+    for(const it of looseItems()){ const f=hit(it.x,it.y,LOOSE_MASS); if(!f||f.s<0.1) continue; it.vx=(it.vx||0)*0.9+f.ax*2.1; it.vy=(it.vy||0)*0.9+f.ay*2.1-0.3; it.og=false; }
+    if(typeof CRATES!=='undefined') for(const c of CRATES){ if(!c) continue; const f=hit(c.x+c.w/2,c.y+c.h/2,CRATE_MASS); if(!f||f.s<0.12) continue; c.vx=(c.vx||0)*0.9+f.ax*2.1; c.vy=(c.vy||0)*0.9+f.ay*2.1; c.og=false; }
+  };
+  { const _fx=window._applyEnemyItemFx;
+    if(typeof _fx==='function') window._applyEnemyItemFx=function(e,pose){
+      const r=_fx.apply(this,arguments);
+      try{ if(B.on&&e&&pose&&e.item!=null){ const aimA=Math.atan2(e.aimDY||0,e.aimDX||(e.dir||1));
+        if(e.xlrOn&&e.item===2) B.foeFieldShove(e,{x:pose.tipX,y:pose.tipY},aimA,1);
+        else if(e.magOn&&e.item===3) B.foeFieldShove(e,{x:pose.tipX,y:pose.tipY},aimA,-1); } }catch(err){}
+      return r; }; }
   // Punch / XLR shove frees an anchored Knowl and sends it by its mass.
   B.punchKnowl=function(wx,wy,wr,ang,charged){
     let hit=false;
@@ -1558,6 +1640,11 @@
       c2.vx=(c2.vx||0)*0.9+f.ax*2.1;
       c2.vy=(c2.vy||0)*0.9+f.ay*2.1;
       c2.og=false;
+    }
+    for(const it of looseItems()){
+      const f=hit(it.x,it.y,LOOSE_MASS);
+      if(!f||f.s<0.1||!losClear(it.x,it.y)) continue;
+      it.vx=(it.vx||0)*0.9+f.ax*2.1; it.vy=(it.vy||0)*0.9+f.ay*2.1-0.3; it.og=false;
     }
     // T602: XLR push / MAG pull detaches anchored Knowls, then throws by mass
     for(const k of KDROP){
@@ -2133,7 +2220,7 @@
   function claimCrateJack(d, it, who){
     if(!d||!it||it.taken) return false;
     const online=!!(window.MV_NET&&MV_NET.isLinked&&MV_NET.isLinked());
-    const localTwo=typeof _playerCount!=='undefined'&&_playerCount===2&&p2&&!p2._aiCompanion;
+    const localTwo=!!(p2&&p2._aiBro)||typeof _playerCount!=='undefined'&&_playerCount===2&&p2&&!p2._aiCompanion;
     const spare=!!(d.dual||d.coopDrop||d.enhanced||online||localTwo);
     const unlocked=_itemUnlocked(d.item);
     if(unlocked&&!spare&&!d._knocked) return false;
@@ -2186,7 +2273,7 @@
   }
   function cratePickups(){
     tryCrateTouch(p);
-    if(typeof _playerCount!=='undefined'&&_playerCount===2&&p2&&!p2._aiCompanion) tryCrateTouch(p2);
+    if(p2&&(p2._aiBro||typeof _playerCount!=='undefined'&&_playerCount===2&&!p2._aiCompanion)) tryCrateTouch(p2);   // _aiBro: the AI brother claims jacks like P2
   }
 
   // ── Fireworks in the sky once every crystal and every seed is in ──
@@ -2836,7 +2923,7 @@
   function openPopup(i, who){
     if(B.popupSeen[i]) return;
     B.popupSeen[i]=true;
-    const coop=typeof _playerCount!=='undefined'&&_playerCount===2&&p2&&!p2._aiCompanion;
+    const coop=(who&&who._aiBro)||typeof _playerCount!=='undefined'&&_playerCount===2&&p2&&!p2._aiCompanion;
     // Co-op: a small card beside the brother who picked it up. The big window
     // would cover the other player's half and freeze both of them.
     B.popup={item:i, t:0, mini:!!coop, who:who||B._itemWho||p};
