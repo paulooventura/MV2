@@ -4,7 +4,8 @@ window.MV_SFX_REPLACEMENTS = {
 };
 window.MV_SPRITE_REPLACEMENTS = {
 };
-window.MV_HITSHAPES = {};
+window.MV_HITSHAPES = {"b_circle": {"at": "2026-11-27 20:48:29", "parts": [{"id": "body", "k": "c", "r": 0.5, "x": -0.0115, "y": -0.0417}]}};
+window.MV_WEIGHTS = {};
 window.MV_HITBOXES = {};
 window.MV_TILE_SKINS = {
 };
