@@ -10,7 +10,7 @@
     "selftest:summary": "node scripts/print-report.mjs",
     "selftest:flow": "node scripts/main-flow.mjs",
     "selftest:tunnel": "node scripts/probe-tunnel.mjs",
-    "selftest:liquids": "node scripts/probe-liquids.mjs",
+    "selftest:liquids": "node scripts/probe-liquids.mjs && node scripts/probe-liquids-sim.mjs",
     "selftest:aibro": "node scripts/probe-ai-brother.mjs",
     "probe:online": "node scripts/probe-online-journey.mjs",
     "probe:perf-audio": "node scripts/probe-perf-audio.mjs",
