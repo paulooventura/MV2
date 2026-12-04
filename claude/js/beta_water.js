@@ -74,6 +74,7 @@
     F.M=new Float32Array(n); F.N2=new Float32Array(n); F.FX=new Float32Array(n); F.PR=new Float32Array(n); F.RL=new Float32Array(n);
     F.BLK=new Uint8Array(n); F.EL=new Uint8Array(n); F.Q=new Int32Array(n); F.FL=new Float32Array(n);   // FL: recent falling water per cell (for the sound)
     F.WH=new Float32Array(F.NX); F.WV=new Float32Array(F.NX);
+    F.D1=new Float32Array(n); F.D2=new Float32Array(n); F.dyeOn=false; F.dyeLost=0;   // Liquids milestone 5: dye (blood/ink) riding in the water: mass per cell + which liquid
     F.lost=0; F.vapor=0;
     terrain();
     for(const r of F.rects){                                   // fill each Water rect (half a tile of headroom at the top),
@@ -168,6 +169,7 @@
         for(let yy=y-1;yy>=0&&y-yy<24;yy--){ const j=yy*NX+x; if(BLK[j]===1) break; if(!BLK[j]){ L=j; break; } }
         if(L<0) continue;                                        // nowhere to go: it waits in the cell
       }
+      if(F.dyeOn&&(F.D1[i]>0||F.D2[i]>0)){ const d1=F.D1[i], d2=F.D2[i]; F.D1[i]=0; F.D2[i]=0; if(L>=0&&R>=0){ F.D1[L]+=d1/2; F.D1[R]+=d1/2; F.D2[L]+=d2/2; F.D2[R]+=d2/2; } else { const t2=L>=0?L:R; F.D1[t2]+=d1; F.D2[t2]+=d2; } }
       if(L>=0&&R>=0){ M[L]+=m/2; M[R]+=m/2; grow(L); grow(R); }
       else { const t=L>=0?L:R; M[t]+=m; grow(t); }
       M[i]=0;
@@ -194,9 +196,65 @@
   // (build 476, perf) a step reads and writes only rows y0-1 .. y1+1 (fall writes one row down, the push-up one
   // row up), so only those rows are copied between M and N2: same numbers, a fraction of the copying when
   // the water sits in part of the stage. F.fullCopy (B._waterSelfCheck) copies the whole arrays, as before.
+  // ── Liquids milestone 5: blood and ink carried by the water ──────
+  // Two dye channels ride inside the water: DY1 = blood, DY2 = ink (mass per cell, together never more than the
+  // water M). Wherever the solver moves water from a to c, each dye goes along in the same proportion, so it is
+  // advected, pooled and poured with the water and each dye total is kept.
+  const DYE_ID=['','blood','ink'];
+  function dyeMove(a,c,f){
+    const M=F.M, ma=M[a]; if(f<=0||ma<=1e-6) return;
+    const r=Math.min(1,f/ma);
+    let d=F.D1[a]; if(d>0){ const dd=d*r; F.D1[a]-=dd; F.D1[c]+=dd; }
+    d=F.D2[a]; if(d>0){ const dd=d*r; F.D2[a]-=dd; F.D2[c]+=dd; }
+  }
+  const _dyeSpr=[];
+  function dyeSprite(t){                                   // a soft round blot, so neighbouring cells melt into one cloud
+    if(_dyeSpr[t]) return _dyeSpr[t];
+    const c=document.createElement('canvas'); c.width=c.height=48; const g=c.getContext('2d'), rg=g.createRadialGradient(24,24,0,24,24,24), col=t===2?'14,10,30':'150,8,22';
+    rg.addColorStop(0,'rgba('+col+',1)'); rg.addColorStop(0.45,'rgba('+col+',0.55)'); rg.addColorStop(1,'rgba('+col+',0)'); g.fillStyle=rg; g.fillRect(0,0,48,48);
+    return (_dyeSpr[t]=c);
+  }
+  B.addDye=function(x,y,mat,amt){
+    if(!F.ready||!F.D1) return false;
+    const t=mat==='ink'?2:mat==='blood'?1:0; if(!t||!(amt>0)) return false;
+    const i=cellFor(x,y); if(i<0||F.M[i]<0.05) return false;
+    const room=Math.max(0,F.M[i]-F.D1[i]-F.D2[i]); const a=Math.min(amt,room); if(a<=0) return false;
+    (t===1?F.D1:F.D2)[i]+=a; F.dyeOn=true; grow(i); return true;
+  };
+  B.dyeTotal=function(){ const o={blood:0,ink:0,lost:F.dyeLost||0}; if(!F.ready||!F.D1) return o; for(let i=0;i<F.D1.length;i++){ o.blood+=F.D1[i]; o.ink+=F.D2[i]; } return o; };
+  function dyeTick(){
+    if(!F.D1||!F.dyeOn) return;
+    const {NX,NY,M,BLK}=F, b=F.bb; if(b.x1<b.x0) return;
+    const L=window.MV_LIQUID, CH=[null,F.D1,F.D2];
+    const kk=[0,L&&!L.mixes('blood','water')?0.004:0.02, L&&!L.mixes('ink','water')?0.004:0.02];
+    const x0=Math.max(0,b.x0), x1=Math.min(NX-2,b.x1), y0=Math.max(0,b.y0), y1=Math.min(NY-2,b.y1);
+    let sum=0;
+    for(let y=y0;y<=y1+1&&y<NY;y++) for(let x=x0;x<=x1+1;x++){
+      const i=y*NX+x; let tot=F.D1[i]+F.D2[i]; if(tot<=0) continue;
+      if(BLK[i]&1){ F.dyeLost+=tot; F.D1[i]=0; F.D2[i]=0; continue; }
+      if(tot>M[i]){ const k=M[i]/tot; F.dyeLost+=tot-M[i]; F.D1[i]*=k; F.D2[i]*=k; }      // the water it rode in is gone: that much dye is lost
+      for(let t=1;t<=2;t++) if(CH[t][i]<0.00002){ F.dyeLost+=CH[t][i]; CH[t][i]=0; }
+    }
+    // spread between neighbours: a liquid that mixes with water blends quicker than one that does not
+    for(let t=1;t<=2;t++){ const D=CH[t], k=kk[t];
+      for(let pass=0;pass<2;pass++) for(let y=y0;y<=y1;y++) for(let x=x0;x<=x1;x++){
+        const a=y*NX+x;
+        for(let n=0;n<2;n++){ const c=n?a+NX:a+1;
+          if((BLK[a]|BLK[c])&1) continue;
+          const ma=M[a], mc=M[c]; if(ma<0.05||mc<0.05) continue;
+          const da=D[a], dc=D[c]; if(da<=0&&dc<=0) continue;
+          let dd=k*(da/ma-dc/mc)*Math.min(ma,mc);
+          if(dd>da) dd=da; else if(-dd>dc) dd=-dc;
+          if(dd===0) continue;
+          D[a]-=dd; D[c]+=dd;
+        } } }
+    for(let y=y0;y<=y1+1&&y<NY;y++) for(let x=x0;x<=x1+1;x++){ const i=y*NX+x; sum+=F.D1[i]+F.D2[i]; }
+    F.dyeOn=sum>0.0005;
+  }
   function step(fall){
     const {NX,NY,M,N2,FX,BLK}=F, b=F.bb;
     if(b.x1<b.x0) return;
+    const DY=F.dyeOn;
     const x0=Math.max(0,b.x0-1), x1=Math.min(NX-1,b.x1+1), y0=Math.max(0,b.y0-1), y1=Math.min(NY-1,b.y1+1);
     const c0=F.fullCopy?0:Math.max(0,y0-1)*NX, c1=F.fullCopy?M.length:Math.min(NY,y1+2)*NX;
     const copyIn=()=>N2.set(c0===0&&c1===M.length?M:M.subarray(c0,c1),c0), copyOut=()=>M.set(c0===0&&c1===M.length?N2:N2.subarray(c0,c1),c0);
@@ -209,7 +267,7 @@
         if(y===NY-1){ const f=Math.min(m,0.6); N2[i]-=f; F.lost+=f; continue; }     // off the bottom of the world
         const j=i+NX; if((BLK[j]&1)||(BLK[j]===2&&bodyUnder(j))) continue;   // a submerged body holds up the water over it (no dip over it); rain on a dry head still runs off
         let f=stable(m+M[j])-M[j]; if(f>m) f=m; if(f<=0) continue;
-        N2[i]-=f; N2[j]+=f; if(M[j]<0.7) F.FL[j]=F.FL[j]*0.8+f;   // only water dropping through air counts as falling
+        N2[i]-=f; N2[j]+=f; if(DY) dyeMove(i,j,f); if(M[j]<0.7) F.FL[j]=F.FL[j]*0.8+f;   // only water dropping through air counts as falling
       } }
     copyOut(); }
     // 2) spread sideways over whatever holds it up. The push is the pressure:
@@ -231,7 +289,7 @@
         let f=FX[a]*DAMP+K*(PR[a]-PR[c])/Math.max(RL[a],RL[c]);
         if(f>0){ if(ma<FILM||!(floor&&((BLK[a+NX]&1)||(BLK[a+NX]===2&&bodyUnder(a+NX))||M[a+NX]>=SUP))) f=0; else if(f>ma*0.45) f=ma*0.45; }
         else if(f<0){ if(mc<FILM||!(floor&&((BLK[c+NX]&1)||(BLK[c+NX]===2&&bodyUnder(c+NX))||M[c+NX]>=SUP))) f=0; else if(-f>mc*0.45) f=-mc*0.45; }
-        FX[a]=f; N2[a]-=f; N2[c]+=f;
+        FX[a]=f; N2[a]-=f; N2[c]+=f; if(DY){ if(f>0) dyeMove(a,c,f); else if(f<0) dyeMove(c,a,-f); }
       } }
     copyOut();
     // 3) squeezed water pushes up into the cell above
@@ -239,7 +297,7 @@
       for(let x=x0;x<=x1;x++){ const i=row+x, m=M[i]; if(m<=1||(BLK[i]&1)) continue;
         const u=i-NX; if(BLK[u]&1) continue;
         let f=m-stable(m+M[u]); if(f<=0) continue; if(f>0.5) f=0.5;
-        N2[i]-=f; N2[u]+=f;
+        N2[i]-=f; N2[u]+=f; if(DY) dyeMove(i,u,f);
       } }
     copyOut();
     bbox();
@@ -1240,7 +1298,7 @@
           if(BLK[j]&1){ if(y+1<NY&&!(BLK[j+NX]&1)) j+=NX; else continue; }
           else if(y+1<NY&&!(BLK[j+NX]&1)&&M[j+NX]<0.95) j+=NX;           // prefer down-and-along
           const room=Math.max(0,1-M[j]), t=Math.min(M[i]*0.85,room,0.55); if(t<=0) continue;
-          M[i]-=t; M[j]+=t; grow(j);
+          if(F.dyeOn) dyeMove(i,j,t); M[i]-=t; M[j]+=t; grow(j);
         }
       }
     }
@@ -1267,7 +1325,7 @@
         let tgt=loY*NX+lo; if(M[tgt]>=0.98){ if(loY<1) continue; tgt-=NX; if(BLK[tgt]) continue; }
         if(tgt===hi||(BLK[tgt]&1)) continue;
         const room=Math.max(0,1-M[tgt]); const t=Math.min(Math.abs(d)*lvlRate, M[hi]*0.5, room); if(t<=0.0002) continue;
-        M[hi]-=t; M[tgt]+=t; grow(tgt);
+        if(F.dyeOn) dyeMove(hi,tgt,t); M[hi]-=t; M[tgt]+=t; grow(tgt);
       }
     }
   }
@@ -1326,7 +1384,7 @@
     slopeSlide();
     surfaceRelax();
     displace();
-    dropsTick(); wavesTick(); elecTick(); filmTick(); steamTick(); plugTick(); pourFx();
+    dropsTick(); dyeTick(); wavesTick(); elecTick(); filmTick(); steamTick(); plugTick(); pourFx();
     const list=bodies();
     // splashes as things cross the surface
     for(const b of list){
@@ -1890,6 +1948,16 @@
       ctx.lineWidth=Math.max(1.5,sw(2.2)); ctx.lineJoin='round'; ctx.lineCap='round';
       ctx.stroke(pool);
       ctx.restore();
+      // Liquids milestone 5: dye (blood / ink) drawn where it actually is, strongest where it is thickest
+      if(F.dyeOn&&F.D1){ ctx.save(); ctx.clip(pool);
+        const M=F.M, y0d=Math.max(b.y0,Math.floor((_rcamY-8)/CS)), y1d=Math.min(b.y1,Math.ceil((_rcamY+H+8)/CS));
+        for(let y=y0d;y<=y1d;y++) for(let x=b.x0;x<=b.x1;x++){ const i=y*NX+x, d1=F.D1[i], d2=F.D2[i]; if(d1<0.003&&d2<0.003) continue;
+          const px=sx((x+0.5)*CS); if(px<-20||px>W+20) continue;
+          const mh=Math.min(1,M[i])*CS, mm=Math.max(0.05,M[i]);
+          for(let t=1;t<=2;t++){ const d=t===1?d1:d2; if(d<0.003) continue; const c=Math.min(1,d/mm), a=Math.min(t===2?0.9:0.6,0.1+c*(t===2?1.1:0.7));
+            const r=sw(CS*1.5); ctx.globalAlpha=a; ctx.drawImage(dyeSprite(t),px-r,sy((y+1)*CS-mh*0.5)-r,r*2,r*2); } }
+        ctx.globalAlpha=1;
+        ctx.restore(); }
       // ripples running out through the water
       if(B.wRings.length){ ctx.save(); ctx.clip(pool);
         for(const g2 of B.wRings){ const a=(g2.life/60)*Math.min(1,0.35+0.4*g2.k);

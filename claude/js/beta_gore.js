@@ -839,7 +839,7 @@
       d.px=d.x; d.py=d.y;
       d.vy+=0.32; d.x+=d.vx; d.y+=d.vy; d.vx*=0.985; d.t++;
       // (Paulo, Nov 13) into the water it dilutes: no splat, a little cloud, and the water takes the colour
-      if(B0.inWater&&B0.inWater(d.x,d.y)){ B0.waterStain=Math.min(1,(B0.waterStain||0)+0.004*Math.max(0.5,d.r)); clouds.push({x:d.x,y:d.y,r:3+d.r*2,t:0}); if(clouds.length>60) clouds.shift(); drops.splice(i,1); continue; }
+      if(B0.inWater&&B0.inWater(d.x,d.y)){ if(B0.addDye) B0.addDye(d.x,d.y,d.mat||'blood',0.3+0.18*Math.max(0.5,d.r)); B0.waterStain=Math.min(1,(B0.waterStain||0)+0.004*Math.max(0.5,d.r)); clouds.push({x:d.x,y:d.y,r:3+d.r*2,t:0}); if(clouds.length>60) clouds.shift(); drops.splice(i,1); continue; }
       // (Paulo, Nov 13 / this task) a drop that flies into an actor sticks to the edge of
       // his REAL box and runs down it — the same way a drop lands on a wall or a floor.
       if(d.t>3&&!d.drip&&!d._bodyChk){

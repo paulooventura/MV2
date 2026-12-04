@@ -48,6 +48,23 @@ ok(early.wmax>late.wmax*3,'wave energy decays',{early:early.wmax,late:late.wmax}
 ok(late.adj<0.12,'no cliff between neighbouring column tops',late.adj);
 ok(late.spread<0.8,'surface settles level (spread in cells)',late.spread);
 console.log(JSON.stringify((await page.evaluate(()=>window.__lv)).map(v=>+v.toFixed(2))));
+
+// ── milestone 5: blood and ink carried by the water ──
+const dyeSnap=()=>page.evaluate(()=>{const F=MV_BETA.fluid,T=MV_BETA.dyeTotal();let nb=0,ni=0,mx=0,over=0;for(let i=0;i<F.D1.length;i++){const a=F.D1[i],b=F.D2[i];if(a+b>F.M[i]+1e-4)over++;mx=Math.max(mx,(a+b)/Math.max(0.05,F.M[i]));if(a/Math.max(0.05,F.M[i])>0.002)nb++;if(b/Math.max(0.05,F.M[i])>0.002)ni++;}return {blood:T.blood,ink:T.ink,lost:T.lost,cellsBlood:nb,cellsInk:ni,peak:mx,over,water:MV_BETA.fluidTotal().water};});
+const put=await page.evaluate(()=>{const F=MV_BETA.fluid,r=F.rects[0];const w=[];for(let x=r.c0*2;x<=r.c1*2;x++) if(F._tops[x]>=0&&F._tops[x]<125) w.push(x);
+ const lx=w[4], rx=w[w.length-5], y=F._tops[lx]+4; let n=0;
+ for(let k=0;k<6;k++){ if(MV_BETA.addDye((lx+0.5)*F.CS,(y+k*0.5)*F.CS,'blood',0.6)) n++; if(MV_BETA.addDye((rx+0.5)*F.CS,(F._tops[rx]+4+k*0.5)*F.CS,'ink',0.6)) n++; }
+ return {n,lx,rx}; });
+ok(put.n>=10,'dye can be added to wet cells',put);
+const d0=await dyeSnap();
+await page.waitForTimeout(500); const d1=await dyeSnap();
+await page.waitForTimeout(6000); const d2=await dyeSnap();
+ok(d0.blood>2&&d0.ink>2,'blood and ink are in the water',{blood:d0.blood,ink:d0.ink});
+ok(d2.blood>d0.blood*0.9&&d2.ink>d0.ink*0.9,'dye is conserved while it travels (90%)',{b:[d0.blood,d2.blood],i:[d0.ink,d2.ink],lost:d2.lost});
+ok(d2.over===0,'dye never exceeds the water that carries it');
+ok(d2.peak<d1.peak,'dye thins out as it spreads',{early:d1.peak,late:d2.peak});
+ok(d2.cellsBlood>d2.cellsInk,'blood (mixes with water) spreads wider than ink (does not)',{blood:d2.cellsBlood,ink:d2.cellsInk});
+ok(Math.abs(d2.water-late.water)/late.water<0.01,'dye does not change the water volume',{a:late.water,b:d2.water});
 const dry=await page.evaluate(()=>{const F=MV_BETA.fluid;let n=0,mx=0;for(let x=F.bb.x0;x<=F.bb.x1;x++){ if(F._tops[x]<0){ n++; mx=Math.max(mx,Math.abs(F.WH[x])); } }return {dryCols:n,maxWave:mx};});
 ok(dry.maxWave<0.001,'no wave rides on a column without a free surface (walls reflect)',dry);
 const dr=await page.evaluate(()=>{const L=MV_LIQUID,r={emit:L.emitters()};const w0=L.dropCount('water');L.spray('water',p.x,p.y-60,2,{n:4});r.water=L.dropCount('water')-w0;
