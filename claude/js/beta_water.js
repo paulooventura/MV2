@@ -1750,7 +1750,7 @@
 
     // Per-column free-surface samples (world). Contiguous runs become one continuous fill
     // under a smoothed polyline — never a staircase of independent cell quads.
-    const topL=[], topR=[], botL=[], botR=[], has=[];
+    const topL=[], topR=[], botL=[], botR=[], has=[], flat=[];
     const streamSegs=[]; // {cx,y0,y1,wd} soft falling sheets
 
     // T628: slope lookup uses TILE indices (MV_GRID.tile), never fluid CS.
@@ -1788,7 +1788,7 @@
         if(sl0!=null&&sr0!=null){
           const thick=Math.max(2.5, Math.min(CS*1.15, (0.2+Math.min(1,m)*1.05)*CS));
           const tl=sl0-thick, tr=sr0-thick;
-          if(has[x]==null||tl<topL[x]){ topL[x]=tl; topR[x]=tr; botL[x]=sl0; botR[x]=sr0; has[x]=1; }
+          if(has[x]==null||tl<topL[x]){ topL[x]=tl; topR[x]=tr; botL[x]=sl0; botR[x]=sr0; has[x]=1; flat[x]=0; }
           if(tl<tMin) tMin=tl; if(Math.max(sl0,sr0)>bMax) bMax=Math.max(sl0,sr0);
           if(EL[i]) live.push(x,y);
           y++; continue;
@@ -1817,12 +1817,14 @@
         // Paulo: on a ramp the water bottom must follow the slope's diagonal.
         const blRaw=rampY(X0+0.5, bot-1), brRaw=rampY(X1-0.5, bot-1);
         const bl=blRaw!=null?blRaw:bot, br=brRaw!=null?brRaw:bot;
-        if(blRaw!=null&&brRaw!=null&&free){
+        // a deep pool over a ramp keeps its level surface; only a thin film runs parallel to the slope (no bump at the ramp top)
+        const deepPool=(yb-y+1)*CS>CS*1.6;
+        if(blRaw!=null&&brRaw!=null&&free&&!deepPool){
           const deep=Math.max(3, Math.min((yb-y+1)*CS*0.85, Math.min(1,m)*CS+(yb-y)*CS*0.5));
           tl=bl-deep; tr=br-deep;
         }
         if(free||has[x]==null){
-          if(has[x]==null||tl<topL[x]){ topL[x]=tl; topR[x]=tr; botL[x]=bl; botR[x]=br; has[x]=free?1:2; }
+          if(has[x]==null||tl<topL[x]){ topL[x]=tl; topR[x]=tr; botL[x]=bl; botR[x]=br; has[x]=free?1:2; flat[x]=deepPool?1:0; }
         }
         if(Math.min(tl,tr)<tMin) tMin=Math.min(tl,tr); if(Math.max(bot,bl,br)>bMax) bMax=Math.max(bot,bl,br);
         for(let yy=y;yy<=yb;yy++) if(EL[yy*NX+x]) live.push(x,yy);
@@ -1850,13 +1852,13 @@
     // T636: slope columns must stay PARALLEL to the ramp after smoothing — otherwise the
     // free surface reverts to flat cell tops and slopeClip cuts them into stairs again.
     for(let x=b.x0;x<=b.x1;x++){
-      if(has[x]!==1) continue;
+      if(has[x]!==1||flat[x]) continue;
       const deepL=Math.max(2.5, botL[x]-topL[x]), deepR=Math.max(2.5, botR[x]-topR[x]);
       const deep=(deepL+deepR)*0.5;
       topL[x]=botL[x]-deep; topR[x]=botR[x]-deep;
     }
     for(let x=b.x0;x<b.x1;x++){
-      if(has[x]!==1||has[x+1]!==1) continue;
+      if(has[x]!==1||has[x+1]!==1||flat[x]||flat[x+1]) continue;
       // Shared edge: average depth, keep both bottoms (already on the diagonal).
       const d0=botR[x]-topR[x], d1=botL[x+1]-topL[x+1], d=(d0+d1)*0.5;
       topR[x]=botR[x]-d; topL[x+1]=botL[x+1]-d;
