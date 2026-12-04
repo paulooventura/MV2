@@ -14,7 +14,10 @@
     drag:['number',0,1],               // pull on bodies moving through it
     evaporate:['number',0,1],          // thin film loss per second
     stain:['number',0,1],              // how much it leaves on surfaces it touches
-    sprayCount:['number',0,4]          // droplet multiplier (scaled down on slow devices)
+    sprayCount:['number',0,4],         // droplet multiplier (scaled down on slow devices)
+    waveDamping:['number',0.5,0.999],  // surface wave speed kept per step (lower = settles faster)
+    waveViscosity:['number',0,0.5],    // neighbours drag each other's wave speed (kills needle spikes)
+    levelRate:['number',0,0.5]         // how fast the top layer evens out
   };
   const store=new Map(); let order=[], frozen=false;
   function validate(p){
@@ -45,9 +48,9 @@
     lock(){ frozen=true; },
     shutdown(){ store.clear(); order=[]; frozen=false; },
     defaults(){
-      L.register({id:'water',color:[58,124,190],density:1,viscosity:0.05,surfaceTension:0.55,drag:0.35,evaporate:0.01,stain:0.05,sprayCount:1,mixesWith:['water','blood']});
-      L.register({id:'blood',color:[168,22,34],density:1.06,viscosity:0.3,surfaceTension:0.4,drag:0.5,evaporate:0.002,stain:0.8,sprayCount:1.2,mixesWith:['blood','water']});
-      L.register({id:'ink',color:[18,16,40],density:1.02,viscosity:0.18,surfaceTension:0.5,drag:0.4,evaporate:0.001,stain:1,sprayCount:1,mixesWith:['ink']});
+      L.register({id:'water',color:[58,124,190],density:1,viscosity:0.05,surfaceTension:0.55,drag:0.35,evaporate:0.01,stain:0.05,sprayCount:1,waveDamping:0.935,waveViscosity:0.12,levelRate:0.45,mixesWith:['water','blood']});
+      L.register({id:'blood',color:[168,22,34],density:1.06,viscosity:0.3,surfaceTension:0.4,drag:0.5,evaporate:0.002,stain:0.8,sprayCount:1.2,waveDamping:0.9,waveViscosity:0.25,levelRate:0.3,mixesWith:['blood','water']});
+      L.register({id:'ink',color:[18,16,40],density:1.02,viscosity:0.18,surfaceTension:0.5,drag:0.4,evaporate:0.001,stain:1,sprayCount:1,waveDamping:0.92,waveViscosity:0.18,levelRate:0.38,mixesWith:['ink']});
     }
   };
   L.defaults();

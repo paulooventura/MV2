@@ -623,17 +623,24 @@
     // Paulo, Dec 4: no more giant sine waves. The surface is a damped height field: a stiffer restoring pull
     // (surface tension / gravity), a capillary term that breaks long swells into ripples, quick damping so a
     // splash rings a few times and settles, and a soft ceiling so only a real surge climbs high.
+    // the liquid's own numbers (mv2_liquids.js); the defaults are the build-497 values
+    const LQ=(window.MV_LIQUID&&MV_LIQUID.get('water'))||{}, wDamp=LQ.waveDamping||0.935, wVisc=LQ.waveViscosity!=null?LQ.waveViscosity:0.12;
+    // Liquids milestone 3: a wave reflects at a shore. A column with no free surface (rock, or no water) is not
+    // part of the wave: its neighbour sees the same height there, so nothing travels through or past a wall.
+    const TP=F._tops, wet=x=>!!TP&&x>=0&&x<NX&&TP[x]>=0&&x>=F.bb.x0&&x<=F.bb.x1;
     for(let x=x0;x<=x1;x++){
-      const lap=WH[x-1]+WH[x+1]-2*WH[x];
+      if(!wet(x)){ WH[x]=0; WV[x]=0; continue; }
+      const hL=wet(x-1)?WH[x-1]:WH[x], hR=wet(x+1)?WH[x+1]:WH[x];
+      const lap=hL+hR-2*WH[x];
       const cap=(x>1&&x<NX-2)?(WH[x-2]+WH[x+2]-4*(WH[x-1]+WH[x+1])+6*WH[x])*0.035:0;     // 4th difference: tiny wavelengths travel fastest
-      WV[x]=(WV[x]+0.27*lap-0.045*WH[x]-cap)*0.935;
+      WV[x]=(WV[x]+0.27*lap-0.045*WH[x]-cap)*wDamp;
       // viscosity: neighbours drag each other's speed, so no needle-thin spike survives beside a wall
-      WV[x]+=0.12*(WV[x-1]+WV[x+1]-2*WV[x]);
+      WV[x]+=wVisc*((wet(x-1)?WV[x-1]:WV[x])+(wet(x+1)?WV[x+1]:WV[x])-2*WV[x]);
     }
     for(let x=x0;x<=x1;x++){
       let h=WH[x]+WV[x];
       if(h>9) h=9+(h-9)*0.4; else if(h<-9) h=-9+(h+9)*0.4;
-      if(Math.abs(h-WH[x-1])>8) h=WH[x-1]+Math.sign(h-WH[x-1])*8;   // no cliff between neighbouring columns
+      if(wet(x-1)&&Math.abs(h-WH[x-1])>8) h=WH[x-1]+Math.sign(h-WH[x-1])*8;   // no cliff between neighbouring columns
       if(h>26) h=26; else if(h<-26) h=-26;
       WH[x]=h;
       // a crest that is still rising sheds a few droplets and a streak of foam
@@ -1242,6 +1249,7 @@
   function surfaceRelax(){
     const {NX,NY,M,BLK}=F, b=F.bb; if(b.x1<b.x0) return;
     const y0=Math.max(1,b.y0-1), y1=Math.min(NY-2,b.y1+1), x0=Math.max(0,b.x0), x1=Math.min(NX-1,b.x1);
+    const lvlRate=((window.MV_LIQUID&&MV_LIQUID.get('water'))||{}).levelRate||0.45;
     if(!F._tops||F._tops.length!==NX) F._tops=new Int32Array(NX);
     const T2=F._tops;
     for(let x=x0;x<=x1;x++){ T2[x]=-1;
@@ -1256,7 +1264,7 @@
         const hi=d>0?ia:ic, lo=d>0?x+1:x, loY=d>0?yc:ya;
         let tgt=loY*NX+lo; if(M[tgt]>=0.98){ if(loY<1) continue; tgt-=NX; if(BLK[tgt]) continue; }
         if(tgt===hi||(BLK[tgt]&1)) continue;
-        const room=Math.max(0,1-M[tgt]); const t=Math.min(Math.abs(d)*0.45, M[hi]*0.5, room); if(t<=0.0002) continue;
+        const room=Math.max(0,1-M[tgt]); const t=Math.min(Math.abs(d)*lvlRate, M[hi]*0.5, room); if(t<=0.0002) continue;
         M[hi]-=t; M[tgt]+=t; grow(tgt);
       }
     }

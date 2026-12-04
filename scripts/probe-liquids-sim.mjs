@@ -28,11 +28,11 @@ const snap=()=>page.evaluate(()=>{const F=MV_BETA.fluid,r=F.rects[0],NX=F.NX;
   let wmax=0; for(let x=r.c0*2;x<=r.c1*2;x++) wmax=Math.max(wmax,Math.abs(F.WH[x]));
   const lv=[]; for(let x=r.c0*2+3;x<=r.c1*2-3;x++){ for(let y=r.r0*2-2;y<=r.r1*2+2;y++){ const i=y*NX+x; if(F.BLK[i]&1) break; if(F.M[i]>0.02&&!F.BLK[i-NX]){ lv.push(y+1-Math.min(1,F.M[i])); break; } } }
   
-  const med=[...lv].sort((a,b)=>a-b)[lv.length>>1]; lv.splice(0,lv.length,...lv.filter(v=>Math.abs(v-med)<3)); window.__lv=lv; let adj=0; for(let k=1;k<lv.length;k++) adj=Math.max(adj,Math.abs(lv[k]-lv[k-1])); return {water:tw.water,lost:tw.lost,rock,wmax,spread:Math.max(...lv)-Math.min(...lv),adj,far:Math.abs(F.WH[r.c1*2-4])}; });
+  const med=[...lv].sort((a,b)=>a-b)[lv.length>>1]; lv.splice(0,lv.length,...lv.filter(v=>Math.abs(v-med)<3)); window.__lv=lv; let adj=0; for(let k=1;k<lv.length;k++) adj=Math.max(adj,Math.abs(lv[k]-lv[k-1])); return {water:tw.water,lost:tw.lost,rock,wmax,spread:Math.max(...lv)-Math.min(...lv),adj,far:Math.abs(F.WH[window.__far])}; });
 await page.waitForTimeout(1500);
 const a=await snap();
 await page.evaluate(()=>{const F=MV_BETA.fluid,r=F.rects[0],mid=((r.c0+r.c1)>>1)*2;for(let x=mid-3;x<=mid+3;x++){for(let y=r.r0*2;y<r.r1*2;y++){const i=y*F.NX+x;if(!F.BLK[i]&&F.M[i]<0.05){F.M[i]=1;break;}}} window.__w0=MV_BETA.fluidTotal().water; });
-await page.evaluate(()=>{const F=MV_BETA.fluid,r=F.rects[0];F.WV[r.c0*2+4]+=8; });
+await page.evaluate(()=>{const F=MV_BETA.fluid,r=F.rects[0];const w=[];for(let x=r.c0*2;x<=r.c1*2;x++) if(F._tops[x]>=0&&F._tops[x]<125) w.push(x); window.__pk=w[2]; window.__far=w[w.length-3]; F.WV[w[2]]+=8; });
 let farMax=0; for(let k=0;k<12;k++){ await page.waitForTimeout(150); const s=await snap(); farMax=Math.max(farMax,s.far); }
 const early=await snap();
 await page.waitForTimeout(6000);
@@ -47,6 +47,8 @@ ok(early.wmax>late.wmax*3,'wave energy decays',{early:early.wmax,late:late.wmax}
 ok(late.adj<0.12,'no cliff between neighbouring column tops',late.adj);
 ok(late.spread<0.8,'surface settles level (spread in cells)',late.spread);
 console.log(JSON.stringify((await page.evaluate(()=>window.__lv)).map(v=>+v.toFixed(2))));
+const dry=await page.evaluate(()=>{const F=MV_BETA.fluid;let n=0,mx=0;for(let x=F.bb.x0;x<=F.bb.x1;x++){ if(F._tops[x]<0){ n++; mx=Math.max(mx,Math.abs(F.WH[x])); } }return {dryCols:n,maxWave:mx};});
+ok(dry.maxWave<0.001,'no wave rides on a column without a free surface (walls reflect)',dry);
 ok(errs.length===0,'no page errors',errs);
 console.log(bad?'LIQUIDS SIM FAIL':'LIQUIDS SIM PASS');
 await browser.close(); srv.close(); process.exit(bad?1:0);

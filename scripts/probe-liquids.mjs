@@ -4,6 +4,7 @@ const L = globalThis.MV_LIQUID;
 let bad = 0; const ok = (c, m) => { if (!c) { bad++; console.log('FAIL', m); } else console.log('ok  ', m); };
 const throws = (f) => { try { f(); return false; } catch { return true; } };
 ok(JSON.stringify(L.list()) === '["water","blood","ink"]', 'water, blood and ink registered');
+ok(L.get('water').waveDamping===0.935&&L.get('water').waveViscosity===0.12&&L.get('water').levelRate===0.45,'water profile holds the build-497 wave numbers');
 ok(L.get('blood').stain > L.get('water').stain, 'blood stains more than water');
 ok(L.mixes('water', 'water') && L.mixes('blood', 'water') && L.mixes('water', 'blood'), 'blood and water mix, both ways');
 ok(!L.mixes('ink', 'water') && !L.mixes('water', 'ink'), 'ink does not mix with water');
