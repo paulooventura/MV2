@@ -276,8 +276,14 @@
     ctx.restore();
     return true;
   }
-  api.darkOverlay=function(){ if(darken(true)) try{ redrawMind(); }catch(e){} };
+  api.darkOverlay=function(){};     // no more damage darkening or crush (see drawDamageOverlay)
+  // Paulo, Dec 4 (build 495 feedback): "ugly and pixelated when we're almost shut down. I don't want the music or
+  // visuals bit crushed when we get damaged. Only slow and pitch down the music." The picture is no longer crushed,
+  // torn or dimmed here: the dimming is the head light (mv2_light.js); the music slows through hurtRate().
   window.drawDamageOverlay=function(){
+    const j=jolt/JOLT_FR;
+    if(j>0&&typeof _gameState!=='undefined'&&_gameState==='game'){ ctx.save(); ctx.fillStyle='rgba(200,10,40,'+(0.22*j).toFixed(3)+')'; ctx.fillRect(0,0,W,H); ctx.restore(); }
+    return;
     if(!darken()) return;
     // Paulo (Oct 21): only the world glitches — this runs after the world and before the
     // HUD, so the top and bottom bars stay readable; MIND is drawn again on top, clear

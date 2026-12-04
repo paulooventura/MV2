@@ -212,6 +212,7 @@
   function ageTarget(){
     const gs=typeof _gameState!=='undefined'?_gameState:'';
     if(gs!=='game'||typeof p==='undefined'||!p){ lastHp=null; jolt=0; return 0; }
+    return 0;     // Paulo, Dec 4: no more damage aging / crushing of the picture
     if(typeof _shutdownTimer!=='undefined'&&_shutdownTimer>0) return 1;
     if(lastHp!=null&&p.hp<lastHp) jolt=26;
     lastHp=p.hp; if(jolt>0) jolt--;

@@ -67,7 +67,7 @@
   // The house NPC is the "other brother" when you play solo. In 2-player co-op
   // P2 IS that brother — no second copy in the house (Paulo).
   function active2(){ return B.on&&B.level&&typeof p!=='undefined'&&p&&_gameState==='game'&&!B.trans&&!B.results&&!(typeof _playerCount!=='undefined'&&_playerCount===2)&&!(window.MV_NET&&MV_NET.isLinked&&MV_NET.isLinked()); }
-  function active(){ return on&&labOk()&&B.on&&B.level&&typeof p!=='undefined'&&p&&_gameState==='game'&&!B.trans&&!B.results&&!(typeof _paused!=='undefined'&&_paused); }
+  function active(){ return on&&labOk()&&!(window.MV_AIBRO&&MV_AIBRO.owns())&&B.on&&B.level&&typeof p!=='undefined'&&p&&_gameState==='game'&&!B.trans&&!B.results&&!(typeof _paused!=='undefined'&&_paused); }
   function spawn(){
     S=mkP(); S._aiCompanion=true; S._betaSib=true;
     S.hero=p.hero==='venture'?'mind':'venture';
@@ -833,6 +833,7 @@
   function npcTick(){
     if(!npc||npc.level!==B.level||npc.s.hero===p.hero){ npc=npcSpawn(); if(!npc) return; }
     const s2=npc.s; if(s2.sibHp==null) s2.sibHp=100; s2.hp=s2.maxHp*s2.sibHp/100; const x0=s2.x;
+    if(!(s2.free>0)&&!(s2._downT>0)&&!(s2._madT>0)&&offScreen(s2.x,s2.y,600)) return;   // (perf, Nov 28) nobody sees the house: he waits there, costing nothing
     if(s2.flashF>0) s2.flashF--;
     if(typeof _updateBattleEye==='function') _updateBattleEye(s2);
     interact(s2); envTick(s2);
@@ -1212,7 +1213,7 @@
   window.drawLdtkLabHud=function(){
     const r=_hud.apply(this,arguments);
     const who=S&&active()?S:(npc&&!on&&active2()?npc.s:null);
-    if(!who) return r;
+    if(!who||offScreen(who.x,who.y,160)) return r;   // (perf) off camera: nothing to draw
     try{
       // the bolts
       ctx.save(); ctx.globalCompositeOperation='lighter';

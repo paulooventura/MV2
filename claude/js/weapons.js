@@ -1638,7 +1638,7 @@ function updateCoopPlayer2(){
   if(!st2) p2.vy=Math.min(p2.vy+(up2&&p2.jf>0&&p2.vy<0?GRAV*0.38:GRAV),14);
   _movePlayerWithColl(p2,p2.vx,p2.vy);
   if(p2.y<20){p2.y=20;p2.vy=Math.max(0,p2.vy);}
-  if(p2.y>WH+100){
+  if(p2.y>WH+100&&!p2._aiBro){   // the AI brother's pit fall is P1's (mv2_ai_brother.js: shutdown, a life, reboot at the entrance)
     const ai=!!p2._aiCompanion,h=p2.hero;
     p2=mkP(); p2.hero=h; p2._aiCompanion=ai;
     // Nov 18 (Paulo): a fresh P2 starts empty-handed, not holding all of P1's jacks
@@ -1649,6 +1649,7 @@ function updateCoopPlayer2(){
   }
   if(p2.inv>0) p2.inv--;
   for(const e of ENEMS){
+    if(p2._aiBro) break;   // the AI brother takes contact damage through P1's own code (mv2_ai_brother.js damagePass)
     if(!_enemyCombatActive(e)) continue;
     const _p2Core=playerCoreHB(p2);
     if(p2.inv===0&&ov(_p2Core.x,_p2Core.y,_p2Core.w,_p2Core.h,e.x,e.y,e.w,e.h)){

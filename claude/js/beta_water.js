@@ -1362,6 +1362,14 @@
     // swimming: a kick on jump, a stronger one to hop out at the surface
     // Paulo, Dec 4: near the surface a jump gets him out with ease, but a shorter hop than on dry land:
     // the water's tension drags at him (WH decays the rise and eases off as he clears the surface).
+    // Paulo, Dec 4 (build 495 feedback: "the water jump is still not implemented"): in the water he floats. The water
+    // takes most of his weight (buoyancy) and drags at his speed, so each kick carries him up a few tiles and
+    // repeated kicks swim him to the surface, where the hop above gets him out.
+    if(dpt.f>0.3&&!p.og&&!(p.hook&&p.hook.st==='on')){
+      const k=Math.min(1,(dpt.f-0.3)/0.5);
+      p.vy-=(typeof GRAV==='number'?GRAV:0.5)*0.74*k; p.vy*=1-0.06*k; p.vx*=1-0.025*k;
+      if(p.vy>2.6) p.vy=2.6;
+    }
     const WH=B._wHop||(B._wHop={t:0});
     if(WH.t>0){
       if(dpt.f>0.02&&(p.vy||0)<0){ p.vy*=0.962; if(typeof isJump==='function'&&isJump()&&WH.t>10) p.vy-=0.16; }   // drag, but holding jump still lifts a little
@@ -1370,7 +1378,7 @@
     }
     if(dpt.f>0.3&&typeof isJumpJ==='function'&&isJumpJ()&&(B.kickCd||0)<=0){
       const out=dpt.f<0.9;                                   // his head is clear (or nearly): hop out
-      p.vy=out?Math.min(p.vy,-8.2):Math.min(p.vy,-4.6); p.og=false; p._groundHold=0; B.kickCd=12;
+      p.vy=out?Math.min(p.vy,-8.2):Math.min(p.vy,-5.6); p.og=false; p._groundHold=0; B.kickCd=12;
       if(out) WH.t=22;
       splash(p.x+SW/2,p.y+FEET_OFF-40,out?1.6:1.2,true);
       try{ sfx('jump_reg'); }catch(e){}

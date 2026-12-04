@@ -23,8 +23,8 @@ const K={}, Kj={}, K2={}, Kj2={};
 const KB1={}, KB2={};
 function _bindDown(a){  return (OPT.binds[a]||[]).some(c=>K[c]); }
 function _bindJ(a){     return (OPT.binds[a]||[]).some(c=>Kj[c]); }
-function _bindDown2(a){ return (OPT.binds2[a]||[]).some(c=>K2[c]); }
-function _bindJ2(a){    return (OPT.binds2[a]||[]).some(c=>Kj2[c]); }
+function _bindDown2(a){ if(window.__MV_AIPAD) return !!window.__MV_AIPAD.d[a]; return (OPT.binds2[a]||[]).some(c=>K2[c]); }   // __MV_AIPAD: the AI brother's virtual pad (mv2_ai_brother.js)
+function _bindJ2(a){    if(window.__MV_AIPAD) return !!window.__MV_AIPAD.j[a]; return (OPT.binds2[a]||[]).some(c=>Kj2[c]); }
 /** In co-op, any key bound to P2 belongs to P2 (keyboard player two). */
 function _isP2Code(code){
   if(typeof OPT==='undefined'||!OPT.binds2) return false;

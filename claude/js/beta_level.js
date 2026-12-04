@@ -3233,8 +3233,85 @@
       ctx.globalAlpha=a; uiLogo('GAME OVER',W/2,H/2-50,64,{sweep:200}); drawTextC('NO CONTINUES LEFT',W/2,H/2+30,'#c8b8ff',2); ctx.globalAlpha=1;
     }
   }
+  // -- Laitu's tutorial intro (Paulo, Dec 4, build 495 feedback) -----------------------------
+  // A new story file drops you on 1.1 with Laitu already close and walking up to you. You cannot move
+  // until the talk is over. The text is large and short so a phone can read it.
+  const INTRO_LINES=[
+    "MIND! YOU'RE AWAKE. TRADZKUL'S MINIONS TOOK THE ELDERS.",
+    "MOVE WITH THE ARROW KEYS, THE STICK OR THE PAD. JUMP WITH SPACE OR A.",
+    "PUNCH BREAKS BOXES AND CRATES. THEY HOLD YOUR JACKS: TRS, RCA, XLR AND MEG.",
+    "FIND THE KNOWL SEEDS AND CRYSTALS. THE ARCH NEEDS 3 CRYSTALS AND 6 SEEDS.",
+    "WATCH YOUR ENERGY. YOUR HEAD IS YOUR LIGHT: THE LOWER IT GETS, THE DARKER IT GETS.",
+    "GO, MIND. I'LL BE AROUND THE HOUSE IF YOU NEED A HINT!"];
+  function introPlace(){
+    const L=B.laitu, cx=p.x+SW/2, feet=p.y+FEET_OFF;
+    for(const off of [280,-280,220,-220,340,-340,160,-160]){
+      const x=cx+off; if(typeof gridWorldSolid!=='function') break;
+      if(gridWorldSolid(x,feet+6)&&!gridWorldSolid(x,feet-30)&&!gridWorldSolid(x+14*Math.sign(off),feet-30)){ L.x=x; L.feet=feet; return; }
+    }
+    L.x=cx+200; L.feet=feet;
+  }
+  function introGate(){
+    let I=B.intro;
+    if(!I){
+      const L=B.laitu;
+      if(!(B.stageId==='1.1'&&B.storySlot!=null&&L&&!L.met&&p&&!B.loading&&!(B.loadFade>0)&&B._introLevel!==B.level&&!B.trans&&_shutdownTimer<=0)) return false;
+      B._introLevel=B.level; introPlace();
+      B.intro=I={phase:'walk',t:0,line:0,ch:0,wait:0}; B.talking=true;
+      if(window.MV_BETA_AUDIO&&MV_BETA_AUDIO.talk) MV_BETA_AUDIO.talk(true);
+    }
+    const L=B.laitu; I.t++; B.talking=true; p.vx=0; p.vy=0; p.og=true;
+    if(I.phase==='walk'){
+      if(typeof clkj==='function') clkj();
+      const mx=p.x+SW/2, dx=mx-L.x; L.face=dx>0?1:-1; p.fc=dx<0;
+      if(Math.abs(dx)>96){ L.x+=L.face*1.5; L.stepT+=0.22; L.moving=true; }
+      else{ L.moving=false; I.phase='talk'; I.ch=0; I.wait=0; B._introTap=false; }
+      return true;
+    }
+    L.moving=false;
+    const full=INTRO_LINES[I.line].length;
+    if(I.ch<full) I.ch=Math.min(full,I.ch+0.9);
+    I.wait++;
+    const ok=padOk()||B._introTap; B._introTap=false;
+    if(ok&&I.wait>12){
+      if(I.ch<full) I.ch=full;
+      else{
+        I.line++; I.ch=0;
+        if(I.line>=INTRO_LINES.length){
+          B.intro=null; L.met=true; L.talkT=0; L.line=0; L.pause=90; B.talking=false; L.mn=Math.min(L.mn,L.x-80); L.mx=Math.max(L.mx,L.x+80);
+          try{ if(window.MV_BETA_AUDIO&&MV_BETA_AUDIO.talk) MV_BETA_AUDIO.talk(false); }catch(e){}
+          return false;
+        }
+      }
+      I.wait=0; try{ sfx('knowl_pickup'); }catch(e){}
+    }
+    return true;
+  }
+  function drawIntro(){
+    const I=B.intro; if(!I||I.phase!=='talk') return;
+    const txt=INTRO_LINES[I.line].slice(0,Math.floor(I.ch));
+    const bw=W-60, bh=Math.round(H*0.30), bx=30, by=H-bh-24;
+    ctx.save();
+    ctx.shadowColor='rgba(0,0,0,0.5)'; ctx.shadowBlur=14; ctx.shadowOffsetY=4;
+    const bg=ctx.createLinearGradient(0,by,0,by+bh); bg.addColorStop(0,'#fffaf0'); bg.addColorStop(1,'#f3e2c0');
+    ctx.fillStyle=bg; uiRound(bx,by,bw,bh,18); ctx.fill(); ctx.shadowColor='transparent';
+    ctx.lineWidth=3; ctx.strokeStyle='#c09a5a'; uiRound(bx+1.5,by+1.5,bw-3,bh-3,16); ctx.stroke();
+    ctx.fillStyle='#7a4a1a'; ctx.font='bold 30px "MV Pixel", monospace'; ctx.textAlign='left'; ctx.fillText('LAITU',bx+26,by+44);
+    ctx.fillStyle='#2a1808'; ctx.font='bold 36px "MV Pixel", monospace';
+    const maxW=bw-52, words=txt.split(' '); let line='', y=by+94; const lines=[];
+    for(const w of words){ const t=line?line+' '+w:w; if(ctx.measureText(t).width>maxW&&line){ lines.push(line); line=w; } else line=t; }
+    lines.push(line);
+    for(const l of lines){ ctx.fillText(l,bx+26,y); y+=46; }
+    if(I.ch>=INTRO_LINES[I.line].length&&fr%60<40){
+      ctx.fillStyle='#7a4a1a'; ctx.font='bold 26px "MV Pixel", monospace'; ctx.textAlign='right';
+      ctx.fillText((I.line>=INTRO_LINES.length-1?'GO':'NEXT')+'  >  '+(typeof uiActLabel==='function'?uiActLabel('jump'):'A')+' / TAP',bx+bw-24,by+bh-20);
+    }
+    ctx.restore();
+  }
+  try{ const cv=document.getElementById('c'); if(cv) cv.addEventListener('pointerdown',()=>{ if(B.intro) B._introTap=true; }); }catch(e){}
   window.update=function(){
     if(B.trans){ transTick(); return; }
+    if(B.on&&_gameState==='game'&&!B.popup&&!B.results&&!B.contScreen&&!(typeof _paused!=='undefined'&&_paused)){ let held=false; try{ held=introGate(); }catch(e){ B.intro=null; B.talking=false; console.warn('laitu intro',e); } if(held) return; }
     if(B.on&&B.contScreen){ contInput(); return; }
     if(B.on&&B.overT>0){ B.overT++; if(B.overT>200||(B.overT>60&&padOk())){ B.overT=0; if(!(B.storyGameOver&&B.storyGameOver())){ B.newRun(); quitToTitle(); } } return; }   // story: back to the slot's last save
     if(B.ending){ B.ending.t++; if((padOk()&&B.ending.t>90)||B._endReq){ B._endReq=false; quitToTitle(); } return; }
@@ -3276,6 +3353,7 @@
       const no=(typeof uiActLabel==='function'?uiActLabel('punch'):'Y');
       drawTextC(yes+'  YES      '+no+'  NOT YET',W/2,py+112,'#ffffff',3);
     }
+    if(B.intro) drawIntro();
     if(B.popup) drawPopup();
     if(B.results) drawResults();
     if(B.trans) drawTrans();
