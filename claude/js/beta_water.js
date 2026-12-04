@@ -691,11 +691,13 @@
   }
   // drops: water in the air. Each carries its share and puts it back where it lands.
   B.drops=[]; B.steam=[];
+  // Liquids milestone 4: water droplets are reachable through the shared door (amount = mass of water)
+  if(window.MV_LIQUID&&MV_LIQUID.has('water')) MV_LIQUID.registerEmitter('water',{ spray:(x,y,m,o)=>{ spray(x,y,m,o.n||3,o.power||4,o.dir||0); }, count:()=>B.drops.length });
   function spray(x,y,mass,n,power,dirx){
     if(mass<=0) return;
     n=Math.max(1,n|0);
     for(let k=0;k<n;k++){ const a=-Math.PI*(0.18+Math.random()*0.64)+(dirx||0)*0.5;
-      B.drops.push({x:x+(Math.random()-0.5)*16, y, vx:Math.cos(a)*(1+Math.random()*2.2)*(0.6+power*0.15), vy:Math.sin(a)*(2+Math.random()*power*0.45), m:mass/n}); }
+      B.drops.push({mat:'water', x:x+(Math.random()-0.5)*16, y, vx:Math.cos(a)*(1+Math.random()*2.2)*(0.6+power*0.15), vy:Math.sin(a)*(2+Math.random()*power*0.45), m:mass/n}); }
   }
   function deposit(d){
     const {NX,NY,BLK,M}=F;

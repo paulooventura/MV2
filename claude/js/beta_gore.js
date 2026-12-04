@@ -378,7 +378,7 @@
       const a=base+(Math.random()-0.5)*2.9;
       const sp=2.4+Math.random()*9.5;
       const chunk=i%5===0;
-      drops.push({x,y,px:x,py:y,vx:Math.cos(a)*sp*(chunk?0.7:1),vy:Math.sin(a)*sp-1.6,r:(chunk?3.8:1.3)+Math.random()*(chunk?4.4:2.8),t:0,max:(chunk?46:20)+Math.random()*26|0,chunk});
+      drops.push({mat:INK()?'ink':'blood',x,y,px:x,py:y,vx:Math.cos(a)*sp*(chunk?0.7:1),vy:Math.sin(a)*sp-1.6,r:(chunk?3.8:1.3)+Math.random()*(chunk?4.4:2.8),t:0,max:(chunk?46:20)+Math.random()*26|0,chunk});
     }
     if(n>=8){ splashN+=n; burstN++; burstT=22; }
     // T553 / Paulo (this task): a direct splash sticks to the SURFACE of whoever was hit —
@@ -602,6 +602,8 @@
     if(films.length>40) films.shift();
   }
   function ceilingAt(x,y){ return hitFloor(x,y-3)&&!hitFloor(x,y+2); }
+  // Liquids milestone 4: blood and ink sprays go through the shared droplet door; each only when the player's spill option is that liquid
+  if(window.MV_LIQUID){ for(const id of ['blood','ink']) if(MV_LIQUID.has(id)) MV_LIQUID.registerEmitter(id,{ spray:(x,y,n,o)=>{ if(MV_LIQUID.spillMaterial()!==id) return false; spray(x,y,Math.max(1,Math.round(n)),o.bias); }, count:()=>drops.filter(d=>d.mat===id).length }); }
   window.MV_BLOOD={pour:(x,fy,m)=>{ if(!playing()) return; const d=downhill(x,fy); if(d) startRun(x,fy,m,d); else pour(x,fy,m,moverAt(x,fy+2)); }, spray:(x,y,n,b)=>spray(x,y,n,b), state:()=>({drops:drops.length, seeps:seeps.length, seepsDone:seeps.filter(q=>q.done).length, onChars:estains.filter(q=>q.me).length, puddles:puddles.length, runs:runs.length, riding:puddles.filter(q=>q.on).length+stains.filter(q=>q.on).length})};
   // Probe view (scripts/probe-gore-surfaces.mjs): is every pool / smear point on the drawn surface?
   window.MV_BLOOD._dbg=()=>({

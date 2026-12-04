@@ -19,7 +19,7 @@
     waveViscosity:['number',0,0.5],    // neighbours drag each other's wave speed (kills needle spikes)
     levelRate:['number',0,0.5]         // how fast the top layer evens out
   };
-  const store=new Map(); let order=[], frozen=false;
+  const store=new Map(), emitters=new Map(); let order=[], frozen=false;
   function validate(p){
     const errs=[];
     if(!p||typeof p!=='object') return ['profile must be an object'];
@@ -45,8 +45,14 @@
     mixes(a,b){ if(a===b) return store.has(a); const A=store.get(a), B=store.get(b); return !!(A&&B&&A.mixesWith.includes(b)&&B.mixesWith.includes(a)); },
     // which liquid the player's BLOOD/INK SPILL option puts in hits and sprays ('off' = none)
     spillMaterial(){ const m=root.MV_SPILL?root.MV_SPILL.mode:'off'; return m==='blood'||m==='gore'?'blood':m==='ink'?'ink':null; },
+    // Milestone 4: one door for droplets. Each system that throws a liquid registers an emitter; callers say
+    // WHICH liquid and how much, and the emitter keeps its own look. Every droplet it makes carries `mat`.
+    registerEmitter(id,e){ if(!store.has(id)) throw new Error('unknown liquid '+id); if(!e||typeof e.spray!=='function') throw new Error('emitter needs spray()'); emitters.set(id,e); },
+    spray(id,x,y,amount,opts){ const e=emitters.get(id); if(!e||!isFinite(x)||!isFinite(y)||!(amount>0)) return false; return e.spray(x,y,amount,opts||{})!==false; },
+    dropCount(id){ const e=emitters.get(id); return e&&e.count?e.count():0; },
+    emitters(){ return Array.from(emitters.keys()); },
     lock(){ frozen=true; },
-    shutdown(){ store.clear(); order=[]; frozen=false; },
+    shutdown(){ emitters.clear(); store.clear(); order=[]; frozen=false; },
     defaults(){
       L.register({id:'water',color:[58,124,190],density:1,viscosity:0.05,surfaceTension:0.55,drag:0.35,evaporate:0.01,stain:0.05,sprayCount:1,waveDamping:0.935,waveViscosity:0.12,levelRate:0.45,mixesWith:['water','blood']});
       L.register({id:'blood',color:[168,22,34],density:1.06,viscosity:0.3,surfaceTension:0.4,drag:0.5,evaporate:0.002,stain:0.8,sprayCount:1.2,waveDamping:0.9,waveViscosity:0.25,levelRate:0.3,mixesWith:['blood','water']});
