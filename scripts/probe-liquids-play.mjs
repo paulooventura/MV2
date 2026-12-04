@@ -51,6 +51,19 @@ ok(dv.over===0,'dye never exceeds the water, with the hero stirring it',dv);
 // 4. electricity: shocked water still reports and total water is kept
 const w0=await page.evaluate(()=>MV_BETA.fluidTotal().water); await page.waitForTimeout(2000); const w1=await page.evaluate(()=>MV_BETA.fluidTotal().water);
 ok(Math.abs(w1-w0)/w0<0.01,'water volume steady while the hero swims',{w0,w1});
+// milestones 7 + 9: cost of the liquid step with dye in a busy pool, and the cheap look still draws
+await page.evaluate((t)=>{ for(let k=0;k<30;k++) MV_BETA.addDye((t.x+0.5)*MV_BETA.fluid.CS+(k-15)*9,t.y+30+(k%5)*10,k%2?'ink':'blood',0.5); },T);
+await page.waitForTimeout(4000);
+const ms=await page.evaluate(()=>({ms:MV_BETA.liquidMs,q:MV_BETA.liquidQ}));
+ok(ms.ms>0&&ms.ms<2,'liquid step cost under 2 ms/frame (desktop headless; phone budget is the same number)',ms);
+await page.evaluate(()=>{ MV_BETA.liquidQ=0; }); await page.waitForTimeout(800);
+const e2=errs.length; ok(e2===0,'cheap look (quality 0) draws without errors',errs);
+// milestone 8 (environment): water poured/rained in from the air lands in the pool and is counted, nothing leaks
+const pr0=await page.evaluate(()=>{const f=MV_BETA.fluidTotal();return f.water+f.drops;});
+await page.evaluate((t)=>{ MV_LIQUID.spray('water',(t.x+0.5)*MV_BETA.fluid.CS,t.y-80,12,{n:12,power:3}); },T);
+await page.waitForTimeout(3500);
+const pr1=await page.evaluate(()=>{const f=MV_BETA.fluidTotal();return {sum:f.water+f.drops,lost:f.lost};});
+ok(Math.abs((pr1.sum-pr0)-12)<1.5,'12 units sprayed from above end up in the pool (mass in = mass counted)',{added:pr1.sum-pr0,lost:pr1.lost});
 ok(errs.length===0,'no page errors',errs);
 console.log(bad?'LIQUIDS PLAY FAIL':'LIQUIDS PLAY PASS');
 await browser.close(); srv.close(); process.exit(bad?1:0);

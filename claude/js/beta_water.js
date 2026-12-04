@@ -1501,7 +1501,16 @@
     }
     if(B.bubbles.length>320) B.bubbles.splice(0,B.bubbles.length-320);
   }
-  B.waterTick=waterTick;
+  // Liquids milestones 7 and 9: the cost of the liquid step is measured every frame (B.liquidMs = smoothed ms), and a
+  // phone that cannot keep up drops to the cheap look (quality 0: dye as plain squares, every other cell) until it can.
+  B.liquidMs=0; B.liquidQ=1; let _qSlow=0, _qFast=0;
+  const _wtRaw=waterTick;
+  B.waterTick=function(){
+    const t0=performance.now(); _wtRaw.apply(this,arguments); const dt=performance.now()-t0;
+    B.liquidMs=B.liquidMs*0.95+dt*0.05;
+    if(B.liquidMs>4){ _qSlow++; _qFast=0; } else if(B.liquidMs<2){ _qFast++; _qSlow=0; } else { _qSlow=_qFast=0; }
+    if(B.liquidQ===1&&_qSlow>120) B.liquidQ=0; else if(B.liquidQ===0&&_qFast>600) B.liquidQ=1;
+  };
   // Paulo, Nov 13: coming up out of the water with speed, MIND spins on the surface. The spin
   // loses speed and he sinks when it runs out. Aiming diagonally up and holding jump loads a
   // short hop that only clears the water.
@@ -1953,8 +1962,10 @@
         const M=F.M, y0d=Math.max(b.y0,Math.floor((_rcamY-8)/CS)), y1d=Math.min(b.y1,Math.ceil((_rcamY+H+8)/CS));
         for(let y=y0d;y<=y1d;y++) for(let x=b.x0;x<=b.x1;x++){ const i=y*NX+x, d1=F.D1[i], d2=F.D2[i]; if(d1<0.003&&d2<0.003) continue;
           const px=sx((x+0.5)*CS); if(px<-20||px>W+20) continue;
+          if(B.liquidQ===0&&((x+y)&1)) continue;
           const mh=Math.min(1,M[i])*CS, mm=Math.max(0.05,M[i]);
           for(let t=1;t<=2;t++){ const d=t===1?d1:d2; if(d<0.003) continue; const c=Math.min(1,d/mm), a=Math.min(t===2?0.9:0.6,0.1+c*(t===2?1.1:0.7));
+            if(B.liquidQ===0){ ctx.globalAlpha=a*0.8; ctx.fillStyle=t===2?'#0e0a1e':'#960816'; ctx.fillRect(px-sw(CS),sy((y+1)*CS-mh)-0,sw(CS*2),sw(mh)); continue; }
             const r=sw(CS*1.5); ctx.globalAlpha=a; ctx.drawImage(dyeSprite(t),px-r,sy((y+1)*CS-mh*0.5)-r,r*2,r*2); } }
         ctx.globalAlpha=1;
         ctx.restore(); }
