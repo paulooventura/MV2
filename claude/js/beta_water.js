@@ -1836,6 +1836,32 @@
     // are NOT one body of water: never join them with a line, never average them (that drew the tall spikes through the roof).
     const brk=[];
     for(let x=b.x0+1;x<=b.x1;x++) if(has[x]!=null&&has[x-1]!=null&&Math.abs((topL[x]+topR[x])*0.5-(topL[x-1]+topR[x-1])*0.5)>CS*2.2) brk[x]=1;
+    // Two bodies of water that come close (one or two open columns between them, both at about the same level) clump into one:
+    // the gap is bridged with the same level surface. Never across rock: the bridged cells must be open and dry.
+    for(let x=b.x0+1;x<=b.x1-1;x++){
+      if(has[x]!=null||has[x-1]==null||brk[x]) continue;
+      let g=1; while(g<=2&&x+g<=b.x1&&has[x+g]==null) g++;
+      if(g>2||x+g>b.x1||has[x+g]==null) continue;
+      const a0=(topL[x-1]+topR[x-1])*0.5, a1=(topL[x+g]+topR[x+g])*0.5;
+      if(Math.abs(a0-a1)>CS*1.2) continue;
+      const lvl=(a0+a1)*0.5; let open=true;
+      for(let k=0;k<g&&open;k++){ const gx=x+k, r0=Math.floor(lvl/CS); for(let rr=r0;rr<=r0+1;rr++){ if(rr<0||rr>=NY) continue; const ii=rr*NX+gx; if((BLK[ii]&1)||em(ii)>=0.02){ open=false; break; } } }
+      if(!open) continue;
+      for(let k=0;k<g;k++){ const gx=x+k, f=(k+1)/(g+1); topL[gx]=topR[gx]=lvl; botL[gx]=botR[gx]=botL[x-1]+(botR[x+g]-botL[x-1])*f; has[gx]=1; flat[gx]=1; }
+    }
+    // One body of water has ONE level surface. Where the pool's edge meets a ramp the water is a thin wedge: its top is the
+    // pool's own level (not a second line running down the slope) and its bottom follows the ramp until the ramp rises out of the water.
+    for(let x=b.x0;x<=b.x1;x++){
+      if(has[x]!==1||!flat[x]) continue;
+      const lvl=(topL[x]+topR[x])*0.5;
+      for(const dir of [-1,1]){
+        for(let xx=x+dir;xx>=b.x0&&xx<=b.x1&&has[xx]===1&&!flat[xx]&&!(dir<0?brk[xx+1]:brk[xx]);xx+=dir){
+          if(botL[xx]<=lvl+1&&botR[xx]<=lvl+1) break;                       // the ramp is above the water here: no pool
+          topL[xx]=Math.min(lvl,botL[xx]-1.5); topR[xx]=Math.min(lvl,botR[xx]-1.5); flat[xx]=1;
+          if(botL[xx]<=lvl+1||botR[xx]<=lvl+1) break;                       // the waterline meets the ramp inside this column
+        }
+      }
+    }
     // Smooth free-surface column tops (neighbor average, two passes) so shared edges match.
     for(let pass=0;pass<2;pass++){
       const nL=topL.slice(), nR=topR.slice();
@@ -1897,7 +1923,8 @@
         pool.lineTo(sx(x*CS), sy(botL[x]));
       }
       pool.closePath();
-      if(has[x0]===1||has[x1]===1) surfRuns.push(pts);
+      let freeRun=false; for(let x=x0;x<=x1;x++) if(has[x]===1){ freeRun=true; break; }
+      if(freeRun) surfRuns.push(pts);
       runStart=null;
     };
     for(let x=b.x0;x<=b.x1;x++){
@@ -1913,16 +1940,17 @@
       const {NX:nx2,M:m2,BLK:blk2}=F;
       for(const run of runs){
         const pts=run.pts; if(pts.length<2) continue;
-        let mass=0, nSamp=0;
+        let mass=0, nSamp=0, covered=0;
         for(let i=0;i<pts.length-1;i++){
           const xMid=(pts[i].x+pts[i+1].x)*0.5, yMid=(pts[i].y+pts[i+1].y)*0.5;
           const cx=Math.floor(xMid/CS), cy=Math.floor((yMid-CS*0.4)/CS);
           if(cx<0||cy<0||cx>=nx2||cy>=F.NY) continue;
+          if(has[cx]!=null) covered++;                                          // the pool's own surface already draws this stretch
           const ii=cy*nx2+cx; if(blk2[ii]&1) continue;
           if(m2[ii]>0.002){ mass+=m2[ii]; nSamp++; }
           if(cy>0&&!(blk2[ii-nx2]&1)&&m2[ii-nx2]>0.002){ mass+=m2[ii-nx2]*0.5; nSamp++; }
         }
-        if(nSamp<1||mass<0.01) continue;
+        if(nSamp<1||mass<0.01||covered>0) continue;                               // (a ribbon is only for a thin film no pool run is drawing: never a second line over a pool)
         const thick=Math.max(3, Math.min(CS*1.2, (0.15+Math.min(2.2,mass/Math.max(1,nSamp))*0.9)*CS));
         // Ribbon: parallel offset of the slope polyline.
         pool.moveTo(sx(pts[0].x), sy(pts[0].y-thick));

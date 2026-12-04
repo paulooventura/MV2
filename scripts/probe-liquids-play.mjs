@@ -61,7 +61,7 @@ const e2=errs.length; ok(e2===0,'cheap look (quality 0) draws without errors',er
 // milestone 8 (environment): water poured/rained in from the air lands in the pool and is counted, nothing leaks
 const pr0=await page.evaluate(()=>{const f=MV_BETA.fluidTotal();return f.water+f.drops;});
 await page.evaluate((t)=>{ MV_LIQUID.spray('water',(t.x+0.5)*MV_BETA.fluid.CS,t.y-80,12,{n:12,power:3}); },T);
-await page.waitForTimeout(3500);
+await page.waitForFunction(()=>MV_BETA.fluidTotal().drops<0.05,null,{timeout:12000}).catch(()=>{}); await page.waitForTimeout(500);   // (wait until the spray has landed, however slow the machine)
 const pr1=await page.evaluate(()=>{const f=MV_BETA.fluidTotal();return {sum:f.water+f.drops,lost:f.lost};});
 ok(Math.abs((pr1.sum-pr0)-12)<2.5,'12 units sprayed from above end up in the pool (mass in = mass counted)',{added:pr1.sum-pr0,lost:pr1.lost});
 ok(errs.length===0,'no page errors',errs);
