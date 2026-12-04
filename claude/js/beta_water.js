@@ -1832,20 +1832,24 @@
       }
     }
 
+    // Two neighbouring columns whose surfaces sit far apart (rain pooled on a roof next to a wall, with a puddle at its foot)
+    // are NOT one body of water: never join them with a line, never average them (that drew the tall spikes through the roof).
+    const brk=[];
+    for(let x=b.x0+1;x<=b.x1;x++) if(has[x]!=null&&has[x-1]!=null&&Math.abs((topL[x]+topR[x])*0.5-(topL[x-1]+topR[x-1])*0.5)>CS*2.2) brk[x]=1;
     // Smooth free-surface column tops (neighbor average, two passes) so shared edges match.
     for(let pass=0;pass<2;pass++){
       const nL=topL.slice(), nR=topR.slice();
       for(let x=b.x0;x<=b.x1;x++){
         if(has[x]==null) continue;
         let tl=topL[x], tr=topR[x], wL=1, wR=1;
-        if(has[x-1]!=null){ tl+=topR[x-1]; wL++; }
-        if(has[x+1]!=null){ tr+=topL[x+1]; wR++; }
+        if(has[x-1]!=null&&!brk[x]){ tl+=topR[x-1]; wL++; }
+        if(has[x+1]!=null&&!brk[x+1]){ tr+=topL[x+1]; wR++; }
         const mid=(topL[x]+topR[x])*0.5;
         nL[x]=(tl+mid)/(wL+1); nR[x]=(tr+mid)/(wR+1);
       }
       for(let x=b.x0;x<=b.x1;x++) if(has[x]!=null){ topL[x]=nL[x]; topR[x]=nR[x]; }
       for(let x=b.x0;x<b.x1;x++){
-        if(has[x]==null||has[x+1]==null) continue;
+        if(has[x]==null||has[x+1]==null||brk[x+1]) continue;
         const mid=(topR[x]+topL[x+1])*0.5; topR[x]=mid; topL[x+1]=mid;
       }
     }
@@ -1858,7 +1862,7 @@
       topL[x]=botL[x]-deep; topR[x]=botR[x]-deep;
     }
     for(let x=b.x0;x<b.x1;x++){
-      if(has[x]!==1||has[x+1]!==1||flat[x]||flat[x+1]) continue;
+      if(has[x]!==1||has[x+1]!==1||flat[x]||flat[x+1]||brk[x+1]) continue;
       // Shared edge: average depth, keep both bottoms (already on the diagonal).
       const d0=botR[x]-topR[x], d1=botL[x+1]-topL[x+1], d=(d0+d1)*0.5;
       topR[x]=botR[x]-d; topL[x+1]=botL[x+1]-d;
@@ -1897,7 +1901,7 @@
       runStart=null;
     };
     for(let x=b.x0;x<=b.x1;x++){
-      if(has[x]!=null){ if(runStart==null) runStart=x; }
+      if(has[x]!=null){ if(runStart!=null&&brk[x]) flushRun(x-1); if(runStart==null) runStart=x; }
       else flushRun(x-1);
     }
     flushRun(b.x1);
