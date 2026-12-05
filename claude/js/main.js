@@ -278,8 +278,9 @@ let _pitFallReboot=false;
 function _markPitFall(){ _pitFallReboot=true; }
 function _clearPitFall(){ _pitFallReboot=false; }
 function _respawnPlayer(){
-  if(_pitFallReboot){ _pitFallReboot=false; _placePlayerAtSpawn(); return; }
+  if(_pitFallReboot){ _pitFallReboot=false; _placePlayerAtSpawn(); if(p) p._bulbSafe=60; return; }
   if(!_rebootAtSafeFooting()) _placePlayerAtSpawn();
+  if(p) p._bulbSafe=60;
 }
 function _goalRect(){ const g=GOALPL; if(Array.isArray(g)) return{x:g[0],y:g[1],w:g[2],h:g[3]}; return{x:g.x,y:g.y,w:g.w,h:g.h}; }
 function _isBasementSpawnRow(row,gid){
@@ -937,6 +938,7 @@ function update(){
     clkj();return;
   }
   if(win){clkj();return;}
+  if(p&&p._bulbSafe>0&&_shutdownTimer<=0&&!(window.MV_BETA&&(MV_BETA.contScreen||MV_BETA._spin))) p._bulbSafe--;
   if(_shutdownTimer>0){
     if(window.MV_LIGHT&&MV_LIGHT.reviving()){          // frozen frame: the tank refills in the dark
       if(MV_LIGHT.reviveStep()){

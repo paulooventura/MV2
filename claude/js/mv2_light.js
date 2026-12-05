@@ -26,13 +26,13 @@
       const lights=lists[n];
       for(let i=0;i<lights.length;i++){
         const l=lights[i], dx=l.x-x, dy=l.y-y, d=Math.hypot(dx,dy)||1;
-        const w=(l.f!=null?l.f:1)*Math.pow(Math.max(0,1-d/(l.R||220)),1.7);
+        const w=(l.f!=null?l.f:1)*Math.pow(Math.max(0,1-d/(l.R||180)),2.6);
         if(w<=0) continue;
         sx+=(dx/d)*w; sy+=(dy/d)*w; if(w>best) best=w;
       }
     }
     const m=Math.hypot(sx,sy)||1;
-    return {x:sx/m, y:sy/m, lum:Math.max(0.14, Math.min(0.86, 0.16+best*0.7))};
+    return {x:sx/m, y:sy/m, lum:Math.max(0.06, Math.min(0.92, 0.05+best*0.95))};
   };
   let off=null, octx=null;
   const clamp01=v=>Math.max(0,Math.min(1,v));
@@ -84,8 +84,8 @@
     const fl=flickOf(hp);
     if(hp<=0) return 0;
     if(hp<=2.5) return (48+reach*0.06)*fl;
-    if(hp<=10) return 30+reach*0.055;
-    return 40+reach*0.5*smooth((hp-10)/90);
+    if(hp<=10) return 28+reach*0.04;
+    return 52+reach*0.22*smooth((hp-10)/90);
   }
   L.draw=function(){
     const heads=L.heads, tanks=L.tanks; L.heads=[]; L.tanks=[];
@@ -103,24 +103,29 @@
     const frame=lights.map(function(l){ return {x:l.x,y:l.y,f:Math.max(0.05,flickOf(l.hp)),R:bulbR(l.hp,reach)}; });
     for(let i=0;i<extra.length;i++) frame.push(extra[i]);
     L.frame=frame;
-    if(room>=0.985){ keyShade(1); paintPools(glowOf(frame), 0.035); return; }
     if(!off||off.width!==W||off.height!==H){ off=document.createElement('canvas'); off.width=W; off.height=H; octx=off.getContext('2d'); }
     const g=octx;
     const m=ctx.getTransform();
     const place=(x,y)=>({x:x*m.a+m.e, y:y*m.d+m.f});
+    const dusk=room>0.25?0.30*smooth((room-0.25)/0.75):0;
+    const amb=Math.max(1-room, dusk);
     g.globalCompositeOperation='source-over'; g.clearRect(0,0,W,H);
-    g.fillStyle='rgba(0,0,0,'+(1-room).toFixed(3)+')'; g.fillRect(0,0,W,H);
+    g.fillStyle='rgba(0,0,0,'+amb.toFixed(3)+')'; g.fillRect(0,0,W,H);
     g.globalCompositeOperation='destination-out';
+    function sharp(x,y,R,hot){
+      if(R<6||hot<0.03) return;
+      const gr=g.createRadialGradient(x,y,Math.max(2,R*0.06),x,y,R);
+      gr.addColorStop(0,'rgba(0,0,0,'+hot.toFixed(3)+')');
+      gr.addColorStop(0.18,'rgba(0,0,0,'+(hot*0.95).toFixed(3)+')');
+      gr.addColorStop(0.38,'rgba(0,0,0,'+(hot*0.72).toFixed(3)+')');
+      gr.addColorStop(0.5,'rgba(0,0,0,'+(hot*0.12).toFixed(3)+')');
+      gr.addColorStop(0.62,'rgba(0,0,0,0)');
+      g.fillStyle=gr; g.fillRect(x-R,y-R,R*2,R*2);
+    }
     for(const l of lights){
       const pxy=place(l.x,l.y);
       const R=bulbR(l.hp, reach);
-      if(R<2) continue;
-      const fl=flickOf(l.hp);
-      const gr=g.createRadialGradient(pxy.x,pxy.y,0,pxy.x,pxy.y,R);
-      gr.addColorStop(0,'rgba(0,0,0,'+fl.toFixed(3)+')');
-      gr.addColorStop(0.35,'rgba(0,0,0,'+(0.55*fl).toFixed(3)+')');
-      gr.addColorStop(1,'rgba(0,0,0,0)');
-      g.fillStyle=gr; g.fillRect(pxy.x-R,pxy.y-R,R*2,R*2);
+      sharp(pxy.x,pxy.y,R,flickOf(l.hp));
     }
     if(L.rv>0&&hp>2.5){
       const a=Math.min(1, hp/18);
@@ -135,19 +140,14 @@
     }
     for(let i=0;i<extra.length;i++){
       const l=extra[i], pxy=place(l.x,l.y), R=(l.R||80)*Math.max(0.15, room);
-      const gr=g.createRadialGradient(pxy.x,pxy.y,0,pxy.x,pxy.y,R);
-      gr.addColorStop(0,'rgba(0,0,0,'+(0.7*Math.max(room,0.15)).toFixed(3)+')'); gr.addColorStop(1,'rgba(0,0,0,0)');
-      g.fillStyle=gr; g.fillRect(pxy.x-R,pxy.y-R,R*2,R*2);
+        sharp(pxy.x,pxy.y,Math.min(R,140),0.85);
     }
     const sky=L.celestial||[];
     if(room>0.1){
       for(let i=0;i<sky.length;i++){
-        const l=sky[i], pxy=place(l.x,l.y), R=Math.min(l.R||260, reach*0.55);
-        const a=Math.min(1, (l.f||0.4))*Math.max(0, (room-0.1)/0.9);
-        if(a<0.02) continue;
-        const gr=g.createRadialGradient(pxy.x,pxy.y,0,pxy.x,pxy.y,R);
-        gr.addColorStop(0,'rgba(0,0,0,'+a.toFixed(3)+')'); gr.addColorStop(1,'rgba(0,0,0,0)');
-        g.fillStyle=gr; g.fillRect(pxy.x-R,pxy.y-R,R*2,R*2);
+        const l=sky[i], pxy=place(l.x,l.y), R=Math.min(l.R||260, reach*0.7);
+        const a=Math.min(1, (l.f||0.4))*Math.max(0, (room-0.15)/0.85);
+        sharp(pxy.x,pxy.y,R,a);
       }
     }
     g.globalCompositeOperation='source-over';
@@ -157,31 +157,55 @@
     ctx.globalCompositeOperation='source-over';
     ctx.drawImage(off,0,0,W,H);
     ctx.restore();
-    if(room>0.45) keyShade((room-0.45)/0.55);
-    if(room>0.72) paintPools(glowOf(frame), 0.03*room);
+    if(room>0.62){
+      const sky=L.celestial||[];
+      let best=null;
+      for(let i=0;i<sky.length;i++) if(!best||(sky[i].f||0)>(best.f||0)) best=sky[i];
+      if(best){ const pxy=place(best.x,best.y); keyShade(0.72, pxy.x, pxy.y, best.warm); }
+    }
+    if(room>0.55) paintHeat(place, reach);
   };
+  function paintHeat(place, reach){
+    const sky=L.celestial||[], heads=L.frame||[];
+    ctx.save();
+    ctx.setTransform(1,0,0,1,0,0);
+    ctx.globalCompositeOperation='screen';
+    const blob=(x,y,R,col,a)=>{
+      if(a<0.02||R<8) return;
+      const gr=ctx.createRadialGradient(x,y,R*0.04,x,y,R*0.42);
+      gr.addColorStop(0,'rgba('+col+','+a.toFixed(3)+')');
+      gr.addColorStop(0.45,'rgba('+col+','+(a*0.35).toFixed(3)+')');
+      gr.addColorStop(1,'rgba('+col+',0)');
+      ctx.fillStyle=gr; ctx.beginPath(); ctx.arc(x,y,R*0.42,0,Math.PI*2); ctx.fill();
+    };
+    for(let i=0;i<sky.length;i++){
+      const l=sky[i], pxy=place(l.x,l.y);
+      blob(pxy.x,pxy.y,Math.min(l.R||180, reach*0.28), l.warm?'255,150,70':'170,196,230', 0.28*(l.f||0.5));
+    }
+    for(let i=0;i<heads.length;i++){
+      const l=heads[i]; if(!l||l.warm) continue;
+      const pxy=place(l.x,l.y);
+      blob(pxy.x,pxy.y,Math.min(l.R||160, 200), '255,236,190', 0.16*(l.f||0.5));
+    }
+    ctx.restore();
+  }
   function glowOf(frame){
     const glow=frame.slice(), sky=L.celestial||[];
     for(let i=0;i<sky.length;i++) glow.push(sky[i]);
     return glow;
   }
-  function keyShade(strength){
+  function keyShade(strength, lx, ly, warm){
     const k=Math.max(0, Math.min(1, strength));
     if(k<0.04) return;
-    const sky=L.celestial||[];
-    let lx=W*0.62, ly=H*0.08, warm=1, best=-1;
-    for(let i=0;i<sky.length;i++){
-      const l=sky[i]; if((l.f||0)<=best) continue;
-      best=l.f||0; lx=l.x; ly=l.y; warm=l.warm?1:0;
-    }
     const mix=(a,b)=>Math.round(a+(b-a)*(1-k));
-    const near=warm?[255,250,242]:[236,242,250];
-    const mid=warm?[236,224,206]:[196,208,224];
-    const far=warm?[176,164,150]:[132,144,164];
+    const near=warm?[255,248,236]:[230,238,250];
+    const mid=warm?[168,132,96]:[120,136,168];
+    const far=warm?[42,30,24]:[28,34,58];
     ctx.save();
+    ctx.setTransform(1,0,0,1,0,0);
     ctx.globalAlpha=1;
     ctx.globalCompositeOperation='multiply';
-    const g=ctx.createRadialGradient(lx,ly,Math.min(W,H)*0.28,lx,ly,Math.max(W,H)*0.92);
+    const g=ctx.createRadialGradient(lx,ly,Math.min(W,H)*0.12,lx,ly,Math.max(W,H)*0.72);
     g.addColorStop(0,'rgb('+mix(near[0],255)+','+mix(near[1],255)+','+mix(near[2],255)+')');
     g.addColorStop(0.42,'rgb('+mix(mid[0],255)+','+mix(mid[1],255)+','+mix(mid[2],255)+')');
     g.addColorStop(1,'rgb('+mix(far[0],255)+','+mix(far[1],255)+','+mix(far[2],255)+')');

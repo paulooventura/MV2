@@ -3267,6 +3267,7 @@ function _ouchSfxPitch(ratio){
 })();
 function applyPlayerHit(knockX,knockY,dmg=PLAYER_HIT_DMG){
   if(_shutdownTimer>0||_gameOver) return;
+  if(p&&p._bulbSafe>0) return;
   if(_awdjooTutorial) _stageDamageFree=false;
   p.hp=Math.max(0,p.hp-dmg);
   try{sfx('ouch',_ouchSfxPitch(p.hp/(p.maxHp||100)));}catch(e){}

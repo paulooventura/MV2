@@ -658,6 +658,17 @@ function drawHead(cx,cy,pupilX,pupilY,ca2=0,hero='mind',peek=0,charge=null,hatTX
     // Paulo (Oct 22, the key art): clear glass with a violet (MIND) / rose (VENTURE) glow.
     // A picked colour replaces that glow on the glass itself.
     const gl=MIR?['rgba(255,214,90,','#fff4b8','#e0b030','#5a4208']:hostile?['rgba(205,215,230,','#2a2e36','#14161a','#3a3e48']:tone?['rgba('+tone.glow+',',tone.light,tone.mid,tone.dark]:isVen?['rgba(255,70,90,','#f0c8d4','#9a5a70','#4a1a2a']:['rgba(170,110,255,','#e2d6ff','#8a70c8','#3a2a6a'];
+    const boot=!hostile&&typeof p!=='undefined'&&p&&p._bulbSafe>0?Math.max(0,Math.min(1,p._bulbSafe/60)):0;
+    if(boot>0.02){
+      const toG=(hex)=>{ const n=parseInt(String(hex).replace('#',''),16); if(!isFinite(n)) return hex;
+        const ch=(i,gc)=>Math.round(((n>>i)&255)+ (gc-((n>>i)&255))*boot);
+        return '#'+[ch(16,70),ch(8,230),ch(0,120)].map(v=>v.toString(16).padStart(2,'0')).join(''); };
+      gl[0]='rgba('+[Math.round(80*boot+170*(1-boot)),Math.round(255*boot+110*(1-boot)),Math.round(140*boot+255*(1-boot))].join(',')+',';
+      if(isVen) gl[0]='rgba('+[Math.round(70*boot+255*(1-boot)),Math.round(230*boot+70*(1-boot)),Math.round(120*boot+90*(1-boot))].join(',')+',';
+      if(tone&&tone.glow){ const parts=String(tone.glow).split(',').map(Number);
+        if(parts.length>=3) gl[0]='rgba('+parts.map((c,i)=>Math.round([70,230,120][i]*boot+c*(1-boot))).join(',')+','; }
+      gl[1]=toG(gl[1]); gl[2]=toG(gl[2]); gl[3]=toG(gl[3]);
+    }
     const halo=ctx.createRadialGradient(cx,drawY,R*0.6,cx,drawY,R+9);
     halo.addColorStop(0,gl[0]+(hostile?0.0:0.30)+')'); halo.addColorStop(1,gl[0]+'0)');
     ctx.fillStyle=halo; ctx.beginPath(); ctx.ellipse(cx,drawY,R+9,R+10,0,0,Math.PI*2); ctx.fill();

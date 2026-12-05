@@ -256,8 +256,8 @@
       const y=Math.min(b.y, (b._horizon||b.y)-8);
       lights.push({x:b.x, y:y, f:b.alpha*(power+0.55*b.rise), R:reach, warm:warm?1:0});
     };
-    add(sun, 1, Math.hypot(W,H)*(0.42+0.38*sun.rise), 0.55);
-    add(moon, 0, Math.hypot(W,H)*(0.34+0.28*moon.rise), 0.32);
+    add(sun, 1, Math.hypot(W,H)*(0.46+0.10*sun.rise), 0.9);
+    add(moon, 0, Math.hypot(W,H)*(0.34+0.08*moon.rise), 0.5);
     if(window.MV_SKY){ window.MV_SKY.mood=sun._mood; window.MV_SKY.lights=lights; }
     if(window.MV_LIGHT) MV_LIGHT.celestial=lights;
   }
@@ -334,7 +334,7 @@
     const m=moodNow();
     const lights=(window.MV_SKY&&MV_SKY.lights)||[];
     if(m>0.02){
-      ctx.fillStyle='rgba(210,228,255,'+(0.05*m*lift).toFixed(3)+')'; ctx.fillRect(0,0,W,H);
+      ctx.fillStyle='rgba(210,228,255,'+(0.012*m*lift).toFixed(3)+')'; ctx.fillRect(0,0,W,H);
     }else if(m<-0.02){
       ctx.fillStyle='rgba(12,16,48,'+(0.34*(-m)*lift).toFixed(3)+')'; ctx.fillRect(0,0,W,H);
     }else{
@@ -344,7 +344,7 @@
     for(let i=0;i<lights.length;i++){
       const l=lights[i], R=Math.min(l.R||H*0.5, H*0.85);
       const col=l.warm?'255,220,150':'170,190,220';
-      const a=((0.04+(l.f||0)*0.06)*lift).toFixed(3);
+      const a=((0.012+(l.f||0)*0.02)*lift).toFixed(3);
       const rg=ctx.createRadialGradient(l.x,l.y,8,l.x,l.y,R);
       rg.addColorStop(0,'rgba('+col+','+a+')'); rg.addColorStop(1,'rgba('+col+',0)');
       ctx.fillStyle=rg; ctx.fillRect(0,0,W,H);

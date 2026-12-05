@@ -1375,7 +1375,7 @@
       const g=ctx.createRadialGradient(hx,hy,s*0.04,0,0,s*0.58);
       g.addColorStop(0,'rgba(255,255,255,'+(0.42*lit.lum).toFixed(3)+')');
       g.addColorStop(0.34,'rgba(255,255,255,0)');
-      g.addColorStop(1,'rgba(0,0,0,'+(0.48+0.38*(1-lit.lum)).toFixed(3)+')');
+      g.addColorStop(1,'rgba(0,0,0,'+(0.62+0.34*(1-lit.lum)).toFixed(3)+')');
       ctx.fillStyle=g; ctx.beginPath(); ctx.arc(0,0,s/2,0,Math.PI*2); ctx.fill();
       ctx.restore();
     }else{

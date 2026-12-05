@@ -3206,11 +3206,72 @@
   //   entrance. Out of lives: CONTINUE? (3 more lives, back at the entrance).
   //   Out of continues: GAME OVER, back to the title.
   if(B.lives==null) B.lives=3; if(B.continues==null) B.continues=3;
+  const HIST=[];
+  let _histN=0;
+  function recordHist(){
+    if(!p||B.contScreen||B._spin||B.overT) return;
+    _histN++;
+    if(_histN%10) return;
+    const foes=[];
+    if(typeof ENEMS!=='undefined'){
+      for(let i=0;i<ENEMS.length;i++){
+        const e=ENEMS[i]; if(!e) continue;
+        foes.push({i, x:e.x, y:e.y, vx:e.vx||0, vy:e.vy||0, hp:e.hp, alive:e.alive!==false});
+      }
+    }
+    const boxes=[];
+    if(typeof CRATES!=='undefined'){
+      for(let i=0;i<CRATES.length;i++){
+        const c=CRATES[i]; if(!c) continue;
+        boxes.push({i, x:c.x, y:c.y, vx:c.vx||0, vy:c.vy||0});
+      }
+    }
+    HIST.push({fr, p:{x:p.x,y:p.y,vx:p.vx||0,vy:p.vy||0,hp:p.hp,fc:!!p.fc}, foes, boxes});
+    if(HIST.length>56) HIST.shift();
+  }
+  function applySnap(s){
+    if(!s||!p) return;
+    p.x=s.p.x; p.y=s.p.y; p.vx=s.p.vx; p.vy=s.p.vy; p.hp=Math.max(1,s.p.hp||1); p.fc=s.p.fc;
+    if(typeof ENEMS!=='undefined'){
+      for(let k=0;k<s.foes.length;k++){
+        const f=s.foes[k], e=ENEMS[f.i]; if(!e) continue;
+        e.x=f.x; e.y=f.y; e.vx=f.vx; e.vy=f.vy; e.hp=f.hp; e.alive=f.alive;
+        if(f.alive) e._thrownF=0;
+      }
+    }
+    if(typeof CRATES!=='undefined'){
+      for(let k=0;k<(s.boxes||[]).length;k++){
+        const b=s.boxes[k], c=CRATES[b.i]; if(!c) continue;
+        c.x=b.x; c.y=b.y; c.vx=b.vx; c.vy=b.vy;
+      }
+    }
+  }
+  function rewindTo(back){
+    const doom=B._doomFr||fr;
+    const from=doom-back;
+    const hits=HIST.filter(s=>s.fr<=doom&&s.fr>=from);
+    const seq=(hits.length?hits:HIST.slice()).slice().reverse();
+    return seq;
+  }
+  function spinStep(){
+    const s=B._spin; if(!s) return;
+    s.t++;
+    if((s.t%2)===0&&s.i<s.frames.length-1) s.i++;
+    applySnap(s.frames[s.i]);
+    if(s.i>=s.frames.length-1&&s.t>s.frames.length*2+6){
+      B._spin=null;
+      if(p){ p._bulbSafe=60; if(p.hp<1) p.hp=1; }
+      _shutdownTimer=0;
+    }
+  }
   { const _o=window._campaignUsesLives; window._campaignUsesLives=function(){ return B.on?false:(_o?_o.apply(this,arguments):false); }; }   // the story stages count lives here, not with the old 5-shutdown rule
   B.newRun=function(){ B.lives=3; B.continues=3; B.contScreen=null; B.overT=0; };
   function livesTick(){
     const shut=_shutdownTimer>0;
-    if(shut&&!B._shutWas){ B.lives=Math.max(0,B.lives-1); B._lifeLostT=90; B.showLives(true); }
+    if(shut&&!B._shutWas){
+      B.lives=Math.max(0,B.lives-1); B._lifeLostT=90; B.showLives(true);
+      if(B.lives<=0&&p){ B._doomFr=fr; B._doomSpot={x:p.x,y:p.y,fc:!!p.fc}; }
+    }
     if(!shut&&B._shutWas&&B.lives>0) B.showLives(false);                 // rebooted: show what's left
     const where=B.stageId+'|'+B.level;
     if(where!==B._livesWhere){ B._livesWhere=where; B.showLives(false); }   // spawned into a stage
@@ -3233,8 +3294,22 @@
       try{ sfx('confirm'); }catch(e){}
       if(back) C.sel=1;
       if(C.sel===0){
+        const had=B.continues;
         B.continues--; B.lives=3; B.contScreen=null;
-        if(typeof _respawnPlayer==='function') _respawnPlayer();
+        _shutdownTimer=0;
+        if(had>=3){
+          if(p){
+            const spot=B._doomSpot;
+            if(spot){ p.x=spot.x; p.y=spot.y; p.fc=spot.fc; }
+            p.hp=p.maxHp||100; p.vx=0; p.vy=0; p._bulbSafe=60;
+          }
+          if(typeof _syncLivesFromHp==='function') _syncLivesFromHp(p);
+        }else{
+          const back=had>=2?180:540;
+          const seq=rewindTo(back);
+          if(seq.length){ B._spin={frames:seq, i:0, t:0}; applySnap(seq[0]); }
+          else if(p){ p.hp=p.maxHp||100; p._bulbSafe=60; }
+        }
         B.showLives(false);
         if(window.MV_BETA_AUDIO&&B.music) MV_BETA_AUDIO.play(B.music,{restart:true});
       }else{ B.contScreen=null; B.overT=1; try{ if(window.MV_BETA_AUDIO) MV_BETA_AUDIO.octaveDown(); }catch(e){} }
@@ -3245,11 +3320,13 @@
     if(B.contScreen){
       const C=B.contScreen, a=Math.min(1,C.t/20);
       ctx.fillStyle='rgba(4,2,10,'+(0.75*a)+')'; ctx.fillRect(0,0,W,H);
-      const pw=440, ph=230, px=W/2-pw/2, py=H/2-ph/2;
+      const pw=440, ph=250, px=W/2-pw/2, py=H/2-ph/2;
       uiPanel(px,py,pw,ph,{r:20});
       uiLogo('CONTINUE?',W/2,py+18,44,{sweep:150});
-      drawTextC(B.continues+(B.continues===1?' CONTINUE LEFT':' CONTINUES LEFT'),W/2,py+78,'#c8b8ff',2);
-      ['YES','NO'].forEach((it,i)=>{ const y=py+118+i*44, sel=i===C.sel;
+      drawTextC(B.continues+(B.continues===1?' CONTINUE LEFT':' CONTINUES LEFT'),W/2,py+70,'#c8b8ff',2);
+      const hint=B.continues>=3?'YOU COME BACK RIGHT HERE':B.continues===2?'THE STAGE REWINDS 3 SECONDS':'THE STAGE REWINDS 9 SECONDS';
+      drawTextC(hint,W/2,py+96,'#8ec8ff',1);
+      ['YES','NO'].forEach((it,i)=>{ const y=py+132+i*44, sel=i===C.sel;
         if(sel){ uiPanel(px+60,y-10,pw-120,38,{sel:true,r:12,flat:true}); uiCursor(px+82,y+9,9); }
         drawTextC(it,W/2,y,sel?'#ffe39a':'#c8b8ff',3); });
     }
@@ -3339,6 +3416,7 @@
     if(B.trans){ transTick(); return; }
     if(B.on&&_gameState==='game'&&!B.popup&&!B.results&&!B.contScreen&&!(typeof _paused!=='undefined'&&_paused)){ let held=false; try{ held=introGate(); }catch(e){ B.intro=null; B.talking=false; console.warn('laitu intro',e); } if(held) return; }
     if(B.on&&B.contScreen){ contInput(); return; }
+    if(B.on&&B._spin){ spinStep(); return; }
     if(B.on&&B.overT>0){ B.overT++; if(B.overT>200||(B.overT>60&&padOk())){ B.overT=0; if(!(B.storyGameOver&&B.storyGameOver())){ B.newRun(); quitToTitle(); } } return; }   // story: back to the slot's last save
     if(B.ending){ B.ending.t++; if((padOk()&&B.ending.t>90)||B._endReq){ B._endReq=false; quitToTitle(); } return; }
     if(B.on&&B.popup&&B.popup.mini){ B.popup.t++; B._closeReq=false; if(B.popup.t>280) B.popup=null; }
@@ -3349,7 +3427,7 @@
       return;
     }
     const r=_origUpdate.apply(this, arguments);
-    if(B.on&&_gameState==='game') livesTick();
+    if(B.on&&_gameState==='game'){ recordHist(); livesTick(); }
     if(B.on&&_gameState==='game'&&p&&p.og&&!inLaituPit()) B.safe={x:p.x,y:p.y};
     return r;
   };
