@@ -278,16 +278,17 @@
       const an=b.reactAn, buf=b.reactBuf;
       try{ an.getByteFrequencyData(buf); }catch(e){ continue; }
       const hz=ac.sampleRate/an.fftSize;
-      const a0=Math.max(0, Math.floor(15000/hz));
-      const z=Math.min(buf.length-1, Math.floor(20000/hz));
-      if(z<=a0) continue;
-      let mx=0;
-      for(let i=a0;i<=z;i++) if(buf[i]>mx) mx=buf[i];
-      const v=mx/255;
+      let mxHi=0, mxAir=0;
+      for(let i=0;i<buf.length;i++){
+        const f=i*hz;
+        if(f>=15000&&f<=20000){ if(buf[i]>mxHi) mxHi=buf[i]; }
+        else if(f>=8000&&f<15000){ if(buf[i]>mxAir) mxAir=buf[i]; }
+      }
+      const v=Math.max(mxHi, mxAir*0.72)/255;
       if(v>peak) peak=v;
     }
-    const raw=Math.max(0, Math.min(1, (peak-0.12)/0.5));
-    _hi+=(raw-_hi)*(raw>_hi?0.62:0.16);
+    const raw=Math.max(0, Math.min(1, (peak-0.04)/0.2));
+    _hi+=(raw-_hi)*(raw>_hi?0.85:0.22);
     return _hi;
   }
   window.MV_SOUND16={ pauseState, underwater, routeEl(el){ if(disabled||!el) return null; const ac=ctxNow(); if(ac&&ac.state==='running') routeMusic(el,ac); return el._mvFx||null; }, get off(){ return disabled; }, musicFx(ac){ const b=ac&&BUS.get(ac); return b&&b.mfx||null; }, get mode(){ return mode(); }, refresh:applyMode, highs, info(){ const r=[]; for(const ac of known){ const b=BUS.get(ac); r.push({chips:b?b.chips.length:0, state:ac.state, rate:ac.sampleRate}); } return r; } };

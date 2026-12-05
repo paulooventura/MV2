@@ -94,8 +94,10 @@
     const hp=tankHp(p), room=roomOf(hp);
     L.room=room;
     let hi=0;
-    if(room>0.12&&OPT&&OPT.audioReact&&window.MV_SOUND16&&MV_SOUND16.highs){
-      try{ hi=MV_SOUND16.highs()||0; }catch(e){ hi=0; }
+    if(room>0.12&&OPT&&OPT.audioReact){
+      try{ if(window.MV_SOUND16&&MV_SOUND16.highs) hi=MV_SOUND16.highs()||0; }catch(e){ hi=0; }
+      const kick=window._mvReactKick||0;
+      hi=Math.min(1, hi*2.1+kick*0.72);
     }
     L.high=hi;
     const lights=[];
@@ -113,7 +115,7 @@
     const m=ctx.getTransform();
     const place=(x,y)=>({x:x*m.a+m.e, y:y*m.d+m.f});
     const dusk=room>0.25?0.30*smooth((room-0.25)/0.75):0;
-    const amb=Math.max(1-room, dusk)*(1-hi*0.26);
+    const amb=Math.max(1-room, dusk)*(1-hi*0.62);
     g.globalCompositeOperation='source-over'; g.clearRect(0,0,W,H);
     g.fillStyle='rgba(0,0,0,'+amb.toFixed(3)+')'; g.fillRect(0,0,W,H);
     g.globalCompositeOperation='destination-out';
@@ -130,7 +132,7 @@
     for(const l of lights){
       const pxy=place(l.x,l.y);
       const R=bulbR(l.hp, reach);
-      sharp(pxy.x,pxy.y,R*(1+hi*0.1),Math.min(1,flickOf(l.hp)*(1+hi*0.45)));
+      sharp(pxy.x,pxy.y,R*(1+hi*0.22),Math.min(1,flickOf(l.hp)*(1+hi*1.25)));
     }
     if(L.rv>0&&hp>2.5){
       const a=Math.min(1, hp/18);
@@ -152,7 +154,7 @@
       for(let i=0;i<sky.length;i++){
         const l=sky[i], pxy=place(l.x,l.y), R=Math.min(l.R||260, reach*0.7);
         const a=Math.min(1, (l.f||0.4))*Math.max(0, (room-0.15)/0.85);
-        sharp(pxy.x,pxy.y,R*(1+hi*0.08),Math.min(1,a*(1+hi*0.4)));
+        sharp(pxy.x,pxy.y,R*(1+hi*0.16),Math.min(1,a*(1+hi*1.1)));
       }
     }
     g.globalCompositeOperation='source-over';
@@ -166,7 +168,7 @@
       const sky=L.celestial||[];
       let best=null;
       for(let i=0;i<sky.length;i++) if(!best||(sky[i].f||0)>(best.f||0)) best=sky[i];
-      if(best){ const pxy=place(best.x,best.y); keyShade(Math.min(1,0.72*(1+hi*0.22)), pxy.x, pxy.y, best.warm); }
+      if(best){ const pxy=place(best.x,best.y); keyShade(Math.min(1,0.72*(1+hi*0.5)), pxy.x, pxy.y, best.warm); }
     }
     if(room>0.55) paintHeat(place, reach);
   };
@@ -185,12 +187,12 @@
     };
     for(let i=0;i<sky.length;i++){
       const l=sky[i], pxy=place(l.x,l.y);
-      blob(pxy.x,pxy.y,Math.min(l.R||180, reach*0.28)*(1+hi*0.12), l.warm?'255,150,70':'170,196,230', 0.28*(l.f||0.5)*(1+hi*0.85));
+      blob(pxy.x,pxy.y,Math.min(l.R||180, reach*0.28)*(1+hi*0.28), l.warm?'255,150,70':'170,196,230', 0.28*(l.f||0.5)*(1+hi*2.1));
     }
     for(let i=0;i<heads.length;i++){
       const l=heads[i]; if(!l||l.warm) continue;
       const pxy=place(l.x,l.y);
-      blob(pxy.x,pxy.y,Math.min(l.R||160, 200)*(1+hi*0.1), '255,236,190', 0.16*(l.f||0.5)*(1+hi*0.85));
+      blob(pxy.x,pxy.y,Math.min(l.R||160, 200)*(1+hi*0.22), '255,236,190', 0.16*(l.f||0.5)*(1+hi*2.1));
     }
     ctx.restore();
   }

@@ -192,6 +192,19 @@
     });
     return best;
   }
+  // The 67-floor scale is a loop. Up from +33 lands on -33. Down from -33 lands on +33.
+  // Everywhere else one ride is one floor: +33 down is +32, -33 up is -32.
+  function stepFloor(before, step){
+    const n=(before||0)+step;
+    if(n>SPAN) return -SPAN;
+    if(n<-SPAN) return SPAN;
+    return n;
+  }
+  S.stepFloor=stepFloor;
+  function floorFromFilter(){
+    const m=window.MV_CONSOLE&&MV_CONSOLE.mode;
+    return m==='ink'?SPAN:m==='gore'?-SPAN:0;
+  }
   function destIndex(i, up){
     if(up) return i<LEVELS.length-1?i+1:0;                   // the top floor, up: round to the lobby (build 363)
     if(i<=0) return LEVELS.length-1;
@@ -441,12 +454,13 @@
     for(const c of columnOf(m)) c._used=true;
     S.ask=false; S.dir=up?1:-1; S._rideDir=up?1:-1;
     const before=S.vibe||0, step=up?1:-1;
-    S.vibe=Math.max(-SPAN, Math.min(SPAN, before+step));
-    // T548/T549/T552: riding PAST the last floor keeps counting as "over the edge"
-    // (down = deeper gore, up = brighter heaven) even though the 67-dot bar is capped.
-    if(Math.abs(before)>=SPAN&&S.vibe===before&&Math.sign(step)===Math.sign(before))
-      S.over=Math.min(20,(S.over||0)+1);
-    else if(Math.sign(step)!==Math.sign(before)) S.over=Math.max(0,(S.over||0)-1);
+    const next=stepFloor(before, step);
+    const wrapped=Math.abs(before)>=SPAN&&Math.sign(next)!==Math.sign(before);
+    S.vibe=next;
+    if(wrapped){
+      S.over=0; S.pull=next/SPAN;
+      fullFilter(next>0?'ink':'gore');
+    }else if(Math.sign(step)!==Math.sign(before)) S.over=Math.max(0,(S.over||0)-1);
     travelSfx();
   }
   // T547: picking a filter in Options moves the 67-floor scale; the elevator's own
@@ -454,7 +468,7 @@
   S.setFilterVibe=function(m){
     if(S.settingFromFilter) return;
     const v=m==='gore'?-SPAN:m==='ink'?SPAN:0;
-    S.vibe=v; S.barT=180;
+    S.vibe=v; S.floors=v; S.pull=v/SPAN; S.over=0; S.barT=180;
   };
   function fullFilter(m){
     const C=window.MV_CONSOLE; if(!C||typeof C.set!=='function'||C.mode===m) return;
@@ -484,7 +498,8 @@
     if(!B.platforms) return;
     const id=B.stageId;
     if(id!==S.stage){
-      S.stage=id; S.vibe=0; S.over=0; S.floors=0; S.pull=0; S.dir=0; S.zoom=0; S.musicT=0; S.barT=0;
+      const v0=floorFromFilter();
+      S.stage=id; S.vibe=v0; S.over=0; S.floors=v0; S.pull=v0/SPAN; S.dir=0; S.zoom=0; S.musicT=0; S.barT=v0?180:0;
       S.cab=null; S.inside=false; S.ask=false; S.sealed=false; S.laid=false; S.near=false;
       yCache.clear(); S.cut.clear(); S.cutOrig.clear(); S.cutOpen=true;
       for(const m of B.platforms){ m.phase=null; m._lift=null; m.door=0; m._used=false; }
