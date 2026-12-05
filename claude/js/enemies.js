@@ -851,6 +851,9 @@ function _updateMindEnemyOff(e){
   }
 }
 function _updateMinionShut(e){
+  // A fresh XLR / MEG shove sets _thrownF. The beta flight owns that body this
+  // frame — settling it here zeroed the shove before it could move.
+  if((e._thrownF||0)>0||e._ropeHung) return;
   if(e._shutSettled){if(e.shutF>0) e.shutF--;return;}
   e.vy=Math.min((e.vy||0)+GRAV*(e.type==='flyer'?0.4:0.55),12);
   e.vx=(e.vx||0)*0.9;

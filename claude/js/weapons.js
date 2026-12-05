@@ -1020,7 +1020,17 @@ function updateXLR(){
     if(!_enemyBodyPresent(e)) continue;
     const hb=_enemyItemHB(e), ox=hb.x+hb.w/2, oy=hb.y+hb.h/2;
     const f=_applyPush(ox,oy,e);
-    if(f) _applyItemForceToEnemy(e,f.fx,f.fy);
+    if(!f) continue;
+    if(e._ai){
+      const bar=Math.max(0.45, Math.min(1,(p.itemStamina||0)/100));
+      let wf=1;
+      try{ if(window.MV_BETA&&MV_BETA.itemFx&&MV_BETA.weightOf) wf=MV_BETA.itemFx(MV_BETA.weightOf('enemy',e)); }catch(err){}
+      const sp=(8+8*bar)*wf, n=Math.hypot(f.fx,f.fy)||1;
+      const vx=f.fx/n*sp, vy=f.fy/n*sp, sp2=vx*vx+vy*vy||1;
+      if(((e.vx||0)*vx+(e.vy||0)*vy)/sp2<1){ e.vx=vx; e.vy=vy; }
+      e.og=false; e._thrownF=Math.max(e._thrownF||0,18); e.mn=-1e6; e.mx=1e6; e._reCenter=true;
+      if(!e.alive) e._shutSettled=false;
+    }else _applyItemForceToEnemy(e,f.fx,f.fy);
   }
   for(const c2 of CRATES){
     const f=_applyPush(c2.x+c2.w/2,c2.y+c2.h/2,c2);
@@ -1083,13 +1093,21 @@ function updateMAG(){
 
   let best=null, bestD=1e9, pulled=false;
   const consider=(obj,kind,ox,oy,w,h)=>{
-    if(!obj||obj.hp===0) return;
+    if(!obj||(kind!=='enemy'&&obj.hp===0)) return;
     const gap=_boxTipGap({x:ox-w*0.5,y:oy-h*0.5,w,h},_tip);
     const f=_applyPull(ox,oy,obj);
     if(f){
       pulled=true;
-      if(kind==='enemy') _applyItemForceToEnemy(obj,f.fx,f.fy);
-      else{ obj.vx=(obj.vx||0)+f.fx; obj.vy=(obj.vy||0)+f.fy; if(kind==='box') _wakeBwall(obj); }
+      if(kind==='enemy'){
+        const bar=Math.max(0.45, Math.min(1,(p.itemStamina||0)/100));
+        let wf=1;
+        try{ if(window.MV_BETA&&MV_BETA.itemFx&&MV_BETA.weightOf) wf=MV_BETA.itemFx(MV_BETA.weightOf('enemy',obj)); }catch(err){}
+        const sp=(8+8*bar)*wf, n=Math.hypot(f.fx,f.fy)||1;
+        const vx=f.fx/n*sp, vy=f.fy/n*sp, sp2=vx*vx+vy*vy||1;
+        if(((obj.vx||0)*vx+(obj.vy||0)*vy)/sp2<1){ obj.vx=vx; obj.vy=vy; }
+        obj.og=false; obj._thrownF=Math.max(obj._thrownF||0,18); obj.mn=-1e6; obj.mx=1e6; obj._reCenter=true;
+        if(!obj.alive) obj._shutSettled=false;
+      }else{ obj.vx=(obj.vx||0)+f.fx*(1.4); obj.vy=(obj.vy||0)+f.fy*(1.4); if(kind==='box') _wakeBwall(obj); }
     }
     if(gap<=BOX_MAG_STICK && gap<bestD && (f||gap<12)){ bestD=gap; best={obj,kind,w,h}; }
   };

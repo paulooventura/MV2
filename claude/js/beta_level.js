@@ -903,18 +903,20 @@
   //   damage, more when you're close and charged. Light ones fly further.
   function blastEnemies(held){
     const o=shoulder(), a=Math.atan2(p.aimDY||0,p.aimDX||(p.fc?1:-1)), ux=Math.cos(a), uy=Math.sin(a);
-    const charge=Math.min(1,held/CUBE.CHARGE_FULL), pw=B.relPow==null?1:B.relPow; if(pw<0.06) return 0;
+    const charge=Math.min(1,held/CUBE.CHARGE_FULL), pw=B.relPow==null?1:B.relPow; if(pw<0.02) return 0;
     const RANGE=T*6; let n=0;
     for(const e of ENEMS){
       if(!isFinite(e.x)||e._betaHeld||e._pitT>0) continue;
       const cx=e.x+(e.w||SW)/2, cy=e.mind?e.y+FEET_OFF-50:e.y+e.h/2, dx=cx-o.x, dy=cy-o.y, d=Math.hypot(dx,dy)||1;
       if(d>RANGE) continue;
-      const along=(dx*ux+dy*uy)/d; if(along<0.72) continue;               // a ~45° cone
+      const along=(dx*ux+dy*uy)/d; if(along<(d<96?0.15:0.4)) continue;   // in front, and a foe right against the jack still counts
       if(!losClear(cx,cy)) continue;
-      const k=(0.45+0.55*charge)*pw*(1-0.55*d/RANGE);
+      const k=(0.45+0.55*charge)*pw*(1-0.35*d/RANGE);
       const wf=itemFx(foeWeight(e));
-      const sp=(5+9*k)*wf, bx=dx/d*0.35+ux*0.65, by=dy/d*0.35+uy*0.65, bl=Math.hypot(bx,by)||1;
-      e.vx=bx/bl*sp; e.vy=by/bl*sp-(1.5+2.5*k)*wf; e.og=false;
+      const sp=(8+8*Math.max(0.35,pw))*Math.max(0.72,k)*wf, bx=dx/d*0.25+ux*0.75, by=dy/d*0.25+uy*0.75, bl=Math.hypot(bx,by)||1;
+      const nvx=bx/bl*sp, nvy=by/bl*sp-(1.2+1.4*k)*wf, sp2=nvx*nvx+nvy*nvy||1;
+      if(((e.vx||0)*nvx+(e.vy||0)*nvy)/sp2<1){ e.vx=nvx; e.vy=nvy; }
+      e.og=false;
       if(e._ai&&e._ai!=='circle') e._heave=(e._heave||0)+Math.sign(bx||ux)*(0.12+0.25*k)*wf;   // and it tumbles
       if(e._ai){ e.mn=-1e6; e.mx=1e6; e._thrownF=Math.round(26+30*k); e._reCenter=true; if(!e.alive) e._shutSettled=false; }
       if(typeof _markEnemyItemForce==='function') _markEnemyItemForce(e,40);
@@ -1712,19 +1714,29 @@
       try{ sfxAt(bw,'omniblock_chip'); }catch(e){}
     }
   }
+  // The beam sets the body's speed on the frame the button goes down. No wind-up.
+  function driveFoe(e, vx, vy){
+    if(!e||!isFinite(e.x)) return;
+    const sp2=vx*vx+vy*vy||1;
+    const along=((e.vx||0)*vx+(e.vy||0)*vy)/sp2;
+    if(along<1){ e.vx=vx; e.vy=vy; }
+    e.og=false;
+    e._thrownF=Math.max(e._thrownF||0, 18);
+    e.mn=-1e6; e.mx=1e6; e._reCenter=true;
+    if(!e.alive) e._shutSettled=false;
+  }
   function blowAround(){
-    if(typeof _tipField!=='function'||typeof _applyItemForceToEnemy!=='function') return;
-    const tip=typeof xlrTip==='function'?xlrTip():shoulder(), a=Math.atan2(p.aimDY||0,p.aimDX||(p.fc?1:-1)), range=240;   // (build 370) a bit farther (was 190)
+    if(typeof _tipField!=='function') return;
+    const tip=typeof xlrTip==='function'?xlrTip():shoulder(), a=Math.atan2(p.aimDY||0,p.aimDX||(p.fc?1:-1)), range=240;
+    const pw=Math.max(0.35, powNow());
     for(const e of ENEMS){
-      if(!e||!e.alive||e._betaHeld||e._hidden) continue;
+      if(!e||e._betaHeld||e._hidden||e._pitT>0) continue;
       const f=_tipField({x:tip.x,y:tip.y},a,e.x+e.w/2,e.y+e.h/2,range); if(!f) continue;
-      // (Paulo, Nov 13) foes feel the XLR: stronger, and it builds the longer you hold it (charge) on top of its power; light ones fly, heavy ones budge
-      const held=Math.min(1,(p.magHeld||0)/45), s=f.prox*f.cone*2.3*(0.25+0.75*powNow())*(0.6+0.7*held)*itemFx(foeWeight(e));
-      _applyItemForceToEnemy(e,f.ux*s,f.uy*s);
-      // (build 370) the walk / roll AI used to overwrite that every frame, so the air never moved
-      // them: while the blow is on them they're carried like something thrown (its own physics)
-      if(e._ai&&!e._boss&&!e._noGrab&&s>0.04){ e._thrownF=Math.max(e._thrownF||0,10); e.mn=-1e6; e.mx=1e6; e._reCenter=true; }
-      if(e._ai&&e._ai!=='circle'&&e.og!==false&&Math.abs(f.ux)>0.2) e._heave=(e._heave||0)+Math.sign(f.ux)*s*0.14;   // (build 370) a notch-walker is tipped over its corners, not slid
+      const wf=itemFx(foeWeight(e));
+      const sp=(8+8*pw)*Math.max(f.dist<130?0.9:0.65, f.prox)*Math.max(0.5, f.cone)*wf;
+      if(sp<0.8) continue;
+      driveFoe(e, f.ux*sp, f.uy*sp);
+      if(e._ai&&e._ai!=='circle'&&Math.abs(f.ux)>0.2) e._heave=(e._heave||0)+Math.sign(f.ux)*0.2*wf;
     }
   }
   function pullAround(){
@@ -1744,9 +1756,8 @@
       const f=force(e.x+e.w/2,e.y+e.h/2);
       if(!f||typeof _applyItemForceToEnemy!=='function') continue;
       const wf=itemFx(foeWeight(e));
-      if(e.alive){ const k=Math.min(1,f.s*3), sp=(4+10*k)*(0.3+0.7*powNow())*wf, n=Math.hypot(f.fx,f.fy)||1, tvx=f.fx/n*sp, tvy=f.fy/n*sp-0.6*k*wf;
-        _applyItemForceToEnemy(e,(tvx-(e.vx||0))*0.85*Math.max(0.35,k)*wf,(tvy-(e.vy||0))*0.85*Math.max(0.35,k)*wf); }   // (build 406) a firmer pull
-      else _applyItemForceToEnemy(e,f.fx*2.2*wf,f.fy*2.2*wf);
+      const sp=(8+8*Math.max(0.35,powNow()))*Math.max(0.85, Math.min(1,(f.s||0)*3))*wf, n=Math.hypot(f.fx,f.fy)||1;
+      driveFoe(e, f.fx/n*sp, f.fy/n*sp);
     }
     for(const bw of BWALLS){
       if(bw.hp<=0||bw._carried||bw.only==='push') continue;
