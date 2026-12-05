@@ -546,7 +546,8 @@ function _resolveBoxVsGrid(box){
 function _updateRigidBox(box, solids, opts){
   opts=opts||{};
   const prevX=box.x, prevY=box.y;
-  if(box._magStuck){
+  if(box._magStuck||(box._ropeHung&&box._ropeTaut)){
+    box.og=false;
     return {dx:0, dy:0};
   }
   if((box._tumbleT||0)>0){

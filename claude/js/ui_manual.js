@@ -260,7 +260,7 @@
     (x,y,w,h)=>{
       ribbon('THE FOUR JACKS',x+30,y+30,320,BLUE);
       const sheet=img('boxes','assets/items/mv2-item-boxes-standard-enhanced.png');
-      const T=[['TRS','A charged shot. Breaks yellow cage blocks and boils water into steam.'],['RCA','The rope. Tap up pays out all the slack. Tap down pulls it taut to the jack tip. A lighter catch comes to you. Hold up after that and it lets go with a snap.'],['XLR','A blast that throws blocks and antagonists — and you, the other way.'],['MEG','The magnet. Locks to the floor when you aim down. Grab, carry, let go to throw.']];
+      const T=[['TRS','A charged shot. Breaks yellow cage blocks and boils water into steam.'],['RCA','The rope. It sticks to foes, blocks and objects and reels them in. Tap up reels faster. Tap down pays out slack so they drop with their speed. Hold that, or tap down again, and it lets go.'],['XLR','A blast that throws blocks and antagonists — and you, the other way.'],['MEG','The magnet. Locks to the floor when you aim down. Grab, carry, let go to throw.']];
       // T198: each jack's row is as tall as its text (never under the next jack); shrink only if the page would overflow
       const tw=w-188, rowH=s=>T.map(([,t])=>Math.max(104,40+nLines(t,tw,s)*LH(s)));
       const fs=fitSize(s=>rowH(s).reduce((a,b)=>a+b,0)+3*12,y+h-40-(y+92),22,16), RH=rowH(fs);

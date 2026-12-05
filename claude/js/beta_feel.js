@@ -399,7 +399,8 @@
     let dx=bite.x-hand.x, dy=bite.y-hand.y, d=Math.hypot(dx,dy)||1;
     if(d>h._hangLen){
       const excess=d-h._hangLen, ux=dx/d, uy=dy/d;
-      const shareB=pm/(pm+mass), shareP=mass/(pm+mass);
+      const planted=!!(h._plant&&!h._paid);
+      const shareB=planted?1:pm/(pm+mass), shareP=planted?0:mass/(pm+mass);
       bw.x-=ux*excess*shareB; bw.y-=uy*excess*shareB;
       const out=(bw.vx||0)*ux+(bw.vy||0)*uy;
       if(out>0){ bw.vx-=ux*out; bw.vy-=uy*out; }

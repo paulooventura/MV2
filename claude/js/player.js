@@ -1207,6 +1207,7 @@ function ropePlayerEndWorld(){
 function _detachPlayerRope(h, how){
   if(!h||h.st==='idle') return false;
   const ax=h.ax, ay=h.ay;
+  _dropRopeCatch(h);
   h.st='idle'; h.ox=NaN; h.oy=NaN; h.tgt=null; h.plat=null;
   h._tight=false; h._slack=false; h._path=null; h._tension=0;
   h.pivots=null; h.vr=null; h._cord=null; h._cube=null; h._cubeChecked=false;
@@ -1230,6 +1231,7 @@ function _cordSpan(h){
   return Math.max(ROPE_RL_MIN, Math.hypot(h.ax-t.x, h.ay-t.y));
 }
 function _ropeCatch(h){
+  if(h.catch&&h.catch.body) return h.catch;
   if(h.tgt) return {body:h.tgt, kind:'enemy'};
   if(typeof BWALLS!=='undefined'){
     for(const b of BWALLS){
@@ -1238,6 +1240,24 @@ function _ropeCatch(h){
     }
   }
   return null;
+}
+// The spear lets go. Whatever was on it keeps the speed it had and falls.
+function _dropRopeCatch(h){
+  if(!h) return;
+  const c=h.catch||(h.tgt?{kind:'enemy', body:h.tgt}:null);
+  const b=c&&c.body;
+  h.catch=null;
+  if(!b) return;
+  b._ropeHung=false; b._ropeTaut=false; b.og=false;
+  if(c.kind==='enemy'){
+    b._thrownF=Math.max(b._thrownF||0, 40);
+    b.mn=-1e6; b.mx=1e6; b._reCenter=true;
+  }else if(c.kind==='cube'){
+    b._hookHung=false; b._fly=true; b._reelIn=0;
+    if(window.MV_BETA&&MV_BETA.flying&&MV_BETA.flying.indexOf(b)<0) MV_BETA.flying.push(b);
+  }else if(c.kind==='knowl'){
+    b._fly=true; b._anchored=false; b._moved=true;
+  }
 }
 function _ourMass(){
   const B=window.MV_BETA;
@@ -1250,29 +1270,83 @@ function _catchLighter(c){
   if(!B||typeof B.weightOf!=='function') return false;
   return B.weightOf(c.kind, c.body)<_ourMass();
 }
-// Haul a lighter catch toward the RCA jack tip. The cord stays the straight
-// length from that tip to the latch, so the pull is along that pixel line.
+// Haul a hooked body toward the RCA jack. The cord is the straight line from
+// the tip to the latch, so the pull is along that line (Scorpion's spear).
 function _haulCatch(h, c, dist){
-  if(!_catchLighter(c)||!(dist>0)) return false;
+  if(!c||!c.body||!(dist>0)) return false;
   const b=c.body;
   if(c.kind==='cube'){
     if(b.only==='laser'||b.stay) return false;
     if(window.MV_BETA&&MV_BETA.freeHungCube) MV_BETA.freeHungCube(b);
     b._hookHung=true;
     b._reelIn=(b._reelIn||0)+dist;
+    b._ropeHung=true; b._ropeTaut=true;
     return true;
   }
-  const tip=_jackTip();
-  let dx=tip.x-h.ax, dy=tip.y-h.ay, d=Math.hypot(dx,dy)||1;
-  const step=Math.min(dist, Math.max(0, d-ROPE_RL_MIN));
-  if(step<=0.2) return false;
+  let cx, cy;
+  if(c.kind==='knowl'){ cx=b.x; cy=b.y; }
+  else if(c.kind==='enemy'&&typeof _enemyHookHB==='function'){ const hb=_enemyHookHB(b); cx=hb.x+hb.w/2; cy=hb.y+hb.h*0.42; }
+  else { cx=(b.x||0)+(b.w||32)/2; cy=(b.y||0)+(b.h||32)/2; }
+  const tip=typeof hookAttachWorld==='function'?hookAttachWorld():_jackTip();
+  let dx=tip.x-cx, dy=tip.y-cy, d=Math.hypot(dx,dy)||1;
+  let mass=4;
+  try{
+    if(window.MV_BETA&&MV_BETA.weightOf){
+      mass=c.kind==='enemy'?MV_BETA.weightOf('enemy',b):c.kind==='knowl'?MV_BETA.weightOf('knowl',b):MV_BETA.weightOf('object',b);
+    }
+  }catch(e){}
+  const share=Math.max(0.62, Math.min(0.96, _ourMass()/(_ourMass()+Math.max(0.4,mass))));
+  const step=Math.min(dist, Math.max(0, d-ROPE_RL_MIN))*share;
+  if(step<=0.2){ b._ropeHung=true; b._ropeTaut=true; b.vx=(b.vx||0)*0.35; b.vy=(b.vy||0)*0.35; return false; }
   dx/=d; dy/=d;
   b.x=(b.x||0)+dx*step; b.y=(b.y||0)+dy*step;
-  b.vx=(b.vx||0)+dx*Math.min(8,step*0.45);
-  b.vy=(b.vy||0)+dy*Math.min(8,step*0.45);
-  h.ax+=dx*step; h.ay+=dy*step;
+  b.vx=dx*Math.min(14, step);
+  b.vy=dy*Math.min(14, step);
+  b.og=false; b._ropeHung=true; b._ropeTaut=true;
+  h.ax=(h.ax||cx)+dx*step; h.ay=(h.ay||cy)+dy*step;
+  if(c.kind==='enemy'){ b.mn=-1e6; b.mx=1e6; b._reCenter=true; b._thrownF=0; }
+  else if(c.kind==='knowl'){ b.ox=b.x; b.oy=b.y; b._fly=true; b._anchored=false; b._moved=true; b.got=false; }
+  else { b._awake=true; b._homing=false; }
   if(b._itemForceF!=null) b._itemForceF=Math.max(b._itemForceF||0, 8);
   return true;
+}
+// Flying hook: the first foe, block, crate or knowl the line crosses.
+function _hookBodyAlong(x1,y1,x2,y2){
+  let best=null, bestD=1e9;
+  const take=(box, kind, body)=>{
+    if(!box||!(box.w>0)||!(box.h>0)) return;
+    const hit=typeof _segAabbHit==='function'?_segAabbHit(x1,y1,x2,y2,box):null;
+    if(!hit) return;
+    const d=Math.hypot(hit.tx-x1, hit.ty-y1);
+    if(d<bestD){ bestD=d; best={tx:hit.tx,ty:hit.ty,nx:hit.nx||0,ny:hit.ny||0,kind,body,d,enemy:kind==='enemy',tgt:kind==='enemy'?body:null}; }
+  };
+  if(typeof ENEMS!=='undefined'){
+    for(const e of ENEMS){
+      if(!e||e._hidden) continue;
+      if(typeof _enemyBodyPresent==='function'?!_enemyBodyPresent(e):!e.alive) continue;
+      const hb=typeof _enemyHookHB==='function'?_enemyHookHB(e):{x:e.x,y:e.y,w:e.w,h:e.h};
+      take(hb,'enemy',e);
+    }
+  }
+  if(typeof BWALLS!=='undefined'){
+    for(const bw of BWALLS){
+      if(!bw||(bw.hp!=null&&bw.hp<=0)||bw.stay||bw.only==='laser') continue;
+      take({x:bw.x,y:bw.y,w:bw.w||32,h:bw.h||32},'cube',bw);
+    }
+  }
+  if(typeof CRATES!=='undefined'){
+    for(const c of CRATES) if(c) take({x:c.x,y:c.y,w:c.w||32,h:c.h||32},'crate',c);
+  }
+  if(typeof KDROP!=='undefined'&&window.MV_BETA&&MV_BETA.knowlHull){
+    for(const k of KDROP){
+      if(!k||k._carried||k.got) continue;
+      const hull=MV_BETA.knowlHull(k);
+      const cx=k.x+(hull.ox||0), cy=k.y+(hull.oy||0);
+      const w=hull.hw?hull.hw*2:(hull.r||8)*2.4, hh=hull.hh?hull.hh:(hull.r||8)*3.2;
+      take({x:cx-w/2,y:cy-hh/2,w,h:hh},'knowl',k);
+    }
+  }
+  return best;
 }
 
 // ── Fire item ─────────────────────────────────────────────────
@@ -1368,7 +1442,7 @@ function _releaseHookAim(ax,ay){
 
 function updateHook(){
   const h=p.hook;
-  const _hookOff=()=>{h.st='idle';h.ox=NaN;h.oy=NaN;h.tgt=null;h.plat=null;h._tight=false;h._slack=false;h._path=null;h._tension=0;h.pivots=null;h.vr=null;};
+  const _hookOff=()=>{_dropRopeCatch(h);h.st='idle';h.ox=NaN;h.oy=NaN;h.tgt=null;h.plat=null;h._tight=false;h._slack=false;h._path=null;h._tension=0;h.pivots=null;h.vr=null;h._scorp=false;};
   const _aimHook=(tx,ty)=>{
     const ox=p.x+SW*0.5, oy=p.y+FEET_OFF-STAND_H*0.5;
     p.aimDX=tx-ox; p.aimDY=ty-oy;
@@ -1411,16 +1485,9 @@ function updateHook(){
     // (Nov 18, QA) the jack is thrown with its tip already out in front of MIND: a wall right at his arm lay
     // between MIND and that first tip, and the line from the tip never saw it (the rope latched on the far side)
     if(!h._chk){ h._chk=1; if(!best&&typeof _hookRayHit==='function'&&typeof _hookCastOrigin==='function'){ const o0=_hookCastOrigin(); if(o0) best=_hookRayHit(o0.x,o0.y,px,py); } }
-    for(const e of ENEMS){
-      if(!_enemyCombatActive(e)) continue;
-      const hb=_enemyHookHB(e);
-      const fake={x:hb.x,y:hb.y,w:hb.w,h:hb.h,tp:'solid'};
-      const hit=_segAabbHit(px,py,h.ex,h.ey,fake);
-      if(!hit) continue;
-      const d=Math.hypot(hit.tx-px,hit.ty-py);
-      if(!best||d<Math.hypot(best.tx-px,best.ty-py)){best={...hit,enemy:true,tgt:e};}
-    }
-    if(best&&!best.enemy){
+    const body=_hookBodyAlong(px,py,h.ex,h.ey);
+    if(body&&(!best||body.d<=Math.hypot((best.tx||0)-px,(best.ty||0)-py)+6)) best=body;
+    if(best&&!best.enemy&&!best.kind){
       const feet=p.y+FEET_OFF;
       const cx=p.x+SW*0.5;
       const wall=Math.abs(best.nx||0)>=0.45;
@@ -1438,12 +1505,29 @@ function updateHook(){
       h.rl=Math.max(Math.hypot(h.ax-a2.x,h.ay-a2.y),ROPE_RL_MIN);
       h._path=[{x:h.ax,y:h.ay},{x:a2.x,y:a2.y}];
       h._tension=0; h._slack=true; h._tight=false; h._grace=14;
-      h.tgt=best.enemy?best.tgt:null;
+      h.tgt=best.kind==='enemy'?best.body:(best.enemy?best.tgt:null);
+      h.catch=best.kind?{kind:best.kind, body:best.body}:null;
+      h._scorp=!!best.kind;
+      h._yank=best.kind?18:0;
+      h._plant=!!(best.kind&&(p.og||(typeof _playerOnGround==='function'&&_playerOnGround(p))));
+      if(best.kind==='cube'&&best.body){
+        h._cube=best.body; h._cubeChecked=true;
+        h._cdx=h.ax-best.body.x; h._cdy=h.ay-best.body.y;
+      }
+      if(best.kind==='knowl'&&best.body&&window.MV_BETA&&MV_BETA.detachKnowl){
+        MV_BETA.detachKnowl(best.body,0,0); best.body.vx=0; best.body.vy=0;
+      }
       h.plat=best.plat||null;
       h.st='on';
       h._paid=false; h._slackHold=0; h._upWas=false; h._dnWas=false;
-      if(best.enemy&&best.tgt){ _damageEnemy(best.tgt,ENM_DMG.hook,h.ex,h.ey); _markEnemyItemForce(best.tgt,10); }
+      if(best.kind==='enemy'&&best.body){
+        best.body._ropeHung=true; best.body._ropeTaut=true; best.body.og=false;
+        best.body.mn=-1e6; best.body.mx=1e6; best.body._reCenter=true;
+        if(best.body.alive){ _damageEnemy(best.body,ENM_DMG.hook,h.ex,h.ey); _markEnemyItemForce(best.body,10); }
+      }
+      else if(best.enemy&&best.tgt){ _damageEnemy(best.tgt,ENM_DMG.hook,h.ex,h.ey); _markEnemyItemForce(best.tgt,10); }
       if(p.vy>0) p.vy*=0.2;
+      if(h._scorp&&h.catch) _haulCatch(h, h.catch, 12);
       sfx('hook_latch');
       h._plugged=false; if(typeof window._ropePlugOnLatch==='function') window._ropePlugOnLatch();
     }
@@ -1452,9 +1536,15 @@ function updateHook(){
 
   if(h.st==='on'){
     if(h.tgt){
-      if(!_enemyCombatActive(h.tgt)){ _releaseHookAim(h.ax,h.ay); _hookOff(); return; }
+      const gone=typeof _enemyBodyPresent==='function'?!_enemyBodyPresent(h.tgt):!_enemyCombatActive(h.tgt);
+      if(gone){ _releaseHookAim(h.ax,h.ay); _hookOff(); return; }
       const hb=_enemyHookHB(h.tgt);
       h.ax=hb.x+hb.w/2; h.ay=hb.y+hb.h*0.42;
+    }else if(h.catch&&h.catch.body&&h.catch.kind!=='cube'){
+      const b=h.catch.body;
+      if(h.catch.kind==='knowl'){ h.ax=b.x; h.ay=b.y; }
+      else { h.ax=b.x+(b.w||32)/2; h.ay=b.y+(b.h||32)*0.45; }
+      h.ex=h.ax; h.ey=h.ay;
     }else if(h.plat){
       const plat=h.plat;
       const alive=(typeof APLAT!=='undefined'&&APLAT.includes(plat))||(typeof MPLAT!=='undefined'&&MPLAT.includes(plat));
@@ -1478,6 +1568,7 @@ function updateHook(){
       return;
     }
     if(isJumpJ()){
+      h._jumped=true;
       if(p.og||_playerOnGround(p)){ p.vy=JI; p.og=false; p._groundHold=0; }
       else{ const a=ropePlayerEndWorld(); const dx=h.ax-a.x, dy=h.ay-a.y, d=Math.hypot(dx,dy)||1;
         const tx=-dy/d, ty=dx/d, s=Math.sign(p.vx*tx+p.vy*ty)||(p.fc?1:-1);
@@ -1503,7 +1594,7 @@ function updateHook(){
       if(dn&&!h._dnWas){
         h._paid=false; h._slackHold=0; h._dnT=0;
         h.rl=_cordSpan(h);
-        if(light) _haulCatch(h, caught, 16*(0.5+arm));
+        if(light&&!h._scorp) _haulCatch(h, caught, 16*(0.5+arm));
         h.rl=_cordSpan(h);
       }
       if(up){
@@ -1513,7 +1604,7 @@ function updateHook(){
       if(dn){
         h._dnT=(h._dnT||0)+1;
         h._paid=false;
-        if(h._dnT>8){
+        if(h._dnT>8&&!h._scorp){
           const step=ROPE_REEL_IN*2.6*(0.65+arm*0.7);
           if(light&&_haulCatch(h, caught, step)) h.rl=_cordSpan(h);
           // T430: the reel stops (and goes quiet) when the body can't follow the cord — stuck
@@ -1533,6 +1624,19 @@ function updateHook(){
         }
       }
     }else{ h._upWas=false; h._dnWas=false; h._slackHold=0; }
+    // A body on the rope comes to the jack. The first moments are the spear's yank;
+    // holding up reels faster; paying slack lets it go and fall with that speed.
+    if(h._scorp){
+      const caught=_ropeCatch(h);
+      if(caught&&caught.body){
+        if(h._paid){ caught.body._ropeTaut=false; caught.body._ropeHung=true; }
+        else{
+          const yank=h._yank>0; if(yank) h._yank--;
+          const fast=ITEM===1&&typeof isUp==='function'&&isUp();
+          if(_haulCatch(h, caught, yank?12:(fast?8.2:5.6))) h.rl=_cordSpan(h);
+        }
+      }
+    }
     // RCA reel click train (T637): one crisp tick per tooth of cord wound; rate tracks |Δrl|.
     const dRl=h.rl-rl0;
     h._reel=dRl<-0.01?-1:dRl>0.01?1:0;
@@ -1544,6 +1648,10 @@ function updateHook(){
       const tooth=h._reel<0?3.2:4.2;
       if(h._reelAcc>=tooth){ h._reelAcc-=tooth; try{ sfx(h._reel<0?'reel_in':'reel_out'); }catch(e){} }
     }else{ h._reelT=0; h._reelAcc=0; }
+    if(h._scorp&&h._plant){
+      if(h._jumped){ h._plant=false; h._jumped=false; }
+      else { p.og=typeof _playerOnGround==='function'?!!_playerOnGround(p):!!p.og; return; }
+    }
     const _pump=isLf()||isRt();
     // Left/right pumps along the arc, the way a web swing takes a kick — not a sideways shove
     // against a stiff line.

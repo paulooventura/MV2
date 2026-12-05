@@ -345,6 +345,7 @@
   }
   function prep(e){
     if(!e.alive){ e._cDrive=''; e._cSt=''; e._permOff=true; return; }
+    if(e._ropeHung) return;
     e._cPhase=phaseOf(e);
     if((e._spinCd||0)>0) e._spinCd--;
     if(e._cSt==='wind') e._cDrive='wind';
@@ -368,6 +369,11 @@
   }
   function after(e){
     if(!e.alive){ e._permOff=true; e._cDrive=''; return; }
+    if(e._ropeHung){
+      if(e._faceT>0) e._faceT--; else if(e._face!=='dead') e._face='';
+      if((e._lineT||0)>0) e._lineT--;
+      return;
+    }
     const h=hero();
     if(e._cSt==='wind'){
       e._wind=(e._wind|0)-1;

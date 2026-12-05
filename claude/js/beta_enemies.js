@@ -1153,6 +1153,14 @@
       if(!e._ai) continue;
       e._pdx=e._px!=null?e.x-e._px:0; e._px=e.x;              // how far it moved (carries MIND standing on it)
       e.mn=-1e7; e.mx=1e7; e._reCenter=false;                 // reboots right where it went down
+      if(e._ropeHung){
+        e.tumble=null; e.og=false;
+        if(!e._ropeTaut){
+          e.vy=Math.min((e.vy||0)+(typeof GRAV!=='undefined'?GRAV:0.52)*0.8, 13);
+          e.x+=(e.vx||0); e.y+=e.vy;
+        }
+        continue;
+      }
       if(!e.alive){ e.heat*=0.9; e.fuse=0; e.tumble=null; if(e._ai==='circle') e.ang=0; if(ropeOf(e)) releaseRope(e); deadTick(e); if(!e._iso) shortIfWet(e); liftOut(e); continue; }
       if(e._betaHeld){ e.tumble=null; e.ang=0; e.og=false; e.baseY=e.y; if(ropeOf(e)&&ropeOf(e).kind!=='mind') releaseRope(e); continue; }
       if((e._thrownF||0)>0){ e.tumble=null; if(ropeOf(e)&&ropeOf(e).kind!=='mind') releaseRope(e); flight(e); continue; }
@@ -1161,7 +1169,7 @@
     }
     ropeTick();
     for(const e of ENEMS){ if(e&&!e._betaHeld) notchTick(e); }
-    for(const e of ENEMS){ if(!e._ai||!e.alive) continue; applyShove(e); if(!e._iso) shortIfWet(e); liftOut(e); }
+    for(const e of ENEMS){ if(!e._ai||!e.alive||e._ropeHung) continue; applyShove(e); if(!e._iso) shortIfWet(e); liftOut(e); }
     fragTick();
     for(let i=B.pushFx.length-1;i>=0;i--){ if(++B.pushFx[i].t>22) B.pushFx.splice(i,1); }
   };

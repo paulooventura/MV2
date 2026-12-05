@@ -1309,6 +1309,14 @@
   }
   function knowlFlyTick(){
     for(const k of KDROP){
+      if(k._ropeHung){
+        k._anchored=false; k._fly=true; k.og=false;
+        if(!k._ropeTaut){
+          k.vy=Math.min((k.vy||0)+GRAV, 14);
+          k.x+=(k.vx||0); k.y+=k.vy; k.ox=k.x; k.oy=k.y;
+        }
+        continue;
+      }
       if(k._anchored){ k.x=k.ox; k.y=k.oy; k.vx=0; k.vy=0; k._fly=false; k.rot=0; k.spin=0; continue; }
       if(k._carried||k.got) continue;
       // Paulo, Dec 4: a knowl that falls down a pit goes back to its spawn spot
@@ -2914,7 +2922,7 @@
   // Controls named the SNES way (keyboard key in brackets): A jump · B item select · X run/use item · Y punch
   const ITEM_INFO=[
     {name:'TRS LASER CANNON', lines:['HOLD X (Q) TO CHARGE, LET GO TO FIRE.','THE LASER BREAKS OMNI BLOCKS AND THE GOLD','CAGE BLOCKS - CAREFUL, CAGES EXPLODE','AND SET EACH OTHER OFF!']},
-    {name:'RCA GRAPPLING HOOK', lines:['PRESS X (Q) TO FIRE. TAP DOWN PAYS OUT ALL THE SLACK.','TAP UP MAKES IT TAUT, JACK TIP TO THE LATCH.','A LIGHTER CATCH IS PULLED TO THE JACK. HOLD THAT','SLACK 1.5S, OR TAP DOWN AGAIN, AND IT SNAPS FREE.']},
+    {name:'RCA GRAPPLING HOOK', lines:['PRESS X (Q) TO FIRE. IT STICKS TO FOES, BLOCKS AND OBJECTS.','THEY REEL IN TO YOU. TAP UP REELS FASTER.','TAP DOWN PAYS OUT SLACK AND THEY DROP WITH THEIR SPEED.','HOLD THAT, OR TAP DOWN AGAIN, AND THE ROPE SNAPS FREE.']},
     {name:'XLR PUSH JACK', lines:['PRESS X (Q) TO PUSH THE WHOLE ROW OF BLOCKS','YOU AIM AT — FIRES ON PRESS, NOT RELEASE.','BLUE BLOCKS ONLY MOVE FOR THE XLR. AIM AT THE','FLOOR (DOWN + X): TAP TO LAUNCH, HOLD TO HOVER.']},
     {name:'MEG', lines:['HOLD X (Q) TO GRAB AND CARRY ONE THING: A BLOCK,','AN ANTAGONIST OR A KNOWL. AIM DOWN AND IT LOCKS TO','THE FLOOR. THE GRIP WEAKENS AS POWER DRAINS.','SWING THE ARM AND LET GO TO THROW.']}
   ];
