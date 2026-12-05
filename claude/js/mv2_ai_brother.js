@@ -384,14 +384,29 @@
     }
     return best;
   }
+  // solo: how far a crate is by the planner's own route (a crate straight below the floor can be a long way round, or no way at all)
+  function crateCost(d,dist,budget){
+    const cc=st.cc||(st.cc=new Map()); let r=cc.get(d);
+    if(r&&r.v===ver&&FR()-r.t<900) return r;
+    if(budget.n<=0) return r||{found:true,cost:dist*2,t:FR()-899,v:ver};
+    budget.n--;
+    const from=nodeAt(bro.x+SW/2,feetOf(bro),2), to=nodeBelow(d.x+(d.w||16)/2,d.y+(d.h||16),200);
+    r={found:false,cost:1e9,t:FR(),v:ver};
+    if(from>=0&&to>=0){ const sr=new Search(from,to,nodeX(to),nodeF(to)); const t0=performance.now(); let n=0; while(!sr.done&&n++<300&&performance.now()-t0<10) sr.step(9999);
+      if(sr.done){ r.found=!!sr.found; r.cost=1e9;
+        if(sr.found){ const P=sr.path(); r.cost=P.length*36; const fs=foes();     // a route that walks through a foe's den costs a lot more (he starts with no item and a floor foe cannot be punched)
+          for(const e of P){ if(e.to<0) continue; const x=nodeX(e.to), y=nodeF(e.to); for(const f of fs){ const c=eC(f); if(Math.abs(c.x-x)<110&&Math.abs(c.y-y)<110){ r.cost+=500; break; } } } } } else { r.found=true; r.cost=dist*3; r.t=FR()-800; } }
+    cc.set(d,r); return r;
+  }
   function nextCrate(){
     if(typeof ITEM_DROPS==='undefined') return null;
-    const bc=ctr(bro); let best=null, bd=1e9;
+    const bc=ctr(bro); let best=null, bd=1e9; const budget={n:2};
     for(const d of ITEM_DROPS){
       if(!d||d.got||broOwns(d.item)) continue;
       if(st.skip&&(st.skip.get(d)||0)>FR()) continue;   // a crate he could not get to: leave it for a while
       const loose=B.crateLoose?B.crateLoose(d):[];
-      const dist=Math.hypot((d.x+(d.w||16)/2)-bc.x, (d.y+(d.h||16))-feetOf(bro));
+      let dist=Math.hypot((d.x+(d.w||16)/2)-bc.x, (d.y+(d.h||16))-feetOf(bro));
+      if(SOLO){ const r=crateCost(d,dist,budget); if(!r.found) continue; dist=r.cost; }
       if(dist<bd){ bd=dist; best={d:d, open:loose.length>0}; }
     }
     return best;
@@ -586,7 +601,7 @@
     if(water(bc.x,feetOf(bro)-50)&&!bro._hasIso){ mode='escape'; goalK=nearestDry(); }
     else if(st.heat>0.62&&nearHero){ mode='shield'; }
     else if(wantIso){ mode='gather'; st.cur=iso; goalK=nodeBelow(iso.x,iso.y-6,260); if(goalK<0) goalK=nodeAt(iso.x,iso.y+10,3); if(goalK<0){ st.skip.set(iso,FR()+3600); mode='follow'; } }   // the Isolator first: water is where he dies
-    else if(SOLO&&broHurt&&!closeFoe){ mode='recover'; goalK=formation(); }                  // low on HP: back off, regen
+    else if(SOLO&&broHurt){ mode='recover'; goalK=-1; if(seen){ const c=eC(seen), sgn=Math.sign(bc.x-c.x)||1; for(const dd of [460,360,260]){ goalK=nodeAt(bc.x+sgn*dd,feetOf(bro),4); if(goalK>=0) break; } } }   // low on HP: walk away from the foe and let him regenerate                  // low on HP: back off, regen
     else if(seen&&!broHurt&&!wantCrate&&(!SOLO||closeFoe||!sgNow)){ mode='fight'; }
     else{
       const box=nextCrate();
@@ -753,6 +768,7 @@
     const aimHit=(a)=>{ const n=Math.hypot(ax,a)||1, fx=bc.x+(ax/n)*AIM_LEN, fy=bro.y+20+(a/n)*AIM_LEN; return fx>hb.x-14&&fx<hb.x+hb.w+14&&fy>hb.y-14&&fy<hb.y+hb.h+14; };
     let reach=aimHit(ay);
     if(!reach&&SOLO) for(const a2 of [1,-1,0]) if(a2!==ay&&aimHit(a2)){ ay=a2; reach=true; break; }   // a short foe at his feet: punch down at it (or up at one above)
+    if(SOLO&&!reach&&Math.abs(dx)>e.w/2+10){ if(ax>0) pad.d.right=true; else pad.d.left=true; }   // not in reach yet: close in the last few pixels (the stand point stops him 16 px short)
     const punchEvery=Math.max(8, 16-Math.round((st.heat||0)*8));
     if(reach&&(FR()-(st.lastPunch||-99))>=punchEvery){ pad.j.punch=true; st.lastPunch=FR(); stats.punches++;
       pad.d.right=ax>0; pad.d.left=ax<0; pad.d.up=ay<0; pad.d.down=ay>0; }
@@ -761,6 +777,29 @@
       else if((FR()-(st.lastShot||-99))>=34&&(bro.fc?1:-1)===Math.sign(dx)){ pad.j.swap=true; st.lastShot=FR(); stats.shots++; }
     }
     return true;
+  }
+  // solo: a plain brawl at close range, on any ground (fight() only works on flat floor): face it, close in, punch where the punch lands
+  // a foe on the floor at his feet cannot be hit from the ground (down is a duck there): hop and punch down on it, like a player does
+  function airPunch(){
+    const e=st.target; if(!e||bro.og) return false;
+    const bc=ctr(bro), c=eC(e), dx=c.x-bc.x, dy=c.y-bc.y;
+    if(Math.abs(dx)>90||dy<25||dy>170) return false;
+    pad.d.down=true; pad.d.left=dx<-6; pad.d.right=dx>6;
+    if(bro.vy>-1&&(FR()-(st.lastPunch||-99))>=10){ pad.j.punch=true; st.lastPunch=FR(); stats.punches++; }
+    return true;
+  }
+  function brawl(){
+    const e=st.target; if(!e) return false;
+    if(!bro.og) return airPunch();
+    const bc=ctr(bro), c=eC(e), dx=c.x-bc.x, dy=c.y-bc.y;
+    if(Math.abs(dx)>130||Math.abs(dy)>100) return false;
+    const ax=Math.sign(dx)||1, hb=typeof _enemyItemHB==='function'?_enemyItemHB(e):e;
+    let hitA=null;
+    for(const a of [Math.abs(dy)>Math.abs(dx)*0.6?Math.sign(dy):0,0,1,-1]){ const n=Math.hypot(ax,a)||1, fx=bc.x+(ax/n)*AIM_LEN, fy=bro.y+20+(a/n)*AIM_LEN; if(fx>hb.x-14&&fx<hb.x+hb.w+14&&fy>hb.y-14&&fy<hb.y+hb.h+14){ hitA=a; break; } }
+    if(hitA!=null){ if((FR()-(st.lastPunch||-99))>=12){ pad.j.punch=true; st.lastPunch=FR(); stats.punches++; pad.d.right=ax>0; pad.d.left=ax<0; pad.d.up=hitA<0; pad.d.down=hitA>0; } }
+    else if(Math.abs(dx)>e.w/2+8){ if(ax>0) pad.d.right=true; else pad.d.left=true; }
+    if(dy>45&&Math.abs(dx)<85&&bro.og&&(FR()-(st.lastHop||-99))>40){ pad.j.jump=true; pad.d.jump=true; st.lastHop=FR(); pad.d.left=dx<0; pad.d.right=dx>0; }   // it is below him: hop at it
+    st.noKerb=true; return true;
   }
   // on its way or standing: a clear shot at the target gets taken (not across you)
   function ranged(){
@@ -810,6 +849,8 @@
     if(st.mode==='escape'&&st.goal!=null&&st.goal>=0){ steerTo(nodeX(st.goal)); if(nodeF(st.goal)<feetOf(bro)-8){ if(bro.og) pad.j.jump=true; pad.d.jump=true; } return; }
     if((st.heat||0)>0.55&&st.ph!=='fly'&&coverHero()) return;
     if((st.mode==='fight'||st.mode==='shield')&&st.ph!=='fly'&&fight()) return;
+    if(SOLO&&st.mode==='fight'&&st.ph!=='fly'&&brawl()) return;
+    if(SOLO&&st.mode==='recover'&&st.target&&!bro.og&&airPunch()) return;
     if(st.target&&st.ph!=='fly') ranged();
     // solo: stuck on one spot with a plan to follow (a ledge the kerb hop cannot make): hop it like a player would, with a held jump and a double jump; after three tries that edge is dropped
     if(SOLO&&st.path&&st.pi<st.path.length&&st.ph==='go'&&!st.beacon){
@@ -848,7 +889,7 @@
     else if(st.ph!=='fly'&&bro.og){ const bc=ctr(bro); for(const e of foes()){ const c=eC(e), dx=c.x-bc.x, gap=Math.abs(dx)-(e.w||30)/2-26;
         if(gap>46||Math.abs(c.y-bc.y)>(e.h||30)/2+50) continue; const closing=(e.vx||0)*Math.sign(-dx)>0.6||e._boss;
         if(closing||gap<10){ st.backDir=dx>0?-1:1; st.backT=8; pad.d.left=dx>0; pad.d.right=dx<0; stats.backoffs=(stats.backoffs|0)+1; break; } } }
-    const far=Math.hypot(p.x-bro.x,p.y-bro.y)>520; if(far&&st.ph!=='fly') pad.d.sprint=true;
+    const far=Math.hypot(p.x-bro.x,p.y-bro.y)>520; if(far&&st.ph!=='fly'&&!SOLO) pad.d.sprint=true;   // (solo: never sprint, the jump arcs are planned at walking speed and his hero is always far away)
     kerb();
   }
   // a wheel stalls on a kerb at a walk: hop it like a player would, and never grind into a wall
