@@ -105,7 +105,7 @@
           const add=(kind==='crystal'||kind==='echo')?50:10;
           if(!e.alive){ e.alive=true; e._permOff=false; e.hp=0; e.shutF=0; e._face=''; }
           e.hp=Math.min(e.mhp||50,(e.hp||0)+add);
-          e._glowF=36;
+          e._glowF=36; e._face='laugh'; e._faceT=40;
           try{ if(typeof sfx==='function') sfx('knowl_pickup'); }catch(err){}
           return;
         }
@@ -290,6 +290,23 @@
     }
     if(s.ground&&Math.abs(s.vx||0)<0.18) s.vx=0;
   }
+  function emberTick(s){
+    const heat=s.heat==null?1:s.heat;
+    s.bits=s.bits||[];
+    if(heat>0.1&&(s.t%2===0)&&s.bits.length<16){
+      const trail=Math.atan2(-(s.vy||0),-(s.vx||0));
+      const up=-Math.PI/2;
+      const a=(s.ground?up:(trail*0.55+up*0.45))+(Math.random()-0.5)*1.3;
+      s.bits.push({a, u:0.1+Math.random()*0.25, life:16+Math.random()*14, max:30, w:0.45+Math.random()*0.9});
+    }
+    for(let i=s.bits.length-1;i>=0;i--){
+      const b=s.bits[i];
+      b.u+=0.045+0.05*heat;
+      b.a+=Math.sin((s.t+i)*0.4)*0.02;
+      b.life--;
+      if(b.life<=0||b.u>1.6) s.bits.splice(i,1);
+    }
+  }
   function pelletTick(){
     for(let i=PELS.length-1;i>=0;i--){
       const s=PELS[i];
@@ -298,6 +315,7 @@
       s.heat=Math.max(0,s.heat-((s.struck||s.ground)?0.008:0.003));
       if(s.cool) for(const id in s.cool){ s.cool[id]--; if(s.cool[id]<=0) delete s.cool[id]; }
       if(s.y>8000||s.t>900){ PELS.splice(i,1); continue; }
+      emberTick(s);
       s.vy=(s.vy||0)+0.22;
       movePellet(s);
       strike(s);
@@ -337,9 +355,10 @@
     }else if(e._cPhase>=2&&e.og&&!(e._hopCd>0)&&dx<80&&dy<120){
       const dir=h.x>=c.x?1:-1;
       e._hop={n:0,dir:dir}; e.vy=-7.6; e.vx=dir*2.4; e.og=false; e._falling=true; e._hopCd=80; e._headAtk=1;
+      e._face='laugh'; e._faceT=32;
     }
     if(!e._cSt&&e._cPhase===3&&(e._spinCd||0)<=0&&dx<340){
-      e._cSt='wind'; e._wind=42; e._cDrive='wind';
+      e._cSt='wind'; e._wind=42; e._cDrive='wind'; e._face='focus'; e._faceT=70;
     }
   }
   function after(e){
@@ -350,6 +369,7 @@
       if(e._wind<=0){
         const dir=h&&h.x>=e.x?1:-1;
         e._cSt='launch'; e._lvx=dir*8.6; e._cDrive='launch'; e._launchT=50;
+        e._face='laugh'; e._faceT=48;
       }
     }else if(e._cSt==='launch'){
       e._launchT=(e._launchT|0)-1;
@@ -367,7 +387,9 @@
     if(e._headAtk&&h&&(e.vy||0)>1.2&&overlap(e,h)){ hurtHero(15,e); e._headAtk=0; e.vy=-3.6; say(e,'mock'); }
     if(e.og) e._headAtk=0;
     if(e._faceT>0) e._faceT--; else if(e._face!=='dead') e._face='';
-    if(threat()&&(e._face!=='hit')){ e._face='scare'; e._faceT=8; }
+    if(threat()&&e._face!=='hit'&&e._face!=='dead'&&!(e._faceT>0)){ e._face='scare'; e._faceT=16; }
+    if(!e._face&&(e._flameT||0)>0){ e._face='scare'; e._faceT=10; }
+    if(!e._face&&(e._lineT||0)>0){ e._face='talk'; e._faceT=8; }
     const f=typeof fr!=='undefined'?fr:0;
     if(h&&h.pt>0){
       if(!e._whiffArm&&!overlap(e,h)){
@@ -472,43 +494,152 @@
       ctx.restore();
     }
   }
+  function flameAt(x,y,ang,len,hot,seed){
+    if(hot<=0.02||len<1||typeof ctx==='undefined') return;
+    const f=typeof fr==='number'?fr:0;
+    const wob=Math.sin(f*0.55+seed)*0.6+Math.sin(f*1.2+seed*1.8)*0.28;
+    const pulse=0.58+0.42*(0.5+0.5*Math.sin(f*0.38+seed));
+    const L=len*Math.max(0.15,hot)*pulse;
+    const nx=Math.cos(ang), ny=Math.sin(ang), px=-ny, py=nx;
+    const w=Math.max(1.4,L*0.34);
+    const x1=x+nx*L*0.45+px*wob*L*0.4, y1=y+ny*L*0.4+py*wob*L*0.4;
+    const x2=x+nx*L+px*wob*L*0.75, y2=y+ny*L*0.92-Math.abs(L)*0.08;
+    function lick(scale,col){
+      ctx.fillStyle=col;
+      ctx.beginPath();
+      ctx.moveTo(x+px*w*scale,y+py*w*scale);
+      ctx.quadraticCurveTo(x1,y1,x2,y2);
+      ctx.quadraticCurveTo(x1-px*wob*w*0.4,y1+2,x-px*w*scale,y-py*w*scale);
+      ctx.closePath(); ctx.fill();
+    }
+    lick(1,'rgba(120,18,6,'+(0.5*hot)+')');
+    lick(0.62,'rgba(255,110,20,'+(0.78*hot)+')');
+    lick(0.28,'rgba(255,236,170,'+(0.9*hot)+')');
+    ctx.fillStyle='rgba(255,160,40,'+(0.8*hot)+')';
+    ctx.beginPath(); ctx.arc(x,y,Math.max(1.2,w*0.38),0,Math.PI*2); ctx.fill();
+    const sp=((f*0.45+seed)%1+1)%1;
+    if(sp<0.4){
+      ctx.fillStyle='rgba(255,220,120,'+(hot*(1-sp))+')';
+      ctx.fillRect(x+nx*L*sp*1.5-1,y+ny*L*sp-L*sp*0.5,2,2);
+    }
+  }
+  function clingShape(sh,hot,seed){
+    if(!sh||hot<=0.02||typeof sx!=='function') return;
+    let n=0;
+    for(let q=0;q<sh.length;q++){
+      const part=sh[q];
+      if(part.k==='c'){
+        const steps=part.r>18?8:5;
+        for(let i=0;i<steps;i++){
+          const a=-Math.PI/2+i/steps*Math.PI*2;
+          const wx=part.x+Math.cos(a)*part.r, wy=part.y+Math.sin(a)*part.r;
+          const ang=Math.atan2(sy(wy+Math.sin(a))-sy(wy), sx(wx+Math.cos(a))-sx(wx));
+          flameAt(sx(wx),sy(wy),ang*0.62-Math.PI/2*0.38,sw(8+(i%3)*5),hot,seed+n);
+          n++;
+        }
+      }else if(part.v&&part.v.length){
+        let cx=0, cy=0;
+        for(let i=0;i<part.v.length;i++){ cx+=part.v[i][0]; cy+=part.v[i][1]; }
+        cx/=part.v.length; cy/=part.v.length;
+        for(let i=0;i<part.v.length;i++){
+          const a=part.v[i], b=part.v[(i+1)%part.v.length];
+          const mx=(a[0]+b[0])/2, my=(a[1]+b[1])/2;
+          let nx=mx-cx, ny=my-cy, d=Math.hypot(nx,ny)||1; nx/=d; ny/=d;
+          const ang=Math.atan2(sy(my+ny)-sy(my), sx(mx+nx)-sx(mx));
+          flameAt(sx(mx),sy(my),ang*0.6-Math.PI/2*0.4,sw(11),hot,seed+n);
+          n++;
+        }
+      }
+    }
+  }
+  function clingWho(who){
+    if(!who||!(who._flameT>0)||typeof sx!=='function') return;
+    const hot=Math.max(0,Math.min(1,who._flameT/180));
+    let sh=null;
+    try{ if(window.MV_SHAPES&&MV_SHAPES.of) sh=MV_SHAPES.of(who); }catch(e){}
+    if(!sh){
+      const x=who.x+(who.w?who.w/2:16), y=who.y+(who.h?who.h/2:28);
+      sh=[{k:'c',x,y,r:who.w?Math.max(who.w,who.h)*0.48:22}];
+    }
+    clingShape(sh,hot,(who.x||0)*0.01);
+  }
+  function clingBlock(w){
+    if(!w||!(w._flameT>0)||typeof sx!=='function') return;
+    const hot=w._flameT/180;
+    const pts=[[w.x,w.y,-1,-1],[w.x+w.w,w.y,1,-1],[w.x,w.y+w.h,-1,1],[w.x+w.w,w.y+w.h,1,1],[w.x+w.w/2,w.y,0,-1],[w.x+w.w/2,w.y+w.h,0,1],[w.x,w.y+w.h/2,-1,0],[w.x+w.w,w.y+w.h/2,1,0]];
+    for(let i=0;i<pts.length;i++){
+      const p=pts[i], ang=Math.atan2(p[3],p[2]);
+      flameAt(sx(p[0]),sy(p[1]),ang*0.55-Math.PI/2*0.45,sw(13),hot,i*1.3+(w.x||0)*0.01);
+    }
+  }
+  function paintOnePellet(s){
+    const x=sx(s.x), y=sy(s.y);
+    const heat=s.heat==null?1:s.heat;
+    const fade=(s.rest||0)>60?Math.max(0,1-((s.rest||0)-60)/80):1;
+    const f=typeof fr==='number'?fr:0;
+    const r=sw(6)*(1+(heat>0.15?0.06*Math.sin(f*0.7+(s.x||0)*0.05):0));
+    const lit=(window.MV_LIGHT&&MV_LIGHT.sample)?MV_LIGHT.sample(x,y):{x:-0.3,y:-0.7,lum:0.8};
+    ctx.save(); ctx.globalAlpha=fade;
+    if(heat>0.08){
+      const trail=Math.atan2(-(s.vy||0),-(s.vx||0.01));
+      const base=s.ground?-Math.PI/2:(trail*0.5-Math.PI/4);
+      for(let i=0;i<7;i++){
+        const a=base+(i-3)*0.42;
+        const along=0.45+0.55*Math.max(0,Math.cos(a-base));
+        flameAt(x+Math.cos(a)*r*0.72,y+Math.sin(a)*r*0.72,a,sw(6+heat*12)*along,Math.max(0.4,heat),s.t*0.2+i);
+      }
+      const bits=s.bits||[];
+      for(let i=0;i<bits.length;i++){
+        const b=bits[i], k=Math.max(0,b.life/b.max);
+        const dist=r*(0.85+b.u*2.2);
+        flameAt(x+Math.cos(b.a)*dist,y+Math.sin(b.a)*dist-b.u*sw(3),b.a*0.35-Math.PI/2*0.65,sw(7)*k*b.w,heat*k,b.a*5+i);
+      }
+    }
+    const gr=ctx.createRadialGradient(x+lit.x*r*0.45,y+lit.y*r*0.45,r*0.08,x,y,r);
+    if(heat<=0.08){ gr.addColorStop(0,'#e4e4e8'); gr.addColorStop(1,'#3a3a40'); }
+    else if(heat>0.45){ gr.addColorStop(0,'#fff8e0'); gr.addColorStop(0.4,'#ff8a1c'); gr.addColorStop(1,'#6a1408'); }
+    else { gr.addColorStop(0,'#ffe0a0'); gr.addColorStop(0.5,'#c45a12'); gr.addColorStop(1,'#3a140c'); }
+    ctx.fillStyle=gr; ctx.beginPath(); ctx.arc(x,y,r,0,Math.PI*2); ctx.fill();
+    ctx.restore();
+    if(heat>0.2&&window.MV_LIGHT) MV_LIGHT.extra.push({x:x,y:y,f:0.9*heat,R:sw(90),warm:1});
+  }
   let drawn=-1;
   function paintPels(){
     const f=typeof fr!=='undefined'?fr:0;
     if(drawn===f) return; drawn=f;
     if(typeof ctx==='undefined'||typeof sx!=='function') return;
-    for(let i=0;i<PELS.length;i++){
-      const s=PELS[i], x=sx(s.x), y=sy(s.y);
-      const heat=s.heat==null?1:s.heat;
-      const fade=(s.rest||0)>60?Math.max(0,1-((s.rest||0)-60)/80):1;
-      const r=sw(6);
-      const lit=(window.MV_LIGHT&&MV_LIGHT.sample)?MV_LIGHT.sample(x,y):{x:-0.3,y:-0.7,lum:0.8};
-      const gr=ctx.createRadialGradient(x+lit.x*r*0.45,y+lit.y*r*0.45,r*0.1,x,y,r);
-      if(heat<=0.08){ gr.addColorStop(0,'#d0d0d4'); gr.addColorStop(1,'#3a3a40'); }
-      else if(heat>0.45){ gr.addColorStop(0,'#fff6d0'); gr.addColorStop(0.45,'#ff7a18'); gr.addColorStop(1,'#6a1408'); }
-      else { gr.addColorStop(0,'#ffe0a0'); gr.addColorStop(0.5,'#c45a12'); gr.addColorStop(1,'#3a140c'); }
-      ctx.save(); ctx.globalAlpha=fade;
-      ctx.fillStyle=gr; ctx.beginPath(); ctx.arc(x,y,r,0,Math.PI*2); ctx.fill();
-      ctx.restore();
-      if(heat>0.2&&window.MV_LIGHT) MV_LIGHT.extra.push({x:x,y:y,f:0.9*heat,R:sw(78),warm:1});
-    }
-    const h=hero();
-    if(h&&h._flameT>0){
-      const x=sx(h.x+16), y=sy(h.y+18), R=sw(12);
-      const g=ctx.createRadialGradient(x,y-R*0.3,1,x,y,R);
-      g.addColorStop(0,'rgba(255,230,140,0.9)'); g.addColorStop(0.5,'rgba(255,90,20,0.55)'); g.addColorStop(1,'rgba(255,40,0,0)');
-      ctx.fillStyle=g; ctx.beginPath(); ctx.arc(x,y,R,0,Math.PI*2); ctx.fill();
-    }
+    for(let i=0;i<PELS.length;i++) paintOnePellet(PELS[i]);
   }
   if(typeof window.drawEnemy==='function'&&!window.drawEnemy._circleMind){
     const draw=window.drawEnemy;
     window.drawEnemy=function(e){
       const r=draw.apply(this,arguments);
       if(e&&e._ai==='circle') paint(e);
+      if(e&&e._flameT>0) clingWho(e);
       try{ paintPels(); }catch(err){}
       return r;
     };
     window.drawEnemy._circleMind=true;
+  }
+  if(typeof window.drawCharacter==='function'&&!window.drawCharacter._circleFire){
+    const draw=window.drawCharacter;
+    const wrapped=function(){
+      const r=draw.apply(this,arguments);
+      try{ clingWho(typeof p!=='undefined'?p:null); }catch(err){}
+      return r;
+    };
+    wrapped._circleFire=true;
+    window.drawCharacter=wrapped;
+  }
+  if(typeof window.drawBreakWall==='function'&&!window.drawBreakWall._circleFire){
+    const draw=window.drawBreakWall;
+    const wrapped=function(bw){
+      const r=draw.apply(this,arguments);
+      try{ clingBlock(bw); }catch(err){}
+      return r;
+    };
+    wrapped._circleFire=true;
+    window.drawBreakWall=wrapped;
   }
   window.MV_CIRCLE={pellets:PELS, phase:phaseOf, tone:tone};
 })();

@@ -1227,30 +1227,85 @@
       g.beginPath(); g.moveTo(-s*0.17,-s*0.02); g.lineTo(-s*0.04,s*0.06); g.moveTo(s*0.17,-s*0.02); g.lineTo(s*0.04,s*0.06); g.stroke();
       if(!off){ g.beginPath(); g.arc(-s*0.09+ex,s*0.12+ey,s*0.03,0,Math.PI*2); g.arc(s*0.09+ex,s*0.12+ey,s*0.03,0,Math.PI*2); g.fill(); }
       g.beginPath(); g.moveTo(-s*0.07,s*0.3); g.lineTo(0,s*0.24); g.lineTo(s*0.07,s*0.3); g.stroke();
-    }else{                                            // Enemy A: its own ink face. One dot, one wave. Mood only changes those.
+    }else{                                            // Enemy A: one ink eye, one mouth. The mood moves them.
       const mood=(foe&&foe._face)||'';
       const hurt=foe&&foe.alive&&foe.mhp?Math.max(0,Math.min(1,1-foe.hp/foe.mhp)):0;
-      const angry=!off&&mood!=='laugh'&&mood!=='scare'&&(hurt>0.55||(foe&&foe._cPhase===3));
+      const angry=!off&&mood!=='laugh'&&mood!=='scare'&&mood!=='talk'&&mood!=='focus'&&(hurt>0.55||(foe&&foe._cPhase===3)||mood==='angry');
+      const f=typeof fr==='number'?fr:0;
+      const seed=foe?((foe.x|0)*0.017):0;
+      const talk=mood==='talk'||!!(foe&&foe._lineT>0&&!mood);
       g.lineWidth=Math.max(2,s*0.07);
+      g.save();
+      g.translate(Math.sin(f*0.23+seed)*s*0.012, Math.sin(f*0.17+seed)*s*0.018);
       if(off||mood==='dead'){
+        const wob=Math.sin(f*0.08)*s*0.02;
         g.beginPath();
-        g.moveTo(-s*0.24,-s*0.28); g.lineTo(-s*0.08,-s*0.12); g.moveTo(-s*0.24,-s*0.12); g.lineTo(-s*0.08,-s*0.28);
-        g.moveTo(s*0.08,-s*0.28); g.lineTo(s*0.24,-s*0.12); g.moveTo(s*0.08,-s*0.12); g.lineTo(s*0.24,-s*0.28);
+        g.moveTo(-s*0.24+wob,-s*0.28); g.lineTo(-s*0.08+wob,-s*0.12); g.moveTo(-s*0.24+wob,-s*0.12); g.lineTo(-s*0.08+wob,-s*0.28);
+        g.moveTo(s*0.08-wob,-s*0.28); g.lineTo(s*0.24-wob,-s*0.12); g.moveTo(s*0.08-wob,-s*0.12); g.lineTo(s*0.24-wob,-s*0.28);
         g.stroke();
-        g.beginPath(); g.arc(0,s*0.22,s*0.12,0.15*Math.PI,0.85*Math.PI); g.stroke();
+        g.beginPath(); g.arc(0,s*0.24+Math.sin(f*0.1)*s*0.02,s*0.12,0.12*Math.PI,0.88*Math.PI); g.stroke();
       }else if(mood==='hit'){
-        g.save(); g.translate(ex,-s*0.16+ey); g.rotate(fr*0.45);
-        g.beginPath(); g.arc(0,0,s*0.08,0.15,Math.PI*1.35); g.stroke(); g.restore();
-        g.beginPath(); g.arc(0,s*0.16,s*0.08,0.2*Math.PI,0.8*Math.PI); g.stroke();
+        const shake=Math.sin(f*1.3)*s*0.03;
+        g.save(); g.translate(ex+shake,-s*0.16+ey); g.rotate(f*0.55);
+        g.beginPath(); g.arc(0,0,s*(0.07+0.02*Math.sin(f*0.7)),0.1,Math.PI*1.7); g.stroke();
+        g.beginPath(); g.arc(0,0,s*0.03,0,Math.PI*2); g.stroke();
+        g.restore();
+        const oo=0.7+0.3*Math.sin(f*0.5);
+        g.beginPath(); g.ellipse(0,s*0.16,s*0.07*oo,s*0.09*oo,0,0,Math.PI*2); g.stroke();
       }else{
-        const amp=mood==='scare'?0.02:mood==='laugh'?0.22:angry?0.07:0.13;
-        const flip=angry?-1:1, spd=angry?0.28:0.15;
+        const blink=!angry&&mood!=='scare'&&mood!=='focus'&&((f+Math.abs(foe&&foe.y|0))%156)<7;
+        const browY=mood==='scare'?-s*0.42:mood==='focus'?-s*0.30:angry?-s*0.28:-s*0.36;
+        const tilt=mood==='scare'?-0.45:mood==='focus'?0.15:angry?0.55:Math.sin(f*0.07+seed)*0.12;
+        g.save();
+        g.translate(s*0.08+ex*0.6, browY+ey*0.25);
+        g.rotate(tilt+Math.sin(f*(mood==='scare'?0.45:0.16)+seed)*0.08);
         g.beginPath();
-        for(let i=0;i<=24;i++){ const x=-s*0.34+s*0.68*i/24, y=s*0.08+flip*Math.sin(i/24*Math.PI*2+fr*spd)*s*amp; i?g.lineTo(x,y):g.moveTo(x,y); }
+        g.moveTo(-s*0.16,0);
+        g.quadraticCurveTo(0, mood==='scare'?-s*0.1:angry?s*0.07:s*0.015, s*0.18, angry?s*0.05:0);
         g.stroke();
-        const er=mood==='scare'?s*0.09:s*0.06, ey2=(mood==='scare'?-s*0.24:-s*0.18)+ey;
-        g.beginPath(); g.arc(s*0.12+ex,ey2,er,0,Math.PI*2); g.fill();
+        g.restore();
+        const open=mood==='laugh'?(0.65+0.35*Math.sin(f*0.48)):
+          mood==='scare'?(0.25+0.2*Math.sin(f*0.9)):
+          mood==='focus'?(0.2+0.08*Math.sin(f*0.3)):
+          talk?(0.25+0.75*Math.abs(Math.sin(f*0.62))):
+          angry?(0.4+0.2*Math.sin(f*0.55)):
+          (0.55+0.25*Math.sin(f*0.2+seed));
+        const amp=(mood==='scare'?0.05:mood==='laugh'?0.24:mood==='focus'?0.03:angry?0.08:talk?0.14:0.15)*open;
+        const flip=angry?-1:1;
+        const waves=angry?2:1;
+        g.beginPath();
+        for(let i=0;i<=28;i++){
+          const u=i/28, x=-s*0.36+s*0.72*u;
+          const smile=mood==='laugh'?Math.sin(u*Math.PI)*s*0.12*open:mood==='scare'?-Math.sin(u*Math.PI)*s*0.04:0;
+          const y=s*(mood==='laugh'?0.02:0.08)+smile+flip*Math.sin(u*Math.PI*waves+f*(angry?0.4:talk?0.5:0.16))*s*amp;
+          i?g.lineTo(x,y):g.moveTo(x,y);
+        }
+        g.stroke();
+        if(mood==='laugh'&&open>0.72){
+          g.save(); g.globalAlpha=0.45;
+          g.beginPath(); g.ellipse(0,s*0.16,s*0.11*open,s*0.055*open,0,0,Math.PI*2); g.fill();
+          g.restore();
+        }
+        const er=blink?s*0.015:(mood==='scare'?s*(0.1+0.025*Math.sin(f*0.5)):mood==='focus'?s*0.035:angry?s*0.04:mood==='laugh'?s*0.042:s*0.062);
+        const ey2=(mood==='scare'?-s*0.2:mood==='laugh'?-s*0.12:mood==='focus'?-s*0.16:-s*0.18)+ey+Math.sin(f*0.2+seed)*s*0.008;
+        const ex2=s*0.06+ex*1.6;
+        if(blink){
+          g.beginPath(); g.moveTo(ex2-s*0.09,ey2); g.quadraticCurveTo(ex2,ey2+s*0.03,ex2+s*0.09,ey2); g.stroke();
+        }else{
+          g.beginPath(); g.ellipse(ex2,ey2,er*(angry||mood==='focus'?1.15:1),er*(angry?0.5:mood==='focus'?0.45:mood==='laugh'?0.7:1),0,0,Math.PI*2); g.fill();
+          if(er>s*0.03){
+            const ink=g.fillStyle;
+            g.fillStyle='rgba(255,255,255,0.9)';
+            g.beginPath(); g.arc(ex2-er*0.32,ey2-er*0.32,Math.max(1.1,er*0.28),0,Math.PI*2); g.fill();
+            g.fillStyle=ink;
+          }
+        }
+        if(mood==='scare'){
+          const drip=((f*0.35)%28)/28;
+          g.beginPath(); g.arc(-s*0.24,-s*0.02+drip*s*0.34,s*0.028,0,Math.PI*2); g.fill();
+        }
       }
+      g.restore();
     }
   }
   function drawAi(e){
@@ -1313,9 +1368,12 @@
       ctx.fillStyle='rgba(0,0,0,0.12)'; ctx.fillRect(-s/2,s*0.28,s,s*0.3);
     }
     ctx.restore();
-    { const rot=(e._ai==='circle'?(e.roll||0):0)+(piv?e.ang:(!piv&&e.ang&&e._ai!=='circle'?e.ang:0))+(!piv&&e.og&&e._ai!=='circle'?(e.gAng||0):0);
+    { const spin=e._ai==='circle'?(e.roll||0):0;
+      if(spin) ctx.rotate(-spin);                         // the ball rolls; the face stays up so the mood can be read
+      const rot=spin?0:((piv?e.ang:(!piv&&e.ang&&e._ai!=='circle'?e.ang:0))+(!piv&&e.og&&e._ai!=='circle'?(e.gAng||0):0));
       const lk=e.look||{x:0,y:0}, cr=Math.cos(-rot), sr=Math.sin(-rot);
-      if(!(e.alive&&window.MV_CONSOLE&&MV_CONSOLE.mode==='gore')) inkFace(ctx,s,e._ai,ink,off,off?0:lk.x*cr-lk.y*sr,off?0:lk.x*sr+lk.y*cr,rot,e); }   // (build 411) in GORE the mad face (gore_metal) replaces it, not stacked on it
+      if(!(e.alive&&window.MV_CONSOLE&&MV_CONSOLE.mode==='gore')) inkFace(ctx,s,e._ai,ink,off,off?0:lk.x*cr-lk.y*sr,off?0:lk.x*sr+lk.y*cr,rot,e);   // (build 411) in GORE the mad face (gore_metal) replaces it, not stacked on it
+      if(spin) ctx.rotate(spin); }
     if(e._iso){ ctx.strokeStyle='rgba(255,160,70,'+(0.55+0.2*Math.sin(fr*0.12))+')'; ctx.lineWidth=Math.max(3,s*0.07); ctx.save(); ctx.scale(1.12,1.12); shape(); ctx.stroke(); ctx.restore(); }
     ctx.restore();
   }
