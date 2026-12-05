@@ -31,9 +31,16 @@
 //  are simulated with P2's exact jump law, so the pad replays them for real.
 //  Goals: a formation spot near you (not on you, out of your line of fire, its
 //  own line), fights (target pick, standoff punches, TRS from range, dodging
-//  shots, frags and falling foes), knowls and loose jacks it can use, helping you
+//  shots, frags and falling foes), unlocking Knowl seeds and crystals from their
+//  spawn spots and leaving them for you, loose jacks it can use, helping you
 //  break the block you are punching, its own Isolator, giving way, guarding you
 //  while you are down. Debug overlay: ?aibro=dbg or Shift+9. Old ghost: ?aibro=0.
+//
+//  Paulo, 2026-12-05: off the screen for 3 seconds, it pops back in beside you.
+//  Its walk does not shimmy left and right. It knows the map cell it stands on.
+//  It frees seeds and crystals and leaves them as a hint. The lower your HP, the
+//  harder it fights and the more it steps in to shield you. Shutdown, lives and
+//  continues are the same rules as yours.
 // ============================================================
 (function(){
   'use strict';
@@ -42,7 +49,7 @@
   const OFF=/[?&]aibro=0/.test(Q);
   let DBG=/[?&]aibro=dbg/.test(Q)||(()=>{ try{ return localStorage.getItem('mv2.aibro.dbg')==='1'; }catch(e){ return false; } })();
   const HW=17, BH=86, LIVES=3;
-  const stats={spawns:0, reboots:0, rejoins:0, deaths:0, hits:0, dmg:0, kills:0, knowls:0, items:0, punches:0, shots:0, jumps:0, dodges:0, plans:0, planFail:0, maxExp:0, edgeSims:0, giveWay:0, helps:0, bySrc:{}, deathBy:{}};
+  const stats={spawns:0, reboots:0, rejoins:0, pops:0, deaths:0, hits:0, dmg:0, kills:0, knowls:0, unlocks:0, items:0, punches:0, shots:0, jumps:0, dodges:0, plans:0, planFail:0, maxExp:0, edgeSims:0, giveWay:0, helps:0, shields:0, bySrc:{}, deathBy:{}};
   const events=[];   // {fr,k,x0,y0,x1,y1}: every legal position change that is not movement
   const st={lives:LIVES, out:false, outStage:null, item:-1, iso:false, isoStage:null, stage:null, beacon:null, mode:'idle', goal:null, path:null, why:''};
   let bro=null;
@@ -276,7 +283,10 @@
     if(k==='rejoin'&&wetBody(x+SW/2,y+FEET_OFF)){ st.beacon=null; st.lostT=600; return false; }   // the spot went under: try again in a moment
     const nb=fresh(x,y); nb.hero=bro?bro.hero:otherHero(); nb.item=keep; nb.inv=90; nb._ownMask=bro?(bro._ownMask|0):0;
     warp(k,x,y); bro=nb; p2=bro; st.beacon=null; st.path=null; st.search=null;
-    if(k==='reboot') stats.reboots++; else stats.rejoins++;
+    if(k==='pop'){ nb._pop=18; nb.inv=Math.max(nb.inv||0,36); stats.pops++;
+      try{ for(let i=0;i<14;i++){ const a=Math.random()*6.2832, sp=1.1+Math.random()*2.6;
+        PFXS.push({x:x+SW/2,y:y+FEET_OFF-18,vx:Math.cos(a)*sp,vy:Math.sin(a)*sp-1.6,life:16+i%5,maxLife:18,r:1.6+Math.random()*1.4,col:nb.hero==='venture'?'#ffd0dc':'#ead6ff'}); } }catch(e){} }
+    if(k==='reboot') stats.reboots++; else if(k==='pop'){} else stats.rejoins++;
     st.lost=0; st.bestD=1e9; st.lostT=0;
     return false;
   }
@@ -341,10 +351,12 @@
   const eC=e=>({x:e.x+e.w/2, y:e.y+e.h/2});
   function clear(x0,y0,x1,y1){ if(typeof gridRayHit!=='function') return true; return !gridRayHit(x0,y0,x1,y1); }
   function pickTarget(){
-    const pc=ctr(p), bc=ctr(bro); let best=null, bs=1e9;
+    const pc=ctr(p), bc=ctr(bro), heat=st.heat||0, reach=300+heat*340;
+    let best=null, bs=1e9;
     for(const e of foes()){ const c=eC(e), dp=Math.hypot(c.x-pc.x,c.y-pc.y), db=Math.hypot(c.x-bc.x,c.y-bc.y);
-      if(dp>420&&db>320) continue; if(dp>560) continue;   // never fight on while you walk away if(Math.abs(c.y-bc.y)>260&&Math.abs(c.y-pc.y)>220) continue;
-      let s=db+0.6*dp; if(e===st.target) s-=80; if(e._boss) s+=120; if(!clear(bc.x,bc.y,c.x,c.y)) s+=160;
+      if(dp>reach&&db>300) continue; if(dp>680) continue;
+      if(Math.abs(c.y-bc.y)>300&&Math.abs(c.y-pc.y)>260) continue;
+      let s=db*(1-0.4*heat)+dp*(0.75-0.5*heat); if(e===st.target) s-=80; if(e._boss) s+=90-heat*40; if(!clear(bc.x,bc.y,c.x,c.y)) s+=160;
       if(s<bs){ bs=s; best=e; } }
     return best;
   }
@@ -370,17 +382,16 @@
       if(!moving&&threat&&side===threat) s-=35;                                  // cover the side the danger is on
       if(!moving&&!threat&&st.side&&side===st.side) s-=25;
       if(side===(p.fc?1:-1)&&Math.abs(fy-pf)<60&&d<340) s+=55;                   // not in your line of fire
-      if(k===st.fk) s-=30;
+      if(k===st.fk) s-=90;   // stay on the spot it already chose, so it does not pace left and right
       s+=Math.hypot(x-(bro.x+SW/2),fy-feetOf(bro))*0.06;
       if(s<bs){ bs=s; best=k; } }
     if(best>=0){ st.fk=best; st.side=Math.sign(nodeX(best)-px)||1; }
     return best;
   }
+  // Seeds and crystals stay for the hero. The brother only walks loose jacks and its own Isolator.
   function knowlGoal(){
-    if(typeof KDROP==='undefined') return -1; const bc=ctr(bro), pc=ctr(p); let best=null, bd=1e9;
+    const bc=ctr(bro); let best=null, bd=1e9;
     st.skip=st.skip||new Map();
-    for(const k of KDROP){ if(!k||k.got||k._anchored||k._carried||k._fly) continue; if((st.skip.get(k)||0)>FR()) continue;
-      const d=Math.hypot(k.x-bc.x,k.y-bc.y); if(d>340||Math.hypot(k.x-pc.x,k.y-pc.y)>620) continue; if(d<bd){ bd=d; best=k; } }
     if(typeof ITEM_DROPS!=='undefined') for(const dd of ITEM_DROPS){ if(!dd||dd.got) continue; const loose=B.crateLoose?B.crateLoose(dd):[];
       for(const it of loose){ if(!it||it.taken||(st.skip.get(it)||0)>FR()) continue; const d=Math.hypot(it.x-bc.x,it.y-bc.y); if(d>360) continue; if(d<bd){ bd=d; best=it; } } }
     const iso=B.isoPickup; if(iso&&!bro._hasIso&&!iso.got&&(st.skip.get(iso)||0)<=FR()){ const d=Math.hypot(iso.x-bc.x,iso.y-bc.y); if(d<560&&d<bd+200){ bd=d; best=iso; } }
@@ -396,26 +407,78 @@
     if(st.help&&(st.help.w.hp<=0||FR()>st.help.until)) st.help=null;
     return st.help?st.help.w:null;
   }
+  // An anchored seed or crystal near the pair: stand beside it (hero's path stays open) and free it.
+  function knowlUnlockGoal(){
+    if(typeof KDROP==='undefined') return -1;
+    st.skip=st.skip||new Map();
+    const bc=ctr(bro), pc=ctr(p); let best=null, bd=1e9;
+    for(const k of KDROP){
+      if(!k||k.got||k._carried||!k._anchored) continue;
+      if((st.skip.get(k)||0)>FR()) continue;
+      const db=Math.hypot(k.x-bc.x,k.y-bc.y), dp=Math.hypot(k.x-pc.x,k.y-pc.y);
+      if(dp>760&&db>480) continue;
+      let s=db*0.65+dp*0.45;
+      if(st.here>=0){ const n=nodeBelow(k.x,k.y-8,220); if(n>=0) s+=Math.hypot(nodeX(n)-nodeX(st.here),nodeF(n)-nodeF(st.here))*0.12; }
+      if(s<bd){ bd=s; best=k; }
+    }
+    if(!best){ st.unlock=null; return -1; }
+    if(st._unlockK!==best){ st._unlockK=best; st._unlockT=FR(); }
+    else if(FR()-(st._unlockT||0)>420){ st.skip.set(best,FR()+900); st.unlock=null; return -1; }
+    st.unlock=best;
+    const heroSide=Math.sign((p.x+SW/2)-best.x)||-1;
+    const spot=nodeAt(best.x+(-heroSide||1)*(T()*0.9), best.y+24, 2);
+    if(spot<0){ st.skip.set(best,FR()+600); st.unlock=null; return -1; }
+    return spot;
+  }
+  function freeKnowl(){
+    const k=st.unlock; if(!k||k.got||!k._anchored||!B.detachKnowl||!bro.og) return false;
+    const dx=k.x-(bro.x+SW/2), dy=(k.y-8)-(bro.y+28);
+    if(Math.hypot(dx,dy)>88) return false;
+    const away=Math.sign(dx)||1;
+    B.detachKnowl(k, away*0.28, -0.9);
+    k._hintFr=FR(); st.hint=k; stats.unlocks++;
+    st.unlock=null;
+    const back=nodeAt((bro.x+SW/2)-away*T()*1.35, feetOf(bro), 2);
+    if(back>=0){ st.goal=back; st.mode='follow'; plan(); }
+    return true;
+  }
+  function shieldSpot(){
+    if(!st.target) return -1;
+    const c=eC(st.target), px=p.x+SW/2, pf=p.y+FEET_OFF, t=0.32+0.42*Math.min(1,st.heat||0);
+    return nodeAt(px+(c.x-px)*t, pf+(c.y-pf)*0.2, 3);
+  }
 
   // ── the brain ────────────────────────────────────────────────────────
   function think(){
     const bc=ctr(bro), pc=ctr(p), dP=Math.hypot(pc.x-bc.x,pc.y-bc.y);
+    st.here=nodeAt(bro.x+SW/2, feetOf(bro), 2);   // the map cell under its feet
+    const hp=p.hp/(p.maxHp||100);
+    st.heat=1-Math.max(0, Math.min(1, hp));
     st.target=pickTarget();
-    const hpLow=bro.hp<(bro.maxHp||100)*0.4;
+    const broHurt=bro.hp<(bro.maxHp||100)*(st.heat>0.55?0.12:0.28);
+    const nearHero=st.target&&Math.hypot(eC(st.target).x-pc.x, eC(st.target).y-pc.y)<240;
     let goalK=-1, mode='follow';
     if(water(bc.x,feetOf(bro)-50)&&!bro._hasIso){ mode='escape'; goalK=nearestDry(); }
-    else if(st.target&&!hpLow){ mode='fight'; }
-    if(mode!=='escape'&&mode!=='fight'){ const w=wallGoal(); if(w){ mode='help'; const side=Math.sign(bc.x-(w.x+w.w/2))||(-Math.sign(pc.x-(w.x+w.w/2)))||1; goalK=nodeAt(w.x+w.w/2+side*(w.w/2+36),w.y+w.h,3); if(goalK<0) mode='follow'; } }
-    if(mode==='follow'&&dP<520){ const k=knowlGoal(); if(k>=0){ mode='collect'; goalK=k; } }
-    if(mode==='fight'){ const c=eC(st.target), side=Math.sign(bc.x-c.x)||1; goalK=nodeBelow(c.x+side*(st.target.w/2+(_itemUnlocked(0)?180:60)),st.target.y,260); if(goalK<0) goalK=nodeAt(c.x+side*80,st.target.y+st.target.h,3); if(hpLow) goalK=formation(); }
+    else if(st.target&&!broHurt&&(st.heat>0.22||nearHero)){ mode=st.heat>0.62?'shield':'fight'; }
+    if(mode!=='escape'&&mode!=='fight'&&mode!=='shield'&&st.heat<0.45){ const w=wallGoal(); if(w){ mode='help'; const side=Math.sign(bc.x-(w.x+w.w/2))||(-Math.sign(pc.x-(w.x+w.w/2)))||1; goalK=nodeAt(w.x+w.w/2+side*(w.w/2+36),w.y+w.h,3); if(goalK<0) mode='follow'; } }
+    if(mode==='follow'&&st.heat<0.55){
+      const u=knowlUnlockGoal();
+      if(u>=0){ mode='unlock'; goalK=u; }
+      else if(dP<520){ const k=knowlGoal(); if(k>=0){ mode='collect'; goalK=k; } }
+    }
+    if(mode==='shield') goalK=shieldSpot();
+    if((mode==='fight'||mode==='shield')&&(goalK==null||goalK<0)&&st.target){
+      const c=eC(st.target), side=Math.sign(bc.x-c.x)||1;
+      const close=st.heat>0.5?52:(_itemUnlocked(0)?180:60);
+      goalK=nodeBelow(c.x+side*(st.target.w/2+close), st.target.y, 260);
+      if(goalK<0) goalK=nodeAt(c.x+side*80, st.target.y+st.target.h, 3);
+    }
     if(goalK<0) goalK=formation();
-    // give way: you're right behind it, heading through
     const gap=pc.x-bc.x;
-    if(Math.abs(gap)<90&&Math.abs(pc.y-bc.y)<50&&Math.abs(p.vx||0)>3&&Math.sign(p.vx)===-Math.sign(gap||1)&&mode!=='fight'){ const k=nodeAt(bc.x+Math.sign(p.vx)*150,feetOf(bro),2); if(k>=0){ goalK=k; mode='giveway'; if(st.mode!=='giveway') stats.giveWay++; } }
-    if(typeof _shutdownTimer!=='undefined'&&_shutdownTimer>0&&mode==='follow') mode='guard';
+    if(Math.abs(gap)<90&&Math.abs(pc.y-bc.y)<50&&Math.abs(p.vx||0)>3&&Math.sign(p.vx)===-Math.sign(gap||1)&&mode!=='fight'&&mode!=='shield'){ const k=nodeAt(bc.x+Math.sign(p.vx)*150,feetOf(bro),2); if(k>=0){ goalK=k; mode='giveway'; if(st.mode!=='giveway') stats.giveWay++; } }
+    if(typeof _shutdownTimer!=='undefined'&&_shutdownTimer>0&&(mode==='follow'||mode==='unlock')) mode='guard';
     st.mode=mode;
     if(goalK>=0&&goalK!==st.goal){ const old=st.goal; st.goal=goalK; if(old==null||old<0||Math.abs(KC(old)-KC(goalK))>1||KR(old)!==KR(goalK)) plan(); }
-    // lost: far from you and not getting closer
     if(dP<st.bestD-48){ st.bestD=dP; st.lostT=0; } else st.lostT=(st.lostT||0)+10;
     if(dP<500){ st.bestD=dP; st.lostT=0; }
   }
@@ -435,9 +498,20 @@
 
   // ── execution: the pad replays the plan ──────────────────────────────
   function steerTo(tx,soft){
-    const dx=tx-(bro.x+SW/2), want=Math.max(-VMAX(),Math.min(VMAX(),dx*(soft?0.12:0.2)));
-    if(bro.vx<want-0.35){ pad.d.right=true; } else if(bro.vx>want+0.35){ pad.d.left=true; }
-    return Math.abs(dx);
+    const dx=tx-(bro.x+SW/2), adx=Math.abs(dx);
+    // Close enough, and already slow: stand. A tight velocity chase shimmies left and right.
+    if(adx<16&&Math.abs(bro.vx||0)<1.35){ st.flipN=0; return adx; }
+    const gain=soft||adx<72?0.07:0.15;
+    const want=Math.max(-VMAX(),Math.min(VMAX(),dx*gain));
+    let dir=0;
+    if(bro.vx<want-1.05) dir=1; else if(bro.vx>want+1.05) dir=-1;
+    if(dir&&st.holdDir&&dir!==st.holdDir){
+      st.flipN=(st.flipN||0)+1;
+      if(st.flipN<8&&adx<96) dir=st.holdDir;
+      else { st.holdDir=dir; st.flipN=0; }
+    } else { st.flipN=0; if(dir) st.holdDir=dir; }
+    if(dir>0) pad.d.right=true; else if(dir<0) pad.d.left=true;
+    return adx;
   }
   function runPath(){
     const P=st.path; if(!P||st.pi>=P.length){ return false; }
@@ -490,7 +564,8 @@
     const fx=bc.x+(ax/(Math.hypot(ax,ay)||1))*AIM_LEN, fy=bro.y+20+(ay/(Math.hypot(ax,ay)||1))*AIM_LEN;
     const hb=typeof _enemyItemHB==='function'?_enemyItemHB(e):e;
     const reach=fx>hb.x-14&&fx<hb.x+hb.w+14&&fy>hb.y-14&&fy<hb.y+hb.h+14;
-    if(reach&&(FR()-(st.lastPunch||-99))>=13){ pad.j.punch=true; st.lastPunch=FR(); stats.punches++;
+    const punchEvery=Math.max(8, 16-Math.round((st.heat||0)*8));
+    if(reach&&(FR()-(st.lastPunch||-99))>=punchEvery){ pad.j.punch=true; st.lastPunch=FR(); stats.punches++;
       pad.d.right=ax>0; pad.d.left=ax<0; pad.d.up=ay<0; pad.d.down=ay>0; }
     else if(!reach&&Math.abs(dx)>140&&_itemUnlocked(0)&&clear(bc.x,bc.y,c.x,c.y)&&!(Math.abs(p.x-bro.x)<Math.abs(dx)&&Math.sign(p.x-bro.x)===Math.sign(dx)&&Math.abs(p.y-bro.y)<60)){
       if(bro.item!==0){ if((FR()&1)===0) pad.j.use=true; }
@@ -514,12 +589,28 @@
     const bc=ctr(bro), dx=(w.x+w.w/2)-bc.x; if(Math.abs(dx)>w.w/2+AIM_LEN+16||Math.abs((w.y+w.h/2)-(bro.y+20))>w.h/2+30) return;
     if((FR()-(st.lastPunch||-99))>=14){ pad.j.punch=true; pad.d.right=dx>0; pad.d.left=dx<0; st.lastPunch=FR(); stats.punches++; stats.helps++; }
   }
+  // A shot about to hit the hero: step onto the line, harder the lower his HP is.
+  function coverHero(){
+    if((st.heat||0)<0.3||!bro.og||st.ph==='fly') return false;
+    if(Math.abs(feetOf(bro)-feetOf(p))>72) return false;
+    const pc=ctr(p), list=[];
+    if(typeof ESHOTS!=='undefined') for(const s of ESHOTS) if(s&&!s.deflected) list.push(s);
+    for(const q of (B.frags||[])) if(q&&!q.dud&&!q.settle&&!q.cold) list.push(q);
+    for(const o of list){
+      const vx=o.vx||0, vy=o.vy||0; if(!vx&&!vy) continue;
+      let x=o.x, y=o.y, hit=false, hx=pc.x;
+      for(let t=0;t<16;t++){ x+=vx; y+=vy; if(Math.abs(x-pc.x)<32&&Math.abs(y-pc.y)<48){ hit=true; hx=x; break; } }
+      if(!hit) continue;
+      const ix=(pc.x+hx)*0.5;
+      if(Math.abs(ix-(bro.x+SW/2))<150){ steerTo(ix); stats.shields++; st.mode='shield'; return true; }
+    }
+    return false;
+  }
   function drive(){
     padClear();
     if(bro._down||st.freeze) return;
     let t0=performance.now(); if((FR()%10)===0){ think(); prof('think',t0); }
     t0=performance.now(); searchTick(); prof('search',t0);
-    // reflexes first: a shot, a frag or a falling foe on its way in
     const inc=bro.og?incoming():null;
     if(inc&&inc.t<14&&st.ph!=='fly'){
       stats.dodges++;
@@ -527,19 +618,21 @@
       else if(inc.low||!(bro.crouchAmt<0.5)){ st.path=null; st.ph='fly'; st.path=[{k:'j',from:-1,to:-1,s:{dir:-inc.dir,dirF:8,hold:14,dj:0},f:30}]; st.pi=0; st.ff=0; st.ss={djF:-1,og:true,vy:0}; }
       else pad.d.down=true;
     }
-    if(st.mode==='escape'&&st.goal!=null&&st.goal>=0){ steerTo(nodeX(st.goal)); if(nodeF(st.goal)<feetOf(bro)-8){ if(bro.og) pad.j.jump=true; pad.d.jump=true; } return; }   // out of the water: swim / hop for the dry spot
-    if(st.mode==='fight'&&st.ph!=='fly'&&fight()) return;
+    if(st.mode==='escape'&&st.goal!=null&&st.goal>=0){ steerTo(nodeX(st.goal)); if(nodeF(st.goal)<feetOf(bro)-8){ if(bro.og) pad.j.jump=true; pad.d.jump=true; } return; }
+    if((st.heat||0)>0.55&&st.ph!=='fly'&&coverHero()) return;
+    if((st.mode==='fight'||st.mode==='shield')&&st.ph!=='fly'&&fight()) return;
     if(st.target&&st.ph!=='fly') ranged();
     const going=runPath();
-    if(!going&&bro.og){ // at the goal: settle, face the action
+    if(st.mode==='unlock') freeKnowl();
+    if(!going&&bro.og){
       const gx=st.goal>=0&&st.goal!=null?nodeX(st.goal):bro.x+SW/2; steerTo(gx,true);
       if(st.mode==='help') helpPunch();
-      if(Math.abs(bro.vx)<0.3&&(FR()%40)===0){ const look=st.target?eC(st.target).x:(p.x+SW/2); if(Math.sign(look-(bro.x+SW/2))!==(bro.fc?1:-1)){ if(look>bro.x+SW/2) pad.d.right=true; else pad.d.left=true; } }
     }
     if(st.mode==='help') helpPunch();
-    if(st.ph!=='fly'&&bro.og){ const bc=ctr(bro); for(const e of foes()){ const c=eC(e), dx=c.x-bc.x, gap=Math.abs(dx)-(e.w||30)/2-26;
+    if(st.backT>0){ st.backT--; if(st.backDir>0) pad.d.right=true; else pad.d.left=true; }
+    else if(st.ph!=='fly'&&bro.og){ const bc=ctr(bro); for(const e of foes()){ const c=eC(e), dx=c.x-bc.x, gap=Math.abs(dx)-(e.w||30)/2-26;
         if(gap>46||Math.abs(c.y-bc.y)>(e.h||30)/2+50) continue; const closing=(e.vx||0)*Math.sign(-dx)>0.6||e._boss;
-        if(closing||gap<10){ pad.d.left=dx>0; pad.d.right=dx<0; stats.backoffs=(stats.backoffs|0)+1; break; } } }
+        if(closing||gap<10){ st.backDir=dx>0?-1:1; st.backT=8; pad.d.left=dx>0; pad.d.right=dx<0; stats.backoffs=(stats.backoffs|0)+1; break; } } }
     const far=Math.hypot(p.x-bro.x,p.y-bro.y)>520; if(far&&st.ph!=='fly') pad.d.sprint=true;
     kerb();
   }
@@ -557,9 +650,26 @@
   }
 
   // ── one frame of the brother (called from main.js where p2 is updated) ─
+  function seen(){
+    if(!bro||typeof camX!=='number') return true;
+    const x=bro.x+SW/2, y=bro.y+FEET_OFF-36;
+    const Wn=typeof W==='number'?W:960, Hn=typeof H==='number'?H:540;
+    return x>camX-28&&x<camX+Wn+28&&y>camY-56&&y<camY+Hn+28;
+  }
+  function offscreenPop(){
+    if(!bro||bro._down||st.beacon) return;
+    if(seen()){ st.offF=0; return; }
+    st.offF=(st.offF||0)+1;
+    if(st.offF<180) return;   // 3 seconds off the screen
+    const at=placeNear(p.x+SW/2, p.y+FEET_OFF, p.fc?-1:1);
+    if(!at){ st.offF=150; return; }
+    st.beacon={x:at.x, y:at.y, t:0, T:20, k:'pop'};
+    st.offF=0; st.path=null; st.search=null;
+  }
   function step(){
     if(!bro||p2!==bro) return;
     syncCache();
+    offscreenPop();
     if(st.beacon){ if(beaconTick()) return; }
     const x0=bro.x, y0=bro.y;
     if(bro._down){
@@ -575,6 +685,7 @@
     if(p2!==bro) p2=bro;                               // (updateCoopPlayer2 never swaps it for us; belt and braces)
     if(p.shots) for(let i=ns;i<p.shots.length;i++) if(p.shots[i]) p.shots[i]._bro=true;
     if(bro.pt>0) bro.pt--;
+    if(bro._pop>0){ bro._pop--; bro.crouchAmt=Math.max(bro.crouchAmt||0,(bro._pop/18)*0.85); }
     st.item=bro.item; prof('move',tq); tq=performance.now();
     damagePass(); prof('damage',tq);
     if(!bro._down&&bro.hp<bro.maxHp){ bro._lifeRegenT=(bro._lifeRegenT||0)+(typeof _knowlTreeBoostMul==='function'?_knowlTreeBoostMul(bro):1);
@@ -595,6 +706,11 @@
     if(!owns()){ if(bro&&p2===bro) p2=null; bro=null; return; }
     if(!live()) return;
     const where=B.stageId+'|'+B.level;
+    if(typeof B.continues==='number'){
+      if(st._con==null) st._con=B.continues;
+      else if(B.continues<st._con){ st.lives=LIVES; st.out=false; st._con=B.continues; }
+      else st._con=B.continues;
+    }
     if(st.out&&st.outStage!==where){ st.out=false; st.lives=LIVES; }
     if(st.out) return;
     if(bro&&p2!==bro){ bro=null; }                      // the stage rebuilt p2 (a new level, a retry)
@@ -623,9 +739,14 @@
     if(!owns()||typeof sx!=='function') return;
     const b=st.beacon;
     if(b){ const x=sx(b.x+SW/2), y=sy(b.y+FEET_OFF), k=Math.min(1,b.t/Math.max(1,b.T)), col=(bro&&bro.hero==='venture')?'#ff8a96':'#d8b4ff';
-      ctx.save(); ctx.strokeStyle=col; ctx.lineWidth=3; ctx.globalAlpha=0.5+0.5*Math.sin(b.t*0.3);
-      for(let i=0;i<3;i++){ ctx.beginPath(); ctx.ellipse(x,y-4,sw(26+i*10)*(1-k*0.5),sw(8+i*3),0,0,Math.PI*2); ctx.stroke(); }
-      ctx.globalAlpha=1; if(typeof drawTextC==='function') drawTextC(b.k==='reboot'?'BROTHER REBOOTS':'BROTHER REJOINS',x,y-sw(120),col,2);
+      ctx.save(); ctx.strokeStyle=col; ctx.lineWidth=3; ctx.globalAlpha=0.55+0.45*Math.sin(b.t*0.45);
+      if(b.k==='pop'){
+        ctx.beginPath(); ctx.ellipse(x,y-6,sw(10+(1-k)*46),sw(4+(1-k)*16),0,0,Math.PI*2); ctx.stroke();
+        ctx.beginPath(); ctx.arc(x,y-sw(36),sw(8+(1-k)*26),0,Math.PI*2); ctx.stroke();
+      } else {
+        for(let i=0;i<3;i++){ ctx.beginPath(); ctx.ellipse(x,y-4,sw(26+i*10)*(1-k*0.5),sw(8+i*3),0,0,Math.PI*2); ctx.stroke(); }
+        ctx.globalAlpha=1; if(typeof drawTextC==='function') drawTextC(b.k==='reboot'?'BROTHER REBOOTS':'BROTHER REJOINS',x,y-sw(120),col,2);
+      }
       ctx.restore(); }
     if(!bro) return;
     const bx=sx(bro.x+SW/2), by=sy(bro.y+FEET_OFF-110);
@@ -636,6 +757,12 @@
     // off-screen: an arrow on the edge pointing at him (he's on his way)
     if(bx<0||bx>W||by<-60||by>H){ const ax=Math.max(18,Math.min(W-18,bx)), ay=Math.max(18,Math.min(H-18,by+60)); const a=Math.atan2(by+60-ay,bx-ax);
       ctx.save(); ctx.translate(ax,ay); ctx.rotate(a); ctx.fillStyle=bro.hero==='venture'?'#ff8a96':'#d8b4ff'; ctx.globalAlpha=0.85; ctx.beginPath(); ctx.moveTo(14,0); ctx.lineTo(-8,-9); ctx.lineTo(-8,9); ctx.closePath(); ctx.fill(); ctx.restore(); }
+    if(st.hint&&(st.hint.got||FR()-(st.hint._hintFr||0)>240)) st.hint=null;
+    if(st.hint&&!st.hint.got){ const hx=sx(st.hint.x), hy=sy(st.hint.y-26), bob=Math.sin(FR()*0.22)*sw(4);
+      ctx.save(); ctx.fillStyle='#ffe56a'; ctx.globalAlpha=0.92; ctx.beginPath(); ctx.moveTo(hx,hy-sw(12)+bob); ctx.lineTo(hx-sw(6),hy+bob); ctx.lineTo(hx+sw(6),hy+bob); ctx.closePath(); ctx.fill(); ctx.restore(); }
+    if(bro._pop>0){ const x=sx(bro.x+SW/2), y=sy(bro.y+FEET_OFF-8), u=bro._pop/18;
+      ctx.save(); ctx.strokeStyle=bro.hero==='venture'?'#ffd0dc':'#ead6ff'; ctx.globalAlpha=u; ctx.lineWidth=2;
+      ctx.beginPath(); ctx.ellipse(x,y,sw(18+u*28),sw(6+u*8),0,0,Math.PI*2); ctx.stroke(); ctx.restore(); }
     if(!DBG) return;
     ctx.save(); ctx.lineWidth=2;
     const P=st.path||[];
@@ -644,7 +771,8 @@
     ctx.stroke();
     if(st.goal!=null&&st.goal>=0){ ctx.strokeStyle='#ffe040'; ctx.strokeRect(sx(nodeX(st.goal)-12),sy(nodeF(st.goal)-24),sw(24),sw(24)); }
     if(st.target){ const c=eC(st.target); ctx.strokeStyle='#ff5060'; ctx.beginPath(); ctx.moveTo(bx,by+sw(40)); ctx.lineTo(sx(c.x),sy(c.y)); ctx.stroke(); }
-    if(typeof drawTextC==='function') drawTextC(st.mode.toUpperCase()+(st.search?' …':'')+' L'+st.lives+' HP'+Math.round(bro.hp),bx,by-sw(30),'#78ffc8',2);
+    if(typeof drawTextC==='function'){ const cell=st.here>=0?(' '+KC(st.here)+','+KR(st.here)):'';
+      drawTextC(st.mode.toUpperCase()+(st.search?' …':'')+' L'+st.lives+' HP'+Math.round(bro.hp)+' H'+Math.round((st.heat||0)*100)+cell,bx,by-sw(30),'#78ffc8',2); }
     ctx.restore();
   }
   { const _fg=window.drawFgLampGlow; window.drawFgLampGlow=function(){ const r=_fg?_fg.apply(this,arguments):undefined; try{ drawWorld(); }catch(e){} return r; }; }

@@ -2235,7 +2235,7 @@
       if(k.got||k._anchored||k._carried) continue;
       let who=null;
       if(knowlTouchesPlayer(k,p)) who=p;
-      else if(p2&&knowlTouchesPlayer(k,p2)) who=p2;
+      else if(p2&&!p2._aiBro&&knowlTouchesPlayer(k,p2)) who=p2;   // the brother frees seeds and crystals and leaves them
       if(who) collectDetachedKnowl(k, who);
     }
   }
