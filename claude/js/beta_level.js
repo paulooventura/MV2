@@ -176,8 +176,12 @@
           B.laitu.x=at.x+(typeof SW!=='undefined'?SW:48)+36; B.laitu.feet=at.feet;
           B.laitu.face=-1; B.laitu.moving=false; B.laitu.stepT=0; B.laitu.vx=0; B.laitu._held=true;
         }
+        if(typeof _playerCount!=='undefined'&&_playerCount===2&&p2&&!p2._aiBro){
+          p2.x=p.x+56; p2.y=p.y; p2.vx=0; p2.vy=0; p2.og=true; p2.fc=true;
+        }
         if(typeof _snapCameraToPlayer==='function') try{ _snapCameraToPlayer(p); }catch(e){}
         try{ if(B.armSoloBrother) B.armSoloBrother(); }catch(e){}
+        try{ if(B.armCompanion) B.armCompanion(); }catch(e){}
       }
     }
   }
@@ -304,6 +308,7 @@
     return B.tier>0&&B.echoNeed>0 ? base&&n.echo>=B.echoNeed : base;
   }
   B.gateReady=gateReady;
+  B.knowls=()=>KDROP;
 
   function applyBeta(raw, level){
     B.on=true; B.level=level; B.open=false; B.cleared=false; B.talked=0;
@@ -3535,7 +3540,8 @@
   function drawIntro(){
     const I=B.intro; if(!I) return;
     if(I.phase==='wake'&&p){
-      const cx=sx(p.x+SW/2), cy=sy(p.y+18);
+      const head=p.y+FEET_OFF-(typeof STAND_H!=='undefined'?STAND_H:72)-(typeof WHEEL_R!=='undefined'?WHEEL_R:20)-18+(p.crouchAmt||0)*26;
+      const cx=sx(p.x+SW/2), cy=sy(head);
       ctx.save();
       if(I.t<78){
         ctx.globalAlpha=0.45+0.25*Math.sin(I.t*0.3); ctx.fillStyle='#0a0612';
@@ -3545,7 +3551,7 @@
         for(let i=0;i<5;i++){
           const a=I.t*0.12+i*1.25, rr=sw(18+u*16);
           ctx.fillStyle=i%2?'#fff2a0':'#c8e4ff'; ctx.globalAlpha=0.85;
-          ctx.beginPath(); ctx.arc(cx+Math.cos(a)*rr, cy-sw(10)+Math.sin(a)*rr*0.45, sw(3.2),0,Math.PI*2); ctx.fill();
+          ctx.beginPath(); ctx.arc(cx+Math.cos(a)*rr, cy+Math.sin(a)*rr*0.38, sw(3.2),0,Math.PI*2); ctx.fill();
         }
       }
       ctx.restore();

@@ -282,6 +282,11 @@
     bro=fresh(at.x,at.y); if(B.b1Quest) bro._b1Quest=true; p2=bro; stats.spawns++; warp('spawn',at.x,at.y);
     st.stage=B.stageId+'|'+B.level; st.path=null; st.search=null; st.goal=null; st.beacon=null; st.lost=0; st.bestD=1e9;
   }
+  B.armCompanion=function(){
+    if(!owns()||bro||p2) return;
+    if(!(window.MV_GRID&&MV_GRID.ready)||typeof p==='undefined'||!p) return;
+    spawnStage();
+  };
   function reboot(){
     const pit=!!bro._pitFall; bro._pitFall=false;
     const sf=bro.safe&&!wetBody(bro.safe.x+SW/2,bro.safe.y+FEET_OFF)?bro.safe:null;
@@ -362,6 +367,40 @@
   function foes(){ return (typeof ENEMS!=='undefined'?ENEMS:[]).filter(e=>e&&e.alive&&!e._hidden&&(typeof _enemyCombatActive!=='function'||_enemyCombatActive(e))); }
   const eC=e=>({x:e.x+e.w/2, y:e.y+e.h/2});
   function clear(x0,y0,x1,y1){ if(typeof gridRayHit!=='function') return true; return !gridRayHit(x0,y0,x1,y1); }
+  function broOwns(idx){ return B.actorOwns?B.actorOwns(bro, idx):(((bro._ownMask|0)&(1<<idx))!==0); }
+  function knowls(){ return B.knowls?B.knowls():(typeof KDROP!=='undefined'?KDROP:[]); }
+  function visibleFoe(){
+    const bc=ctr(bro); let best=null, bd=1e9;
+    for(const e of foes()){
+      const c=eC(e), d=Math.hypot(c.x-bc.x, c.y-bc.y);
+      if(d>720) continue;
+      if(d>130&&!clear(bc.x, bc.y, c.x, c.y)) continue;
+      if(d<bd){ bd=d; best=e; }
+    }
+    return best;
+  }
+  function nextCrate(){
+    if(typeof ITEM_DROPS==='undefined') return null;
+    const bc=ctr(bro); let best=null, bd=1e9;
+    for(const d of ITEM_DROPS){
+      if(!d||d.got||broOwns(d.item)) continue;
+      const loose=B.crateLoose?B.crateLoose(d):[];
+      const dist=Math.hypot((d.x+(d.w||16)/2)-bc.x, (d.y+(d.h||16))-feetOf(bro));
+      if(dist<bd){ bd=dist; best={d:d, open:loose.length>0}; }
+    }
+    return best;
+  }
+  function nextKnowlHint(){
+    const list=knowls(); if(!list||!list.length) return -1;
+    const bc=ctr(bro); let best=null, bd=1e9;
+    for(const k of list){
+      if(!k||k.got||k._carried||k._fly||k.kind==='echo') continue;
+      const d=Math.hypot(k.x-bc.x, k.y-feetOf(bro));
+      if(d<bd){ bd=d; best=k; }
+    }
+    if(!best) return -1;
+    return nodeBelow(best.x+(best.x<bc.x?-70:70), best.y, 240);
+  }
   function pickTarget(){
     const pc=ctr(p), bc=ctr(bro), heat=st.heat||0, reach=300+heat*340;
     let best=null, bs=1e9;
@@ -421,14 +460,14 @@
   }
   // An anchored seed or crystal near the pair: stand beside it (hero's path stays open) and free it.
   function knowlUnlockGoal(){
-    if(typeof KDROP==='undefined') return -1;
+    const list=knowls(); if(!list||!list.length) return -1;
     st.skip=st.skip||new Map();
     const bc=ctr(bro), pc=ctr(p); let best=null, bd=1e9;
-    for(const k of KDROP){
+    for(const k of list){
       if(!k||k.got||k._carried||!k._anchored) continue;
       if((st.skip.get(k)||0)>FR()) continue;
       const db=Math.hypot(k.x-bc.x,k.y-bc.y), dp=Math.hypot(k.x-pc.x,k.y-pc.y);
-      if(dp>760&&db>480) continue;
+      if(dp>4200&&db>4200) continue;
       let s=db*0.65+dp*0.45;
       if(st.here>=0){ const n=nodeBelow(k.x,k.y-8,220); if(n>=0) s+=Math.hypot(nodeX(n)-nodeX(st.here),nodeF(n)-nodeF(st.here))*0.12; }
       if(s<bd){ bd=s; best=k; }
@@ -462,9 +501,9 @@
 
   // Said no to Laitu: gather every seed, crystal and jack, and stay out of the way of hits, until the arch opens.
   function questKnowlNode(){
-    if(typeof KDROP==='undefined') return -1;
+    const list=knowls(); if(!list||!list.length) return -1;
     let best=null, bd=1e9;
-    for(const k of KDROP){
+    for(const k of list){
       if(!k||k.got||k._carried) continue;
       const d=Math.hypot(k.x-(bro.x+SW/2), k.y-(bro.y+30));
       if(d<bd){ bd=d; best=k; }
@@ -523,17 +562,30 @@
     st.here=nodeAt(bro.x+SW/2, feetOf(bro), 2);   // the map cell under its feet
     const hp=p.hp/(p.maxHp||100);
     st.heat=1-Math.max(0, Math.min(1, hp));
-    st.target=pickTarget();
+    const seen=visibleFoe();
+    st.target=seen||pickTarget();
     const broHurt=bro.hp<(bro.maxHp||100)*(st.heat>0.55?0.12:0.28);
     const nearHero=st.target&&Math.hypot(eC(st.target).x-pc.x, eC(st.target).y-pc.y)<240;
     let goalK=-1, mode='follow';
     if(water(bc.x,feetOf(bro)-50)&&!bro._hasIso){ mode='escape'; goalK=nearestDry(); }
-    else if(st.target&&!broHurt&&(st.heat>0.22||nearHero)){ mode=st.heat>0.62?'shield':'fight'; }
-    if(mode!=='escape'&&mode!=='fight'&&mode!=='shield'&&st.heat<0.45){ const w=wallGoal(); if(w){ mode='help'; const side=Math.sign(bc.x-(w.x+w.w/2))||(-Math.sign(pc.x-(w.x+w.w/2)))||1; goalK=nodeAt(w.x+w.w/2+side*(w.w/2+36),w.y+w.h,3); if(goalK<0) mode='follow'; } }
-    if(mode==='follow'&&st.heat<0.55){
-      const u=knowlUnlockGoal();
-      if(u>=0){ mode='unlock'; goalK=u; }
-      else if(dP<520){ const k=knowlGoal(); if(k>=0){ mode='collect'; goalK=k; } }
+    else if(st.heat>0.62&&nearHero){ mode='shield'; }
+    else if(seen&&!broHurt){ mode='fight'; }
+    else{
+      const box=nextCrate();
+      if(box){
+        const d=box.d;
+        goalK=nodeBelow(d.x+(d.w||16)/2, d.y+(d.h||16), 200);
+        if(box.open) mode='collect';
+        else { mode='help'; st.help={w:d, until:FR()+900}; }
+      }else{
+        const u=knowlUnlockGoal();
+        if(u>=0){ mode='unlock'; goalK=u; }
+        else {
+          const hint=nextKnowlHint();
+          if(hint>=0){ mode='unlock'; goalK=hint; }
+          else if(B.gate&&!B.open&&B.gateReady&&B.gateReady()){ mode='quest'; goalK=nodeBelow(B.gate.x+B.gate.w*0.5, B.gate.y+B.gate.h, 280); }
+        }
+      }
     }
     if(mode==='shield') goalK=shieldSpot();
     if((mode==='fight'||mode==='shield')&&(goalK==null||goalK<0)&&st.target){
@@ -545,6 +597,7 @@
     if(goalK<0) goalK=formation();
     const gap=pc.x-bc.x;
     if(Math.abs(gap)<90&&Math.abs(pc.y-bc.y)<50&&Math.abs(p.vx||0)>3&&Math.sign(p.vx)===-Math.sign(gap||1)&&mode!=='fight'&&mode!=='shield'){ const k=nodeAt(bc.x+Math.sign(p.vx)*150,feetOf(bro),2); if(k>=0){ goalK=k; mode='giveway'; if(st.mode!=='giveway') stats.giveWay++; } }
+    if(mode!=='help') st.help=null;
     if(typeof _shutdownTimer!=='undefined'&&_shutdownTimer>0&&(mode==='follow'||mode==='unlock')) mode='guard';
     st.mode=mode;
     if(goalK>=0&&goalK!==st.goal){ const old=st.goal; st.goal=goalK; if(old==null||old<0||Math.abs(KC(old)-KC(goalK))>1||KR(old)!==KR(goalK)) plan(); }
@@ -614,7 +667,8 @@
     if(Math.abs(dx)>230||Math.abs(dy)>90||!bro.og) return false;
     // a skilled friend shoots from range when it has the TRS, and only closes in to punch what reaches it
     const big=!!e._boss||(e.w||0)>90;                                      // a boss / a big body: never in its reach
-    const ranged=big||_itemUnlocked(0)&&(bro.itemStamina==null||bro.itemStamina>8)&&clear(bc.x,bc.y,c.x,c.y);
+    const hasTrs=bro.item===0||broOwns(0);
+    const ranged=big||hasTrs&&(bro.itemStamina==null||bro.itemStamina>8)&&clear(bc.x,bc.y,c.x,c.y);
     const keep=big?e.w/2+200:170;
     const side=Math.sign(-dx)||1, stand=c.x+side*(ranged?Math.max(keep,Math.min(keep+60,Math.abs(dx))):e.w/2+AIM_LEN+8);
     // only on flat ground on its own floor: kerbs, ledges and walls between go to the planner
@@ -636,7 +690,7 @@
     const punchEvery=Math.max(8, 16-Math.round((st.heat||0)*8));
     if(reach&&(FR()-(st.lastPunch||-99))>=punchEvery){ pad.j.punch=true; st.lastPunch=FR(); stats.punches++;
       pad.d.right=ax>0; pad.d.left=ax<0; pad.d.up=ay<0; pad.d.down=ay>0; }
-    else if(!reach&&Math.abs(dx)>140&&_itemUnlocked(0)&&clear(bc.x,bc.y,c.x,c.y)&&!(Math.abs(p.x-bro.x)<Math.abs(dx)&&Math.sign(p.x-bro.x)===Math.sign(dx)&&Math.abs(p.y-bro.y)<60)){
+    else if(!reach&&Math.abs(dx)>140&&hasTrs&&clear(bc.x,bc.y,c.x,c.y)&&!(Math.abs(p.x-bro.x)<Math.abs(dx)&&Math.sign(p.x-bro.x)===Math.sign(dx)&&Math.abs(p.y-bro.y)<60)){
       if(bro.item!==0){ if((FR()&1)===0) pad.j.use=true; }
       else if((FR()-(st.lastShot||-99))>=34&&(bro.fc?1:-1)===Math.sign(dx)){ pad.j.swap=true; st.lastShot=FR(); stats.shots++; }
     }
@@ -644,7 +698,7 @@
   }
   // on its way or standing: a clear shot at the target gets taken (not across you)
   function ranged(){
-    const e=st.target; if(!e||!_itemUnlocked(0)||!bro.og) return;
+    const e=st.target; if(!e||!(bro.item===0||broOwns(0))||!bro.og) return;
     const bc=ctr(bro), c=eC(e), dx=c.x-bc.x, dy=c.y-bc.y;
     if(Math.abs(dx)<90||Math.abs(dx)>440||Math.abs(dy)>70||!clear(bc.x,bc.y,c.x,c.y)) return;
     if(Math.abs(p.x-bro.x)<Math.abs(dx)&&Math.sign(p.x-bro.x)===Math.sign(dx)&&Math.abs(p.y-bro.y)<60) return;
@@ -728,6 +782,7 @@
   }
   function offscreenPop(){
     if(!bro||bro._down||st.beacon||bro._b1Quest) return;
+    if(st.mode&&st.mode!=='follow'&&st.mode!=='guard'&&st.mode!=='giveway'){ st.offF=0; return; }
     if(seen()){ st.offF=0; return; }
     st.offF=(st.offF||0)+1;
     if(st.offF<180) return;   // 3 seconds off the screen
@@ -784,7 +839,7 @@
     if(st.out&&st.outStage!==where){ st.out=false; st.lives=LIVES; }
     if(st.out) return;
     if(bro&&p2!==bro){ bro=null; }                      // the stage rebuilt p2 (a new level, a retry)
-    if(!bro&&!p2&&!(typeof _shutdownTimer!=='undefined'&&_shutdownTimer>0)&&MV_GRID&&MV_GRID.ready) spawnStage();
+    if(!bro&&!p2&&!st.out&&MV_GRID&&MV_GRID.ready) spawnStage();
     else if(!bro&&p2&&p2._aiBro){ bro=p2; }
   }
   const _uk=window.updateKnowls;

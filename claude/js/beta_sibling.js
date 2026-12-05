@@ -820,22 +820,29 @@
   let npc=null;
   function npcSpawn(){
     const home=(B.rooms||[]).find(r=>r.style==='home'); if(!home||typeof gridWorldSolid!=='function') return null;
-    // Solo: the brother you did not choose stands on the bedroom floor (air above, solid under).
-    const yTop=home.y+28, yBed=home.y+home.h*0.62;
-    const floorAt=x=>{
-      for(let y=yTop;y<yBed;y+=4){
-        if(gridWorldSolid(x,y)&&!gridWorldSolid(x,y-28)&&!gridWorldSolid(x,y-56)) return y;
-      }
+    // Solo: the brother you did not choose is already on the bedroom floor when the stage loads.
+    const tile=typeof T!=='undefined'?T:32;
+    const stand=x=>{
+      const top=home.y+12, bot=home.y+home.h*0.78;
+      for(let y=top;y<bot;y+=4){ if(gridWorldSolid(x,y+2)&&!gridWorldSolid(x,y-20)) return y; }
       return null;
     };
-    let mid=home.x+home.w*0.42, fy=floorAt(mid);
-    if(fy==null){
-      for(let t=0.28;t<=0.72&&fy==null;t+=0.06){ mid=home.x+home.w*t; fy=floorAt(mid); }
+    let mid=home.x+home.w*0.42, fy=null;
+    const loft=(home.loft|0)*tile;
+    if(loft>home.y+16&&loft<home.y+home.h-16){
+      for(let t=0.22;t<=0.78&&fy==null;t+=0.04){
+        const x=home.x+home.w*t;
+        for(let y=loft-12;y<=loft+48;y+=4){
+          if(gridWorldSolid(x,y+2)&&!gridWorldSolid(x,y-20)){ mid=x; fy=y; break; }
+        }
+      }
     }
+    if(fy==null){ for(let t=0.22;t<=0.78&&fy==null;t+=0.04){ mid=home.x+home.w*t; fy=stand(mid); } }
+    if(fy==null&&loft>home.y){ mid=home.x+home.w*0.42; fy=loft; }
     if(fy==null) return null;
     let x0=mid, x1=mid;
-    while(x0>home.x+40&&floorAt(x0-8)===fy&&!gridWorldSolid(x0-8,fy-40)) x0-=8;
-    while(x1<home.x+home.w-40&&floorAt(x1+8)===fy&&!gridWorldSolid(x1+8,fy-40)) x1+=8;
+    while(x0>home.x+40&&stand(x0-8)===fy&&!gridWorldSolid(x0-8,fy-40)) x0-=8;
+    while(x1<home.x+home.w-40&&stand(x1+8)===fy&&!gridWorldSolid(x1+8,fy-40)) x1+=8;
     const s2=mkP(); s2._aiCompanion=true; s2._betaSib=true; s2.hero=p.hero==='venture'?'mind':'venture';
     s2.x=mid-SW/2; s2.y=fy-FEET_OFF; s2.og=true; s2.hp=s2.maxHp; s2.fc=Math.random()<0.5;
     return {s:s2, fy, minX:x0+10-SW/2, maxX:x1-10-SW/2, tx:null, wait:60, level:B.level};
@@ -1226,12 +1233,29 @@
     }catch(e){ console.warn('sibling',e); }
     return r;
   };
+  function drawHouseBrother(){
+    if(on||!npc||!npc.s||!active2()||typeof drawCharacterFor!=='function') return;
+    const who=npc.s;
+    if(typeof offScreen==='function'&&offScreen(who.x,who.y,1600)) return;
+    const keep={rc:B.ropeClip, mp:B.magPark, it:ITEM};
+    B.ropeClip=null; B.magPark=null; ITEM=-1;
+    try{
+      if(typeof computeConnectorArmPose==='function') who._armPose=computeConnectorArmPose(who);
+      drawCharacterFor(who);
+    } finally { B.ropeClip=keep.rc; B.magPark=keep.mp; ITEM=keep.it; }
+  }
+  { const _fg=window.drawFgLampGlow;
+    if(typeof _fg==='function') window.drawFgLampGlow=function(){
+      try{ drawHouseBrother(); }catch(e){}
+      return _fg.apply(this, arguments);
+    };
+  }
   // drawn in the world, behind MIND (beta_level's world overlay runs before the characters)
   const _hud=window.drawLdtkLabHud;
   window.drawLdtkLabHud=function(){
     const r=_hud.apply(this,arguments);
-    const who=S&&active()?S:(npc&&active2()&&(B.houseChill||!on)?npc.s:null);
-    if(!who||offScreen(who.x,who.y,who===S?160:480)) return r;   // the brother upstairs still draws from the living room
+    const who=S&&active()?S:null;
+    if(!who||offScreen(who.x,who.y,who===S?160:1600)) return r;   // the brother upstairs is already in the bedroom when the living room loads
     try{
       // the bolts
       ctx.save(); ctx.globalCompositeOperation='lighter';
