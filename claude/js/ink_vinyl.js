@@ -11,13 +11,12 @@
 //  mode 'ink'). Lab H (ink-vinyl.html, window.MV_INK) forces it on.
 //
 //  PICTURE (one WebGL pass over #c; #c keeps all input):
-//   · the world becomes washi paper and diluted sumi: luminance → 5 wash
-//     tones, auto-exposed per scene so the paper always dominates;
-//   · brush outlines from the frame's own edges, wobbled by paper fibre;
-//   · colour lives only in the machine: purple / magenta, red, gold, jade
-//     and Knowl cyan survive (MIND, Venture, jacks, Knowls, HUD bars);
-//   · HP lost ages the print (colour bleaches, ink fades, paper yellows)
-//     instead of the console bit-crush; a hit ages it hard for a moment.
+//   · hue flips, and contrast flips most of the way, stopping short of
+//     pure black and pure white so panels and pictures both survive;
+//   · a letter that was darker than its field comes out lighter, so the
+//     words stay readable and sprites keep a hard edge;
+//   · the depth of the picture is inverted and lit from the upper left,
+//     so each form lifts off the glass instead of sinking into it.
 //  SOUND (layered on the game's own SFX and OST, nothing replaced):
 //   · vinyl crackle bed; woodblock on landing / confirm; koto pluck on
 //     Knowls; koto bend when the RCA bites; vinyl scratch on the throw;
@@ -108,19 +107,37 @@
   void main(){
     vec3 fin=texture2D(t,uv).rgb;
     float y=lum(fin);
-    float yN=lum(texture2D(t,uv+vec2(0.,-8.)/res).rgb);
-    float yS=lum(texture2D(t,uv+vec2(0., 8.)/res).rgb);
-    float yE=lum(texture2D(t,uv+vec2( 8.,0.)/res).rgb);
-    float yW=lum(texture2D(t,uv+vec2(-8.,0.)/res).rgb);
-    float relief=(y-(yN+yS+yE+yW)*0.25)*2.6;
-    float inv=1.-y;
-    float lit=clamp((inv-0.40)*1.85+0.40,0.,1.);
-    vec2 q=uv*2.-1.;
-    float depth=smoothstep(0.15,1.05,length(q*vec2(0.72,1.05)));
-    float v=clamp(lit+relief-depth*0.22,0.,1.);
+    // A tight sample, so a letter and a sprite edge stay separate from the field behind them.
+    float yN=lum(texture2D(t,uv+vec2(0.,-2.)/res).rgb);
+    float yS=lum(texture2D(t,uv+vec2(0., 2.)/res).rgb);
+    float yE=lum(texture2D(t,uv+vec2( 2.,0.)/res).rgb);
+    float yW=lum(texture2D(t,uv+vec2(-2.,0.)/res).rgb);
+    float avg=(yN+yS+yE+yW)*0.25;
+    float relief=y-avg;
+    // Hue flips all the way. Contrast flips most of the way, then stops short of
+    // pure black and pure white so a panel and the picture on it both survive.
+    float inv=mix(y,1.-y,0.78);
+    float shaped=clamp((inv-0.5)*1.28+0.5,0.07,0.93);
+    // The flip reverses the stroke: what was darker than its field has to come out lighter.
+    float v=clamp(shaped-relief*3.4,0.05,0.97);
     vec3 k=hsv(fin);
+    float edge=smoothstep(0.03,0.12,abs(relief));
+    float letter=edge*(1.-smoothstep(0.05,0.38,k.y));
+    v=mix(v,clamp(shaped-sign(relief)*0.5,0.05,0.97),letter);
+    // Depth is read from the unfiltered picture, then inverted. The slope that
+    // would press a shape into the screen lifts it toward the camera instead.
+    // Light comes from the upper left: a bright rim there, a shadow down-right.
+    float dL=lum(texture2D(t,uv+vec2(-6.,-2.)/res).rgb);
+    float dR=lum(texture2D(t,uv+vec2( 6., 2.)/res).rgb);
+    float dU=lum(texture2D(t,uv+vec2(-2.,-6.)/res).rgb);
+    float dD=lum(texture2D(t,uv+vec2( 2., 6.)/res).rgb);
+    float pop=clamp(-((dL-dR)+(dU-dD)),-0.14,0.14);
+    float caster=lum(texture2D(t,uv+vec2(-5.,-5.)/res).rgb);
+    float shadow=smoothstep(0.05,0.2,caster-y)*(1.-letter);
+    v=clamp(v+pop*1.7*(1.-letter)-shadow*0.14,0.06,0.97);
+    v=mix(v,clamp(shaped-sign(relief)*0.62,0.05,0.98),letter);
     k.x=fract(k.x+0.5);
-    k.y=clamp(k.y*1.18,0.,1.);
+    k.y=clamp(k.y*1.06,0.,1.);
     k.z=v;
     gl_FragColor=vec4(hsv2rgb(k),1.);
   }`;

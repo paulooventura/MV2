@@ -17,6 +17,7 @@ const DEFAULT_OPTS={
   sfxVol:1.0,
   engineVol:0.8,
   headphones:false,   // music stays with the brothers; off, it stays in the world
+  audioReact:false,   // Options → AUDIO REACT: a tiny downbeat camera nudge, and the brightest highs lift the lamps
   mutePartner:false,  // co-op: mute the other player's music
   musicMode:'ost', // 'ost' (assets/new music wav) | 'psg' (chiptune fallback)
   sfxPack:'original', // dump line 81: 'original' (the SFX we made) | 'meme' (funny meme pack filter)

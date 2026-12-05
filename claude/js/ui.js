@@ -658,13 +658,14 @@ const OPT_SPILL_ROW=5;                               // only there once the code
 const _optHasSpill=()=>_goreUnlocked();
 const _optTvRow=()=>_optHasSpill()?6:5;
 const _optHpRow=()=>_optTvRow()+1;
-const _optMuteRow=()=>_optTvRow()+2;
+const _optReactRow=()=>_optHpRow()+1;                // AUDIO REACT: downbeat camera + high-band light
+const _optMuteRow=()=>_optReactRow()+1;
 // 2P local only: CONTROLS opens the setup picker (controls_setup.js) to swap keyboards / pads (Paulo, Nov 26)
 const _optHasCtrl=()=>typeof _playerCount!=='undefined'&&_playerCount===2&&!!window.MV_CONTROLS;
-const _optCtrlRow=()=>_optHasCtrl()?_optTvRow()+3:-1;
+const _optCtrlRow=()=>_optHasCtrl()?_optMuteRow()+1:-1;
 function _optCtrlVal(){ const c=window.MV_CTRL||{p1:'L',p2:'R'}, s=x=>x==='L'?'LEFT KB':x==='R'?'RIGHT KB':'PAD '+(+String(x).slice(3)+1); return 'P1 '+s(c.p1)+'  P2 '+s(c.p2); }
 const _optInCoop=()=>{ try{ return typeof _coopPair==='function'&&!!_coopPair(); }catch(e){ return false; } };
-const _optB0=()=>_optTvRow()+3+(_optHasCtrl()?1:0);                     // first P1 bind row
+const _optB0=()=>_optMuteRow()+1+(_optHasCtrl()?1:0);                   // first P1 bind row
 const _optB1=()=>_optB0()+BIND_ORDER.length;         // first P2 bind row
 // T575: Spotify album link (Paulo 2026-11-20: the OST row opens the album, not the artist page).
 const OST_URL='https://open.spotify.com/album/0hJ0u7LB57kHrmOnU5CIG4?si=rV9GgmoLQ-yMihCiJ2l2Aw';
@@ -720,6 +721,7 @@ function _optionsInput(ev){
   if(_optHasSpill()&&row===OPT_SPILL_ROW&&(dec||inc||ev.confirm)){ MV_SPILL.cycle(dec?-1:1); return true; }
   if(row===_optTvRow()&&(dec||inc||ev.confirm)){ if(window.MV_TV) MV_TV.toggle(); return true; }
   if(row===_optHpRow()&&(dec||inc||ev.confirm)){ OPT.headphones=!OPT.headphones; _saveOpts(); return true; }
+  if(row===_optReactRow()&&(dec||inc||ev.confirm)){ OPT.audioReact=!OPT.audioReact; _saveOpts(); return true; }
   if(row===_optMuteRow()&&(dec||inc||ev.confirm)){ OPT.mutePartner=!OPT.mutePartner; _saveOpts(); return true; }
   if(row===_optCtrlRow()&&(dec||inc||ev.confirm)){ MV_CONTROLS.open(); return true; }
   if(row===_optManualRow()&&ev.confirm){ if(window.MV_MANUAL) MV_MANUAL.open(); return true; }
@@ -1201,6 +1203,7 @@ function drawOptions(){
     ...(_optHasSpill()?[{label:'BLOOD/INK SPILL',val:MV_SPILL.mode.toUpperCase()}]:[]),
     {label:'CRT TV',val:window.MV_TV?(MV_TV.on?'ON':'OFF'):'-'},
     {label:'HEADPHONES',val:OPT.headphones?'ON':'OFF'},
+    {label:'AUDIO REACT',val:OPT.audioReact?'ON':'OFF'},
     {label:"MUTE P2'S MUSIC",val:OPT.mutePartner?'ON':'OFF'}];
   if(_optHasCtrl()) rows.push({label:'CONTROLS',val:_optCtrlVal(),rule:'PLAYERS'});
   BIND_ORDER.forEach((a,i)=>rows.push({label:BIND_LABELS[a].toUpperCase(),val:_bindList(a,1),rule:i===0?'PLAYER 1 — WASD / KEYBOARD':null}));
@@ -1512,6 +1515,33 @@ function _titleArtCursor(map,sx,sy){
 // The title's menu (Paulo, Nov 18): STORY MODE · OPTIONS · TEST MODE, drawn in the
 // art's own phosphor-green lettering on a dark glass plate that covers the words
 // painted into the art. LOCAL PLAY / CREATIVE MODE were removed from the title.
+// The key art still has the old gold serif wordmark painted on. The title
+// itself is the face we chose for the screen: MV Pixel, the same letters
+// uiLogo already draws everywhere else.
+function _drawTitleWordmark(map){
+  const label='MIND & VENTURE 2';
+  const n=_titleMenuItems().length;
+  const menuTop=H-12-n*(n>3?32:40);
+  let px=Math.round(Math.min(W*0.046,H*0.07));
+  ctx.save();
+  ctx.font=Math.round(px*1.25)+'px "MV Pixel", monospace';
+  if(ctx.letterSpacing!==undefined) ctx.letterSpacing=(px*0.04)+'px';
+  const tw=ctx.measureText(label).width||1;
+  ctx.restore();
+  px=Math.max(22, Math.round(px*Math.min(W*0.9, map.im.naturalWidth*map.s*0.86)/tw));
+  const bandTop=map.dy+map.im.naturalHeight*map.s*0.60;
+  const bandBot=Math.min(map.dy+map.im.naturalHeight*map.s*0.80, menuTop-6);
+  const cy=(bandTop+bandBot)/2;
+  ctx.save();
+  const g=ctx.createLinearGradient(0,bandTop,0,bandBot);
+  g.addColorStop(0,'rgba(5,1,12,0)');
+  g.addColorStop(0.1,'rgba(5,1,12,1)');
+  g.addColorStop(0.9,'rgba(5,1,12,1)');
+  g.addColorStop(1,'rgba(5,1,12,0)');
+  ctx.fillStyle=g; ctx.fillRect(0,bandTop,W,Math.max(8,bandBot-bandTop));
+  ctx.restore();
+  uiLogo(label,W/2,cy-px*0.42,px,{sweep:240,col:'#F2C14E'});
+}
 function _drawTitleMenuOverArt(map){
   const rows=_titleMenuGeom(); if(!rows.length) return;
   // menu scale follows the screen, not the art's pixel size (the 2048 key art would shrink it)
@@ -1555,7 +1585,7 @@ function drawTitle(){
     ctx.imageSmoothingEnabled=true; if(ctx.imageSmoothingQuality) ctx.imageSmoothingQuality='high';
     ctx.drawImage(tc,Math.round(map.dx),Math.round(map.dy));
     const showingSlide=drawTitleSlides();
-    if(!showingSlide) _drawTitleMenuOverArt(map);       // hidden under the still, restored after the fade
+    if(!showingSlide){ _drawTitleWordmark(map); _drawTitleMenuOverArt(map); }
     if(window.MV_TITLE_FADE>0){ ctx.fillStyle='rgba(0,0,0,'+(window.MV_TITLE_FADE/24).toFixed(3)+')'; ctx.fillRect(0,0,W,H); window.MV_TITLE_FADE--; }
     return;
   }
@@ -1580,7 +1610,7 @@ function drawTitle(){
   ctx.fillStyle=lg; ctx.fillRect(W/2-330,ly-300,660,660);
   // scale the sprite, keep its px fixed so uiLogo's sprite cache stays warm
   ctx.save(); ctx.translate(Math.round(W/2),Math.round(ly));
-  const z=1+0.03*beat; ctx.scale(z,z); uiLogo('MIND & VENTURE',0,0,84); ctx.restore();
+  const z=1+0.03*beat; ctx.scale(z,z); uiLogo('MIND & VENTURE 2',0,0,84); ctx.restore();
   const rw=300, rh=40, ry=ly+104;
   const rg=ctx.createLinearGradient(W/2-rw/2,0,W/2+rw/2,0); rg.addColorStop(0,'rgba(246,201,74,0)'); rg.addColorStop(0.18,'rgba(246,201,74,0.95)'); rg.addColorStop(0.82,'rgba(246,201,74,0.95)'); rg.addColorStop(1,'rgba(246,201,74,0)');
   ctx.fillStyle=rg; ctx.fillRect(W/2-rw/2,ry,rw,2); ctx.fillRect(W/2-rw/2,ry+rh-2,rw,2);

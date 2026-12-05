@@ -169,6 +169,11 @@
       lp.type='lowpass'; lp.frequency.value=20000; lp.Q.value=0.5;
       SKIP.add(lp); SKIP.add(pn); SKIP.add(g);
       origConnect.call(src,lp); origConnect.call(lp,pn); origConnect.call(pn,g); origConnect.call(g,b.mfx.lp);
+      if(!b.reactAn){
+        const an=ac.createAnalyser(); an.fftSize=2048; an.smoothingTimeConstant=0.35;
+        SKIP.add(an); origConnect.call(b.mfx.g, an);
+        b.reactAn=an; b.reactBuf=new Uint8Array(an.frequencyBinCount);
+      }
       el._mvFx={lp,pan:pn,g}; routed.add(el);
     }catch(e){ routed.add(el); }
   }
@@ -259,5 +264,31 @@
   const PZ_HZ=520;
   setInterval(pauseTick,50);
   function pauseState(){ return {on:pzOn, full:pzFull, hz:pzNow}; }
-  window.MV_SOUND16={ pauseState, underwater, routeEl(el){ if(disabled||!el) return null; const ac=ctxNow(); if(ac&&ac.state==='running') routeMusic(el,ac); return el._mvFx||null; }, get off(){ return disabled; }, musicFx(ac){ const b=ac&&BUS.get(ac); return b&&b.mfx||null; }, get mode(){ return mode(); }, refresh:applyMode, info(){ const r=[]; for(const ac of known){ const b=BUS.get(ac); r.push({chips:b?b.chips.length:0, state:ac.state, rate:ac.sampleRate}); } return r; } };
+  // 15–20 kHz of the music, before the console chip. Quiet hiss stays at 0.
+  // One read per frame. Audio React is the only caller.
+  let _hi=0, _hiFr=-1;
+  function highs(){
+    if(typeof OPT==='undefined'||!OPT||!OPT.audioReact){ _hi=0; _hiFr=-1; return 0; }
+    const f=typeof fr==='number'?fr:-2;
+    if(f===_hiFr) return _hi;
+    _hiFr=f;
+    let peak=0;
+    for(const ac of known){
+      const b=BUS.get(ac); if(!b||!b.reactAn) continue;
+      const an=b.reactAn, buf=b.reactBuf;
+      try{ an.getByteFrequencyData(buf); }catch(e){ continue; }
+      const hz=ac.sampleRate/an.fftSize;
+      const a0=Math.max(0, Math.floor(15000/hz));
+      const z=Math.min(buf.length-1, Math.floor(20000/hz));
+      if(z<=a0) continue;
+      let mx=0;
+      for(let i=a0;i<=z;i++) if(buf[i]>mx) mx=buf[i];
+      const v=mx/255;
+      if(v>peak) peak=v;
+    }
+    const raw=Math.max(0, Math.min(1, (peak-0.12)/0.5));
+    _hi+=(raw-_hi)*(raw>_hi?0.62:0.16);
+    return _hi;
+  }
+  window.MV_SOUND16={ pauseState, underwater, routeEl(el){ if(disabled||!el) return null; const ac=ctxNow(); if(ac&&ac.state==='running') routeMusic(el,ac); return el._mvFx||null; }, get off(){ return disabled; }, musicFx(ac){ const b=ac&&BUS.get(ac); return b&&b.mfx||null; }, get mode(){ return mode(); }, refresh:applyMode, highs, info(){ const r=[]; for(const ac of known){ const b=BUS.get(ac); r.push({chips:b?b.chips.length:0, state:ac.state, rate:ac.sampleRate}); } return r; } };
 })();

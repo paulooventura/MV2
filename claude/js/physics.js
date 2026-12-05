@@ -423,6 +423,26 @@ function _syncGameCamera(){
     camY+=(ty-camY)*ly;
   }
   if(!ed&&_playerCount!==2){ const f=_containOutline(camX,camY,p); camX=f.x; camY=f.y; }
+  _audioReactCam();
+}
+// Options → AUDIO REACT. One small nudge on each downbeat of the song that
+// is already playing, then it settles. Never a continuous shake.
+let _arKick=0, _arBeat=-1, _arSign=1;
+function _audioReactCam(){
+  if(!OPT||!OPT.audioReact||_gameState!=='game'||(typeof _paused!=='undefined'&&_paused)){ _arKick*=0.5; return; }
+  let reduce=false;
+  try{ reduce=!!(window.matchMedia&&matchMedia('(prefers-reduced-motion: reduce)').matches); }catch(e){}
+  const clock=(!reduce&&window.MV_BETA_AUDIO&&MV_BETA_AUDIO.danceClock)?MV_BETA_AUDIO.danceClock():null;
+  if(!clock){ _arKick*=0.5; }
+  else {
+    const b=Math.floor(clock.beats+0.02);
+    if(b!==_arBeat){ _arBeat=b; _arSign=_arSign>0?-1:1; _arKick=1; }
+    else _arKick*=0.62;
+  }
+  if(_arKick<0.03) return;
+  const amp=_arKick*1.15;
+  camX+=_arSign*amp*0.28;
+  camY+=amp*0.85;
 }
 
 // ── Overlap / hitbox helpers ──────────────────────────────────
