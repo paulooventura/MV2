@@ -176,7 +176,8 @@
   function bodyNormal(s, part, sh){
     if(part&&part.k==='c'){
       const nx=s.x-part.x, ny=s.y-part.y, d=Math.hypot(nx,ny)||0.001;
-      return {nx:nx/d, ny:ny/d, pen:Math.max(0.8,(part.r||0)+PEL_R-d)};
+      const ux=nx/d, uy=ny/d;
+      return {nx:ux, ny:uy, pen:Math.max(0.8,(part.r||0)+PEL_R-d), cx:part.x+ux*(part.r||0), cy:part.y+uy*(part.r||0)};
     }
     if(part&&part.v){
       const v=part.v;
@@ -193,12 +194,12 @@
       let nx=(s.x-px)/d, ny=(s.y-py)/d;
       const inside=window.MV_SHAPES&&MV_SHAPES.hitPoint&&MV_SHAPES.hitPoint([part],s.x,s.y);
       if(inside){ nx=-nx; ny=-ny; }
-      return {nx, ny, pen:inside?d+PEL_R:Math.max(0.8,PEL_R-d)};
+      return {nx, ny, pen:inside?d+PEL_R:Math.max(0.8,PEL_R-d), cx:px, cy:py};
     }
     const b=sh&&window.MV_SHAPES?MV_SHAPES.bounds(sh):null;
     const cx=b?b.x+b.w/2:s.x-(s.vx||1), cy=b?b.y+b.h/2:s.y-(s.vy||1);
     const nx=s.x-cx, ny=s.y-cy, d=Math.hypot(nx,ny)||1;
-    return {nx:nx/d, ny:ny/d, pen:PEL_R};
+    return {nx:nx/d, ny:ny/d, pen:PEL_R, cx:s.x-(nx/d)*PEL_R, cy:s.y-(ny/d)*PEL_R};
   }
   function bounceOff(s, part, sh){
     const n=bodyNormal(s, part, sh);
@@ -206,16 +207,20 @@
     const vn=s.vx*n.nx+s.vy*n.ny;
     if(vn<0){ s.vx-=1.62*vn*n.nx; s.vy-=1.62*vn*n.ny; }
     s.struck=1; s.ground=0; s.rest=0;
+    return n;
   }
   function shapeHit(sh, s){
     const S=window.MV_SHAPES;
     if(!S||!sh) return null;
     return S.hit(sh,[{k:'c',x:s.x,y:s.y,r:PEL_R}]);
   }
-  function scorch(s, id, who){
+  function scorch(s, id, who, n){
     s.cool=s.cool||{};
     if((s.cool[id]||0)>0) return;
     s.cool[id]=18;
+    if(!who||(who._flameT||0)>0) return;
+    const ax=who.x||0, ay=who.y||0;
+    who._burn={ox:(n&&n.cx!=null?n.cx:s.x)-ax, oy:(n&&n.cy!=null?n.cy:s.y)-ay, nx:(n&&n.nx)||0, ny:(n&&n.ny)||-1};
     burn(who);
   }
   function strike(s){
@@ -225,17 +230,17 @@
     if(h&&isFinite(h.x)&&h.x>-9000){
       const sh=S&&S.of?S.of(h):null;
       const hit=shapeHit(sh,s);
-      if(hit){ bounceOff(s,hit.a,sh); scorch(s,'h',h); return; }
+      if(hit){ scorch(s,'h',h,bounceOff(s,hit.a,sh)); return; }
       if(!sh&&Math.hypot(s.x-(h.x+16),s.y-(h.y+30))<20){
-        bounceOff(s,{k:'c',x:h.x+16,y:h.y+30,r:16},null); scorch(s,'h',h); return;
+        scorch(s,'h',h,bounceOff(s,{k:'c',x:h.x+16,y:h.y+30,r:16},null)); return;
       }
     }
     if(typeof p2!=='undefined'&&p2&&!p2._netPuppet&&isFinite(p2.x)){
       const sh=S&&S.of?S.of(p2):null;
       const hit=shapeHit(sh,s);
-      if(hit){ bounceOff(s,hit.a,sh); scorch(s,'p2',p2); return; }
+      if(hit){ scorch(s,'p2',p2,bounceOff(s,hit.a,sh)); return; }
       if(!sh&&Math.hypot(s.x-(p2.x+16),s.y-(p2.y+30))<20){
-        bounceOff(s,{k:'c',x:p2.x+16,y:p2.y+30,r:16},null); scorch(s,'p2',p2); return;
+        scorch(s,'p2',p2,bounceOff(s,{k:'c',x:p2.x+16,y:p2.y+30,r:16},null)); return;
       }
     }
     if(typeof ENEMS!=='undefined'){
@@ -243,10 +248,10 @@
         const e=ENEMS[k]; if(!e||(e===s.owner&&s.t<14)) continue;
         const sh=S&&S.of?S.of(e):null;
         const hit=shapeHit(sh,s);
-        if(hit){ bounceOff(s,hit.a,sh); scorch(s,'e'+k,e); return; }
+        if(hit){ scorch(s,'e'+k,e,bounceOff(s,hit.a,sh)); return; }
         const rad=e===s.owner?e.w*0.42:e.w*0.55;
         if(!sh&&Math.hypot(s.x-(e.x+e.w/2),s.y-(e.y+e.h/2))<rad){
-          bounceOff(s,{k:'c',x:e.x+e.w/2,y:e.y+e.h/2,r:rad},null); scorch(s,'e'+k,e); return;
+          scorch(s,'e'+k,e,bounceOff(s,{k:'c',x:e.x+e.w/2,y:e.y+e.h/2,r:rad},null)); return;
         }
       }
     }
@@ -257,7 +262,7 @@
         const rect={x:w.x,y:w.y,w:w.w,h:w.h};
         const sh=S&&key&&S.objShape?S.objShape(key,rect):[{k:'p',v:[[w.x,w.y],[w.x+w.w,w.y],[w.x+w.w,w.y+w.h],[w.x,w.y+w.h]]}];
         const hit=shapeHit(sh,s);
-        if(hit){ bounceOff(s,hit.a,sh); scorch(s,'w'+b,w); return; }
+        if(hit){ scorch(s,'w'+b,w,bounceOff(s,hit.a,sh)); return; }
       }
     }
   }
@@ -523,53 +528,19 @@
       ctx.fillRect(x+nx*L*sp*1.5-1,y+ny*L*sp-L*sp*0.5,2,2);
     }
   }
-  function clingShape(sh,hot,seed){
-    if(!sh||hot<=0.02||typeof sx!=='function') return;
-    let n=0;
-    for(let q=0;q<sh.length;q++){
-      const part=sh[q];
-      if(part.k==='c'){
-        const steps=part.r>18?8:5;
-        for(let i=0;i<steps;i++){
-          const a=-Math.PI/2+i/steps*Math.PI*2;
-          const wx=part.x+Math.cos(a)*part.r, wy=part.y+Math.sin(a)*part.r;
-          const ang=Math.atan2(sy(wy+Math.sin(a))-sy(wy), sx(wx+Math.cos(a))-sx(wx));
-          flameAt(sx(wx),sy(wy),ang*0.62-Math.PI/2*0.38,sw(8+(i%3)*5),hot,seed+n);
-          n++;
-        }
-      }else if(part.v&&part.v.length){
-        let cx=0, cy=0;
-        for(let i=0;i<part.v.length;i++){ cx+=part.v[i][0]; cy+=part.v[i][1]; }
-        cx/=part.v.length; cy/=part.v.length;
-        for(let i=0;i<part.v.length;i++){
-          const a=part.v[i], b=part.v[(i+1)%part.v.length];
-          const mx=(a[0]+b[0])/2, my=(a[1]+b[1])/2;
-          let nx=mx-cx, ny=my-cy, d=Math.hypot(nx,ny)||1; nx/=d; ny/=d;
-          const ang=Math.atan2(sy(my+ny)-sy(my), sx(mx+nx)-sx(mx));
-          flameAt(sx(mx),sy(my),ang*0.6-Math.PI/2*0.4,sw(11),hot,seed+n);
-          n++;
-        }
-      }
-    }
-  }
-  function clingWho(who){
+  // The fire stays on the point that was touched. It rides that point as the body moves.
+  function clingSpot(who){
     if(!who||!(who._flameT>0)||typeof sx!=='function') return;
     const hot=Math.max(0,Math.min(1,who._flameT/180));
-    let sh=null;
-    try{ if(window.MV_SHAPES&&MV_SHAPES.of) sh=MV_SHAPES.of(who); }catch(e){}
-    if(!sh){
-      const x=who.x+(who.w?who.w/2:16), y=who.y+(who.h?who.h/2:28);
-      sh=[{k:'c',x,y,r:who.w?Math.max(who.w,who.h)*0.48:22}];
-    }
-    clingShape(sh,hot,(who.x||0)*0.01);
-  }
-  function clingBlock(w){
-    if(!w||!(w._flameT>0)||typeof sx!=='function') return;
-    const hot=w._flameT/180;
-    const pts=[[w.x,w.y,-1,-1],[w.x+w.w,w.y,1,-1],[w.x,w.y+w.h,-1,1],[w.x+w.w,w.y+w.h,1,1],[w.x+w.w/2,w.y,0,-1],[w.x+w.w/2,w.y+w.h,0,1],[w.x,w.y+w.h/2,-1,0],[w.x+w.w,w.y+w.h/2,1,0]];
-    for(let i=0;i<pts.length;i++){
-      const p=pts[i], ang=Math.atan2(p[3],p[2]);
-      flameAt(sx(p[0]),sy(p[1]),ang*0.55-Math.PI/2*0.45,sw(13),hot,i*1.3+(w.x||0)*0.01);
+    const b=who._burn;
+    const wx=b?(who.x||0)+b.ox:(who.x||0)+(who.w?who.w/2:16);
+    const wy=b?(who.y||0)+b.oy:(who.y||0)+(who.h?who.h*0.35:18);
+    const nx=b?b.nx:0, ny=b?b.ny:-1;
+    const x=sx(wx), y=sy(wy);
+    const ang=Math.atan2(sy(wy+(ny||0))-sy(wy), sx(wx+(nx||0))-sx(wx));
+    const base=ang*0.45-Math.PI/2*0.55;
+    for(let i=-1;i<=1;i++){
+      flameAt(x+Math.cos(base+i*0.5)*sw(1.6), y+Math.sin(base+i*0.4)*sw(1.2), base+i*0.42, sw(9), hot, (who.x||0)*0.02+i);
     }
   }
   function paintOnePellet(s){
@@ -615,7 +586,7 @@
     window.drawEnemy=function(e){
       const r=draw.apply(this,arguments);
       if(e&&e._ai==='circle') paint(e);
-      if(e&&e._flameT>0) clingWho(e);
+      if(e&&e._flameT>0) clingSpot(e);
       try{ paintPels(); }catch(err){}
       return r;
     };
@@ -625,7 +596,7 @@
     const draw=window.drawCharacter;
     const wrapped=function(){
       const r=draw.apply(this,arguments);
-      try{ clingWho(typeof p!=='undefined'?p:null); }catch(err){}
+      try{ clingSpot(typeof p!=='undefined'?p:null); }catch(err){}
       return r;
     };
     wrapped._circleFire=true;
@@ -635,7 +606,7 @@
     const draw=window.drawBreakWall;
     const wrapped=function(bw){
       const r=draw.apply(this,arguments);
-      try{ clingBlock(bw); }catch(err){}
+      try{ clingSpot(bw); }catch(err){}
       return r;
     };
     wrapped._circleFire=true;
