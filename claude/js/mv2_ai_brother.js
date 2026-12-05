@@ -764,7 +764,7 @@
     }
     st.noKerb=true;
     const ax=Math.sign(dx); let ay=Math.abs(dy)>Math.abs(dx)*0.6?Math.sign(dy):0;
-    const hb=typeof _enemyItemHB==='function'?_enemyItemHB(e):e;
+    const hb=typeof _enemyPunchHB==='function'?_enemyPunchHB(e):(typeof _enemyItemHB==='function'?_enemyItemHB(e):e);
     const aimHit=(a)=>{ const n=Math.hypot(ax,a)||1, fx=bc.x+(ax/n)*AIM_LEN, fy=bro.y+20+(a/n)*AIM_LEN; return fx>hb.x-14&&fx<hb.x+hb.w+14&&fy>hb.y-14&&fy<hb.y+hb.h+14; };
     let reach=aimHit(ay);
     if(!reach&&SOLO) for(const a2 of [1,-1,0]) if(a2!==ay&&aimHit(a2)){ ay=a2; reach=true; break; }   // a short foe at his feet: punch down at it (or up at one above)

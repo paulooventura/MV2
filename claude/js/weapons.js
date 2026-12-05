@@ -1614,7 +1614,8 @@ function updateCoopPlayer2(){
     }catch(e){}
     for(const e of ENEMS){
       if(!_enemyPunchable(e)) continue;
-      if(ov(fistCX-fistR,fistCY-fistR,fistR*2,fistR*2,e.x,e.y,e.w,e.h)){
+      const _ph=_enemyPunchHB(e,{x:e.x,y:e.y,w:e.w,h:e.h});
+      if(ov(fistCX-fistR,fistCY-fistR,fistR*2,fistR*2,_ph.x,_ph.y,_ph.w,_ph.h)){
         if(_enemyRebootInterruptable(e)) _tryInterruptMindReboot(e);
         else if(_enemyCombatActive(e)) _damageEnemy(e,ENM_DMG.punch,p2.x+SW/2,p2.y+FEET_OFF,1.05);
         else _nudgeEnemyBody(e,(p2.fc?1:-1)*4,0);

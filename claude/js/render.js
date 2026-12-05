@@ -1361,7 +1361,7 @@ function drawGloveArm(sxp,syp,facing,shWX,shWY,hidden){
       // Enemies — core body hitbox only
       if(!p._hitDone)       if(!p._hitDone) for(const e of ENEMS){
         if(!_enemyPunchable(e)) continue;
-        const eh=_enemyItemHB(e);
+        const eh=_enemyPunchHB(e);
         if(eh.w<=0||eh.h<=0) continue;
         const fistW=26,fistH=26;
         if(_fistHitsHB(_wx-fistW*0.5,_wy-fistH*0.5,fistW,fistH,eh)){

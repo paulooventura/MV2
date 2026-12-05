@@ -17,6 +17,7 @@
     "selftest:crates": "node scripts/probe-crates.mjs",
     "selftest:aibro": "node scripts/probe-ai-brother.mjs",
     "selftest:aibro-solo": "node scripts/probe-aibro-solo.mjs",
+    "selftest:punch": "node scripts/probe-punch-floor.mjs",
     "probe:online": "node scripts/probe-online-journey.mjs",
     "probe:perf-audio": "node scripts/probe-perf-audio.mjs",
     "selftest:probes": "node scripts/probe-old-bugs.mjs",

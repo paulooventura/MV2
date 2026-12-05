@@ -227,6 +227,13 @@ function _enemyPunchable(e){
     !!(e&&e.mind&&!e.alive&&e._mindOff)||
     !!(e&&!e.mind&&e.type!=='signol'&&!e.alive);
 }
+// Paulo, 2026-12-05: "make punchable". A foe shorter than a standing punch is tall (the 30 px circle ball) sat just below the fist and could only be hit from a jump or a shot. For a PUNCH its hit box is grown upward (feet stay put) to PUNCH_MIN_H, so a standing punch lands on a ball at your feet. Only the punch uses this.
+const PUNCH_MIN_H=64;
+function _enemyPunchHB(e,hb){
+  hb=hb||(typeof _enemyItemHB==='function'?_enemyItemHB(e):e);
+  if(!hb||!(hb.h>0)||hb.h>=PUNCH_MIN_H) return hb;
+  return {x:hb.x,y:hb.y+hb.h-PUNCH_MIN_H,w:hb.w,h:PUNCH_MIN_H};
+}
 function _nudgeEnemyBody(e,nx,ny){
   if(!e||!_enemyBodyPresent(e)) return;
   if(!isFinite(nx)||!isFinite(ny)||!isFinite(e.w)) return;                 // never write NaN into a body
