@@ -12,6 +12,7 @@
     "selftest:tunnel": "node scripts/probe-tunnel.mjs",
     "selftest:mapedit": "node scripts/probe-mapedit.mjs",
     "selftest:foes": "node scripts/probe-foestats.mjs",
+    "selftest:chamber": "node scripts/probe-chamber.mjs",
     "selftest:liquids": "node scripts/probe-liquids.mjs && node scripts/probe-liquids-sim.mjs && node scripts/probe-liquids-play.mjs",
     "selftest:crates": "node scripts/probe-crates.mjs",
     "selftest:aibro": "node scripts/probe-ai-brother.mjs",

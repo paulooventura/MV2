@@ -227,6 +227,7 @@
   // revisit goal: a beaten stage's arch stays shut until its echo crystals
   // for the current tier are collected.
   const ORDER=Object.keys(LEVELS);
+  LEVELS.C={path:'assets/levels/test-chamber.ldtk', next:null, prev:null};   // the Test Chamber (test-chamber.html): an empty room, not part of the story order
   function revisitTier(id){
     const sv=B.saves[id];
     if(!sv||!sv.cleared) return 0;
@@ -462,7 +463,7 @@
       _zoneIdx=zi; _zoneCardT=200;
     }
     window.MV_ZONE_CARD={title:B.stageName, sub:String(B.stageSub||'')};
-    if(typeof uiShowToast==='function') uiShowToast(B.need.crystals+' CRYSTALS + '+B.need.seeds+' SEEDS OPEN THE ARCH');
+    if(typeof uiShowToast==='function'&&B.gate) uiShowToast(B.need.crystals+' CRYSTALS + '+B.need.seeds+' SEEDS OPEN THE ARCH');
     console.info('MV: Awdjoo L1 beta', level.cols+'x'+level.rows, 'knowls', kTotal, 'boxes', BWALLS.length, 'enemies', ENEMS.length);
   }
 

@@ -1,0 +1,308 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>MV2 · Test Chamber</title>
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<style>
+:root{--sumi:#1b1612;--paper:#f3ead6;--card:#fbf5e9;--verm:#c8402c;--indigo:#2c3e6b;--celadon:#5f8f7a;--gold:#c9a24b;--mica:#8a7f70}
+*{box-sizing:border-box}
+html,body{height:100%}
+body{margin:0;background:#17120e;color:var(--sumi);font:13px/1.4 Georgia,'Times New Roman',serif;display:flex;flex-direction:column}
+header{background:var(--sumi);color:#f3ead6;padding:8px 14px;display:flex;gap:12px;align-items:center;flex-wrap:wrap;border-bottom:2px solid var(--verm)}
+header h1{margin:0;font-size:16px;letter-spacing:.07em}
+header .sub{font-size:11px;color:#bfae92}
+header .sp{flex:1}
+header a,header button{color:#f3ead6;font-size:12px}
+button{font:inherit;border:1.6px solid var(--sumi);background:var(--card);padding:4px 10px;cursor:pointer;border-radius:2px;color:var(--sumi)}
+header button{background:#2c241c;border-color:#6b5b48}
+button:hover{filter:brightness(1.12)}
+button.go{background:var(--verm);color:#fff;font-weight:bold;border-color:var(--sumi)}
+main{flex:1;min-height:0;display:grid;grid-template-columns:218px minmax(0,1fr) 440px;gap:10px;padding:10px}
+.panel{background:var(--paper);border:1.6px solid var(--sumi);border-radius:3px;padding:9px;overflow:auto;min-height:0}
+.panel h2{margin:0 0 6px;font-size:11px;letter-spacing:.14em;text-transform:uppercase;color:var(--mica);border-bottom:1px solid #d9ccb0;padding-bottom:3px}
+.sec{margin-bottom:12px}
+.pal{display:grid;grid-template-columns:repeat(3,1fr);gap:5px}
+.t{border:1.6px solid var(--sumi);background:var(--card);border-radius:3px;padding:3px 2px 2px;text-align:center;cursor:pointer;font-size:9.5px;line-height:1.1;user-select:none}
+.t canvas{display:block;margin:0 auto 2px;width:38px;height:38px}
+.t:hover{background:#efe4cb}
+.t.on{background:var(--verm);color:#fff;border-color:var(--sumi);box-shadow:2px 2px 0 var(--sumi)}
+.tools{display:grid;grid-template-columns:1fr 1fr;gap:5px}
+.tools .t{padding:6px 2px;font-size:11px}
+#stage{display:flex;flex-direction:column;gap:8px;min-width:0;min-height:0}
+#gamebox{position:relative;background:#000;border:2px solid var(--sumi);aspect-ratio:4/3;width:100%;max-height:calc(100vh - 150px);margin:0 auto}
+#game{width:100%;height:100%;border:0;display:block}
+#hint{font-size:11.5px;color:#d9ccb0;display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+#hint b{color:#fff}
+#plan{width:100%;display:block;background:#0b0710;border:1.6px solid var(--sumi);cursor:crosshair;image-rendering:pixelated}
+#insp{font-size:12px;background:var(--card);border:1px dashed var(--mica);padding:6px 8px;margin-top:6px;min-height:64px}
+#insp .k{color:var(--mica)}
+#note{width:100%;height:120px;font:inherit;padding:6px;border:1.6px solid var(--sumi);background:#fff;resize:vertical}
+select{font:inherit;padding:3px;border:1.6px solid var(--sumi);background:#fff}
+.row{display:flex;gap:6px;align-items:center;flex-wrap:wrap;margin:6px 0}
+#msg{font-size:11.5px;color:#4a433c;margin-top:4px;min-height:16px}
+.sent{font-size:11px;color:#4a433c;margin:2px 0;border-left:3px solid var(--celadon);padding-left:6px}
+label.chk{font-size:12px;display:flex;gap:5px;align-items:center}
+</style>
+</head>
+<body>
+<header>
+  <h1>★ MV2 · TEST CHAMBER</h1>
+  <span class="sub">an empty room: place things, watch them, tell Claude what to change</span>
+  <span class="sp"></span>
+  <label class="chk" style="color:#d9ccb0"><input type="checkbox" id="snd"> sound</label>
+  <button id="reset" title="Start the room again with everything you placed">Reset room</button>
+  <button id="clear" title="Take everything out">Empty room</button>
+  <a href="mv2-hub.html">← Hub</a>
+</header>
+<main>
+  <section class="panel" id="left">
+    <div class="sec"><h2>Tools</h2><div class="tools" id="tools"></div></div>
+    <div class="sec"><h2>Foes</h2><div class="pal" id="p-foe"></div></div>
+    <div class="sec"><h2>Blocks</h2><div class="pal" id="p-box"></div></div>
+    <div class="sec"><h2>Items</h2><div class="pal" id="p-item"></div></div>
+    <div class="sec"><h2>Ground</h2><div class="pal" id="p-ground"></div></div>
+  </section>
+
+  <section id="stage">
+    <div id="gamebox"><iframe id="game" title="the game"></iframe></div>
+    <div id="hint"><span><b>Click the game</b> then play: A/D move, Space jump, Q use item, F punch.</span><span>Place things on the <b>plan</b> on the right. Everything you place acts for real.</span></div>
+  </section>
+
+  <section class="panel" id="right">
+    <div class="sec">
+      <h2>Plan of the room <span id="cur" style="text-transform:none;letter-spacing:0;color:var(--verm)"></span></h2>
+      <canvas id="plan"></canvas>
+      <div id="insp">Pick <b>Inspect</b>, then click anything on the plan to see its numbers.</div>
+    </div>
+    <div class="sec">
+      <h2>Tell Claude</h2>
+      <textarea id="note" placeholder="What should change? e.g. “The square should wait until I'm below it, then drop. It should hit for a quarter of the bar.” Say what you see and what you want."></textarea>
+      <div class="row">
+        <select id="tag"><option>Foe behaviour</option><option>Damage to us</option><option>Foe size / hit box</option><option>Block or item</option><option>Controls / feel</option><option>Something else</option></select>
+        <label class="chk"><input type="checkbox" id="shot" checked> add a picture of the game and the layout</label>
+      </div>
+      <div class="row"><button class="go" id="send">Send to Claude</button><span id="msg"></span></div>
+      <div id="sent"></div>
+    </div>
+  </section>
+</main>
+
+<script>
+// ───────────────────────── the room ─────────────────────────
+const T=32, COLS=64, ROWS=36, KEY='mv2.chamber.v1';
+const $=s=>document.querySelector(s);
+const frame=$('#game'); let W=null;           // W = the game window
+const G=n=>W.eval(n);                          // the game's top-level let/const (p, ENEMS, BWALLS…) are not window properties
+const FOES=[['circle','A circle','#e8863a'],['tri','B triangle','#e8c13a'],['square','C square','#d85a5a'],['eye','E eye','#e0403a'],['cube','F cube','#8fd0e8'],['mirror','D mirror','#b8b8d8']];
+const BOXES=[['omni','omni block','#7a3cc8'],['push','push block','#3070d0'],['pull','pull block','#d0362c'],['laser','cage (laser)','#e0b020']];
+const ITEMS=[['TRS','TRS jack','#f0d070'],['RCA','RCA','#f0d070'],['XLR','XLR','#f0d070'],['MAG','MAG','#f0d070'],['seed','seed','#7ac060'],['crystal','crystal','#7ad8e8']];
+const GROUND=[['solid','solid','#8a6a4a'],['oneway','one-way','#b89a6a'],['air','dig out','#222']];
+let tool={kind:'inspect'};                   // inspect | hero | erase | place:<group>:<id> | ground:<id>
+let things=[], terrain={}, hero=null;         // things = placed foes/blocks/items; terrain = "c,r" -> 0/1/2
+let loading=false;
+
+// ── little pictures for the buttons ──
+function glyph(cv,kind,col){
+  const x=cv.getContext('2d'); cv.width=cv.height=76; x.clearRect(0,0,76,76); x.lineWidth=4; x.strokeStyle='#1b1612'; x.fillStyle=col;
+  const c=38;
+  if(kind==='circle'){ x.beginPath(); x.arc(c,c,20,0,7); x.fill(); x.stroke(); }
+  else if(kind==='tri'){ x.beginPath(); x.moveTo(c,12); x.lineTo(66,62); x.lineTo(10,62); x.closePath(); x.fill(); x.stroke(); }
+  else if(kind==='square'){ x.fillRect(14,14,48,48); x.strokeRect(14,14,48,48); x.fillStyle='#1b1612'; x.fillRect(26,28,6,6); x.fillRect(44,28,6,6); x.fillRect(28,46,20,5); }
+  else if(kind==='eye'){ x.beginPath(); for(let i=0;i<5;i++){ const a=-Math.PI/2+i*Math.PI*2/5; x.lineTo(c+24*Math.cos(a),c+24*Math.sin(a)); } x.closePath(); x.fill(); x.stroke(); x.fillStyle='#fff'; x.beginPath(); x.arc(c,c+2,9,0,7); x.fill(); x.fillStyle='#1b1612'; x.beginPath(); x.arc(c,c+2,4,0,7); x.fill(); }
+  else if(kind==='cube'){ x.setLineDash([6,4]); x.fillStyle='rgba(143,208,232,.45)'; x.fillRect(12,12,52,52); x.strokeRect(12,12,52,52); x.setLineDash([]); for(let i=0;i<6;i++){ x.fillStyle='#1b1612'; x.fillRect(12+(i%3)*18+8,12+Math.floor(i/3)*30+8,6,6); } }
+  else if(kind==='mirror'){ x.beginPath(); x.moveTo(c,10); x.lineTo(64,c); x.lineTo(c,66); x.lineTo(12,c); x.closePath(); x.fill(); x.stroke(); x.strokeStyle='#fff'; x.lineWidth=3; x.beginPath(); x.moveTo(26,30); x.lineTo(34,22); x.stroke(); }
+  else if(BOXES.some(b=>b[0]===kind)){ x.fillRect(12,12,52,52); x.strokeRect(12,12,52,52); x.fillStyle='#fff'; x.font='bold 22px monospace'; x.textAlign='center'; x.fillText(({omni:'■',push:'→',pull:'←',laser:'⚡'})[kind],c,46); }
+  else if(['TRS','RCA','XLR','MAG'].includes(kind)){ x.fillRect(12,18,52,40); x.strokeRect(12,18,52,40); x.fillStyle='#1b1612'; x.font='bold 17px monospace'; x.textAlign='center'; x.fillText(kind,c,45); }
+  else if(kind==='seed'){ x.beginPath(); x.moveTo(c,8); x.quadraticCurveTo(62,38,c,66); x.quadraticCurveTo(14,38,c,8); x.fill(); x.stroke(); }
+  else if(kind==='crystal'){ x.beginPath(); x.moveTo(c,8); x.lineTo(60,26); x.lineTo(60,50); x.lineTo(c,68); x.lineTo(16,50); x.lineTo(16,26); x.closePath(); x.fill(); x.stroke(); }
+  else if(kind==='solid'){ x.fillRect(8,8,60,60); x.strokeRect(8,8,60,60); }
+  else if(kind==='oneway'){ x.fillRect(8,26,60,12); x.strokeRect(8,26,60,12); }
+  else if(kind==='air'){ x.setLineDash([6,5]); x.strokeRect(10,10,56,56); x.setLineDash([]); x.fillStyle='#c8402c'; x.font='bold 30px monospace'; x.textAlign='center'; x.fillText('×',c,50); }
+  else if(kind==='inspect'){ x.beginPath(); x.arc(32,32,18,0,7); x.stroke(); x.beginPath(); x.moveTo(46,46); x.lineTo(64,64); x.stroke(); }
+  else if(kind==='hero'){ x.beginPath(); x.arc(c,22,12,0,7); x.fill(); x.stroke(); x.fillRect(26,36,24,26); x.strokeRect(26,36,24,26); }
+  else if(kind==='erase'){ x.fillStyle='#f0a0a0'; x.fillRect(10,26,56,26); x.strokeRect(10,26,56,26); }
+}
+function mk(host,list,toolOf,group){
+  for(const [id,name,col] of list){
+    const d=document.createElement('div'); d.className='t'; d.dataset.tool=toolOf(id);
+    const cv=document.createElement('canvas'); glyph(cv,id,col); d.appendChild(cv); d.appendChild(document.createTextNode(name));
+    d.onclick=()=>setTool(toolOf(id)); host.appendChild(d);
+  }
+}
+mk($('#tools'),[['inspect','Inspect','#fff'],['hero','Put Mind here','#a98bd8'],['erase','Remove','#f0a0a0']],id=>id,'t');
+mk($('#p-foe'),FOES,id=>'place:enemy:'+id);
+mk($('#p-box'),BOXES,id=>'place:box:'+id);
+mk($('#p-item'),ITEMS,id=>['seed','crystal'].includes(id)?'place:knowl:'+id:'place:item:'+id);
+mk($('#p-ground'),GROUND,id=>'ground:'+id);
+function setTool(t){
+  tool={kind:t};
+  document.querySelectorAll('.t').forEach(e=>e.classList.toggle('on',e.dataset.tool===t));
+  const lab=document.querySelector('.t.on'); $('#cur').textContent=lab?'· '+lab.textContent:'';
+}
+setTool('inspect');
+
+// ── talking to the game ──
+function boot(){
+  frame.src='index.html?ci=1&tv=0&_='+Date.now();
+  frame.onload=()=>{ W=frame.contentWindow; waitReady(); };
+}
+async function waitReady(){
+  loading=true;
+  for(let i=0;i<200;i++){
+    try{ if(typeof W.startBetaLab==='function'&&typeof W.mkP==='function') break; }catch(e){}
+    await sleep(150);
+  }
+  await startRoom(); loading=false;
+}
+const sleep=ms=>new Promise(r=>setTimeout(r,ms));
+async function startRoom(){
+  try{ if(W.MV_SIBLING) W.MV_SIBLING.on=false; }catch(e){}
+  await W.startBetaLab('C',15,{fresh:true});
+  for(let i=0;i<200;i++){ if(W.MV_BETA&&W.MV_BETA.on&&W.MV_BETA.stageId==='C'&&!W.MV_BETA.loading&&G('_gameState')==='game'&&G('MV_GRID')&&G('MV_GRID').ready&&G('p')) break; await sleep(100); }
+  mute();
+  replay();
+}
+function mute(){ try{ const on=$('#snd').checked; const O=G('OPT'); O.musicVol=on?0.75:0; O.sfxVol=on?1:0.001; }catch(e){} }
+$('#snd').onchange=mute;
+function ready(){ try{ return W&&W.MV_BETA&&W.MV_BETA.stageId==='C'&&G('MV_GRID')&&G('MV_GRID').ready&&G('p')&&!W.MV_BETA.loading; }catch(e){ return false; } }
+
+// ── placing ──
+const IDS={enemy:'Enemy',box:'Box',item:'Item',knowl:null};
+function spawn(t){          // returns the live objects it made (or null)
+  const B=W.MV_BETA, k=t.k;
+  const made=t.t==='enemy'?B.placeEntity('Enemy',t.c,t.r,{ai:k}):t.t==='box'?B.placeEntity('Box',t.c,t.r,{kind:k}):t.t==='item'?B.placeEntity('Item',t.c,t.r,{item:k}):B.placeEntity(k==='crystal'?'Crystal':'Seed',t.c,t.r,{});
+  if(!made) return null;
+  return made.enemies.length+made.knowls.length+made.bwalls.length+made.drops.length?made:null;
+}
+function solid(c,r){ try{ return !!W.gridCell(c,r); }catch(e){ return true; } }
+function place(group,id,c,r){
+  if(!ready()||c<1||r<1||c>COLS-2||r>ROWS-2) return;
+  if(solid(c,r)){ say('That cell is solid.'); return; }
+  if(group==='enemy'||group==='item') r=W._edGroundRow(c,r);
+  const t={t:group,k:id,c,r};
+  t.made=spawn(t);
+  if(!t.made){ say('Could not place that here.'); return; }
+  things.push(t); save(); say('Placed '+id+' at '+c+','+r+'.');
+}
+function removeAt(wx,wy){
+  for(let i=things.length-1;i>=0;i--){
+    const t=things[i]; let hit=false;
+    try{ hit=W._edEntHit({c:t.c,r:t.r,made:t.made},wx,wy); }catch(e){}
+    if(hit){ try{ W._edEntRemove({made:t.made}); }catch(e){} things.splice(i,1); save(); say('Removed '+t.k+'.'); return true; }
+  }
+  return false;
+}
+function setGround(c,r,id){
+  if(!ready()||c<1||r<1||c>COLS-2||r>ROWS-4) return;     // keep the walls, ceiling and floor
+  const ty=id==='solid'?1:id==='oneway'?2:0;
+  if(W.gridCell(c,r)===ty) return;
+  W.gridSet(c,r,ty); terrain[c+','+r]=ty; save();
+}
+function putHero(c,r){
+  if(!ready()) return; if(solid(c,r)){ say('That cell is solid.'); return; }
+  r=W._edGroundRow(c,r); hero={c,r};
+  const p=G('p'); p.x=c*T+T/2-G('SW')/2; p.y=(r+1)*T-G('FEET_OFF')-1; p.vx=0; p.vy=0; p.og=true;
+  try{ W._snapCameraToPlayer(p); }catch(e){} save(); say('Mind is at '+c+','+r+'.');
+}
+function replay(){
+  for(const k of Object.keys(terrain)){ const [c,r]=k.split(',').map(Number); try{ W.gridSet(c,r,terrain[k]); }catch(e){} }
+  const old=things; things=[];
+  for(const t of old){ const n={t:t.t,k:t.k,c:t.c,r:t.r}; n.made=spawn(n); if(n.made) things.push(n); }
+  if(hero) putHero(hero.c,hero.r);
+}
+function save(){ try{ localStorage.setItem(KEY,JSON.stringify({things:things.map(t=>({t:t.t,k:t.k,c:t.c,r:t.r})),terrain,hero})); }catch(e){} }
+function loadSaved(){ try{ const j=JSON.parse(localStorage.getItem(KEY)||'null'); if(j){ things=j.things||[]; terrain=j.terrain||{}; hero=j.hero||null; } }catch(e){} }
+function say(t){ $('#msg').textContent=t; }
+$('#reset').onclick=async()=>{ if(!W) return; loading=true; await startRoom(); loading=false; say('Room restarted with everything you placed.'); };
+$('#clear').onclick=async()=>{ if(!confirm('Take everything out of the room?')) return; things=[]; terrain={}; hero=null; save(); loading=true; await startRoom(); loading=false; say('Room emptied.'); };
+
+// ── the plan (a live map of the whole room) ──
+const plan=$('#plan'), S=10; plan.width=COLS*S; plan.height=ROWS*S; const px=plan.getContext('2d');
+let hover=null, down=false, lastCell='';
+function cellOf(e){ const r=plan.getBoundingClientRect(); return {c:Math.floor((e.clientX-r.left)/r.width*COLS), r:Math.floor((e.clientY-r.top)/r.height*ROWS), wx:(e.clientX-r.left)/r.width*COLS*T, wy:(e.clientY-r.top)/r.height*ROWS*T}; }
+function act(e,first){
+  if(!ready()) return; const q=cellOf(e), key=q.c+','+q.r; if(!first&&key===lastCell) return; lastCell=key; const t=tool.kind;
+  if(t==='inspect'){ inspect(q); }
+  else if(t==='hero'){ putHero(q.c,q.r); }
+  else if(t==='erase'){ if(!removeAt(q.wx,q.wy)) say('Nothing there.'); }
+  else if(t.startsWith('ground:')){ setGround(q.c,q.r,t.slice(7)); }
+  else if(t.startsWith('place:')){ const [,g,id]=t.split(':'); if(g==='box'&&!first){ if(!things.some(x=>x.c===q.c&&x.r===q.r)) place(g,id,q.c,q.r); } else if(first||g==='box') place(g,id,q.c,q.r); }
+}
+plan.addEventListener('mousedown',e=>{ down=true; lastCell=''; act(e,true); e.preventDefault(); });
+plan.addEventListener('mousemove',e=>{ hover=cellOf(e); if(down&&(tool.kind.startsWith('ground:')||tool.kind==='erase'||tool.kind==='place:box:omni'||tool.kind.startsWith('place:box'))) act(e,false); });
+window.addEventListener('mouseup',()=>{ down=false; });
+plan.addEventListener('mouseleave',()=>{ hover=null; });
+
+function liveObjects(){
+  const o=[]; if(!ready()) return o;
+  for(const e of G('ENEMS')) if(e.alive!==false) o.push({k:'foe',e,x:e.x,y:e.y,w:e.w,h:e.h});
+  for(const b of G('BWALLS')) o.push({k:'box',e:b,x:b.x,y:b.y,w:b.w||T,h:b.h||T});
+  for(const d of G('ITEM_DROPS')) if(!d.got) o.push({k:'item',e:d,x:d.x-12,y:d.y-12,w:24,h:24});
+  for(const s of G('KDROP')) if(!s.got) o.push({k:'seed',e:s,x:s.x-10,y:s.y-12,w:20,h:24});
+  return o;
+}
+function inspect(q){
+  const list=liveObjects(); let pick=null;
+  const p=G('p'), SW=G('SW'), FO=G('FEET_OFF'); if(p&&q.wx>=p.x-6&&q.wx<=p.x+SW+6&&q.wy>=p.y&&q.wy<=p.y+FO+4) pick={k:'hero',e:p};
+  for(let i=list.length-1;i>=0&&!pick;i--){ const o=list[i]; if(q.wx>=o.x-4&&q.wx<=o.x+o.w+4&&q.wy>=o.y-4&&q.wy<=o.y+o.h+4) pick=o; }
+  const box=$('#insp');
+  if(!pick){ box.innerHTML='Nothing there. Cell <b>'+q.c+','+q.r+'</b>'+(solid(q.c,q.r)?' (solid)':'')+'.'; sel=null; return; }
+  sel=pick; const e=pick.e; let h='';
+  if(pick.k==='foe'){
+    const kind=e._foe||e._ai||e.type;
+    h='<b>Foe: '+kind+'</b><br><span class="k">size</span> '+e.w+' × '+e.h+' px &nbsp; <span class="k">energy</span> '+(e.hp>9000?'(notches)':Math.round(e.hp)+' / '+Math.round(e.mhp))+'<br><span class="k">doing</span> '+(e.st||(e.aware?'alert':'idle'))+' &nbsp; <span class="k">at</span> '+Math.round(e.x/T*10)/10+','+Math.round(e.y/T*10)/10+' tiles<br><a href="foe-editor.html" target="_blank">change energy, size, damage →</a>';
+    pending='the '+kind+' foe at '+q.c+','+q.r;
+  }else if(pick.k==='box'){ h='<b>Block: '+(e.label||'block')+'</b><br><span class="k">breakable</span> '+(e.hp>1e5?'no':'yes')+' &nbsp; <span class="k">at</span> '+q.c+','+q.r; pending='the '+(e.label||'block')+' block at '+q.c+','+q.r; }
+  else if(pick.k==='item'){ h='<b>Item crate: '+(e.item!=null?['TRS','RCA','XLR','MAG'][e.item]:'?')+'</b>'; pending='the item crate at '+q.c+','+q.r; }
+  else if(pick.k==='seed'){ h='<b>'+(e.kind||'seed')+'</b>'; pending='the '+(e.kind||'seed')+' at '+q.c+','+q.r; }
+  else { h='<b>Mind</b><br><span class="k">energy</span> '+Math.round(e.hp)+' / '+Math.round(e.maxHp||e.hp)+'<br><span class="k">at</span> '+Math.round(e.x/T*10)/10+','+Math.round(e.y/T*10)/10; pending='Mind'; }
+  box.innerHTML=h+'<div style="margin-top:4px"><button id="aboutBtn">Write about this</button></div>';
+  $('#aboutBtn').onclick=()=>{ const n=$('#note'); n.value=(n.value?n.value+'\n\n':'')+'About '+pending+': '; n.focus(); };
+}
+let sel=null, pending='';
+
+function drawPlan(){
+  px.fillStyle='#0b0710'; px.fillRect(0,0,plan.width,plan.height);
+  if(ready()){
+    const g=G('MV_GRID').data;
+    for(let r=0;r<ROWS;r++) for(let c=0;c<COLS;c++){ const v=g[r]&&g[r][c]; if(!v) continue; px.fillStyle=v===1?'#8a6a4a':v===2?'#c9a86a':v===3?'#a05a3a':'#8a6a4a'; if(v===2) px.fillRect(c*S,r*S,S,S*0.35); else px.fillRect(c*S,r*S,S,S); }
+    px.strokeStyle='rgba(255,255,255,.05)'; px.lineWidth=1; for(let c=0;c<=COLS;c+=4){ px.beginPath(); px.moveTo(c*S,0); px.lineTo(c*S,ROWS*S); px.stroke(); } for(let r=0;r<=ROWS;r+=4){ px.beginPath(); px.moveTo(0,r*S); px.lineTo(COLS*S,r*S); px.stroke(); }
+    const k=S/T;
+    for(const o of liveObjects()){
+      const col=o.k==='foe'?'#e0403a':o.k==='box'?(o.e.col||'#7a3cc8'):o.k==='item'?'#f0d070':'#7ad8a0';
+      px.fillStyle=col+(o.k==='foe'?'55':'aa'); px.fillRect(o.x*k,o.y*k,o.w*k,o.h*k); px.strokeStyle=col; px.lineWidth=2; px.strokeRect(o.x*k,o.y*k,o.w*k,o.h*k);
+      if(sel&&sel.e===o.e){ px.strokeStyle='#fff'; px.setLineDash([4,3]); px.strokeRect(o.x*k-3,o.y*k-3,o.w*k+6,o.h*k+6); px.setLineDash([]); }
+    }
+    const p=G('p'); if(p){ const SW=G('SW'), FO=G('FEET_OFF'); px.fillStyle='#a98bd8'; px.strokeStyle='#fff'; px.lineWidth=2; px.fillRect(p.x*k,p.y*k,SW*k,(FO+2)*k); px.strokeRect(p.x*k,p.y*k,SW*k,(FO+2)*k); }
+  }else{ px.fillStyle='#8a7f70'; px.font='20px Georgia'; px.fillText('starting the room…',20,40); }
+  if(hover&&tool.kind!=='inspect'){ px.strokeStyle='#c8402c'; px.lineWidth=2; px.strokeRect(hover.c*S,hover.r*S,S,S); }
+  requestAnimationFrame(drawPlan);
+}
+
+// ── telling Claude ──
+function describe(){
+  const n=k=>things.filter(t=>t.k===k).length, lines=[];
+  const names={circle:'circle foe (A)',tri:'triangle foe (B)',square:'square foe (C)',eye:'eye foe (E)',cube:'cube foe (F)',mirror:'mirror foe (D)',omni:'omni block',push:'push block',pull:'pull block',laser:'cage block',TRS:'TRS crate',RCA:'RCA crate',XLR:'XLR crate',MAG:'MAG crate',seed:'seed',crystal:'crystal'};
+  for(const k of Object.keys(names)) if(n(k)) lines.push(n(k)+' × '+names[k]+' at '+things.filter(t=>t.k===k).map(t=>t.c+','+t.r).join(' '));
+  return 'Room 64×36 tiles (1 tile = 32 px). Mind at '+(hero?hero.c+','+hero.r:'the start')+'. '+(lines.length?lines.join('; '):'Nothing placed.')+(Object.keys(terrain).length?' Ground edits: '+Object.keys(terrain).length+' cells.':'');
+}
+function snap(){ try{ const cv=W.document.querySelector('canvas'); return cv?cv.toDataURL('image/png').split(',')[1]:null; }catch(e){ return null; } }
+$('#send').onclick=async()=>{
+  const txt=$('#note').value.trim(); if(!txt){ say('Write what should change first.'); return; }
+  const d0=new Date(), z=n=>String(n).padStart(2,'0'), id=d0.getFullYear()+'-'+z(d0.getMonth()+1)+'-'+z(d0.getDate())+' '+z(d0.getHours())+'-'+z(d0.getMinutes())+'-'+z(d0.getSeconds()), key='chamber:'+id;
+  let body='['+$('#tag').value+'] '+txt+'\n\n— From the Test Chamber (build '+(W&&W.MV_BUILD||'?')+') —\n'+describe();
+  if($('#shot').checked){ const lay=JSON.stringify({things:things.map(t=>[t.t,t.k,t.c,t.r]),terrain,hero}); if(body.length+lay.length<3900) body+='\nLayout: '+lay; }
+  say('Sending…');
+  try{
+    let r=await fetch('/api/comments',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({key,text:body,status:'pending'})}); let j=await r.json();
+    if(!j.ok) throw new Error(j.error||'refused');
+    if($('#shot').checked){ const d=snap(); if(d) await fetch('/api/note-file',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({key,filename:'chamber.png',data:d})}); }
+    say('Sent. It is in the Work Queue as “'+key+'”.'); const s=document.createElement('div'); s.className='sent'; s.textContent=txt.slice(0,90)+(txt.length>90?'…':''); $('#sent').prepend(s); $('#note').value='';
+  }catch(e){ say('Not sent: '+e.message+' (is the tools server running?)'); }
+};
+
+loadSaved(); boot(); requestAnimationFrame(drawPlan);
+</script>
+</body>
+</html>

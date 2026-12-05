@@ -1,0 +1,52 @@
+// Test Chamber (test-chamber.html): the empty room loads, every foe / block / item can be placed on the plan, removed again,
+// ground can be drawn, Mind can be moved, and a room reset puts everything back. Runs the real page in headless Chromium.
+import { createServer } from 'http';
+import { readFile } from 'fs/promises';
+import { join, extname } from 'path';
+import { fileURLToPath } from 'url';
+import { chromium } from 'playwright';
+const ROOT = join(fileURLToPath(new URL('.', import.meta.url)), '..');
+const MIME = { '.html': 'text/html', '.js': 'text/javascript', '.json': 'application/json', '.ldtk': 'application/json', '.css': 'text/css', '.png': 'image/png' };
+const srv = createServer(async (req, res) => { try { let path = decodeURIComponent((req.url || '/').split('?')[0]); if (path === '/') path = '/index.html';
+  const data = await readFile(join(ROOT, path.replace(/^\//, '').replace(/\.\./g, ''))); res.writeHead(200, { 'Content-Type': MIME[extname(path)] || 'application/octet-stream' }); res.end(data); } catch { res.writeHead(404); res.end(); } });
+await new Promise((r) => srv.listen(0, '127.0.0.1', r));
+const port = srv.address().port;
+const browser = await chromium.launch({ headless: true, args: ['--mute-audio'] });
+const page = await browser.newPage({ viewport: { width: 1500, height: 900 } });
+const errs = []; page.on('pageerror', (e) => errs.push(String(e && e.message || e)));
+await page.route(/\.(mp3|ogg|m4a)(\?|$)/, (r) => r.fulfill({ status: 404, body: '' }));
+let fails = 0; const ok = (c, m) => { console.log((c ? 'PASS ' : 'FAIL ') + m); if (!c) fails++; };
+await page.addInitScript(() => { try { localStorage.removeItem('mv2.chamber.v1'); } catch (e) {} });
+await page.goto(`http://127.0.0.1:${port}/claude/test-chamber.html`, { waitUntil: 'domcontentloaded' });
+await page.waitForFunction(() => typeof ready === 'function' && ready() && !loading, null, { timeout: 90000 });
+const r = await page.evaluate(async () => {
+  const o = {}; const n = () => ({ e: G('ENEMS').length, b: G('BWALLS').length, d: G('ITEM_DROPS').length, k: G('KDROP').length });
+  o.start = n();
+  let c = 8; for (const [k] of FOES) place('enemy', k, c += 3, 30);
+  for (const [k] of BOXES) place('box', k, c += 2, 20);
+  for (const k of ['TRS', 'RCA', 'XLR', 'MAG']) place('item', k, c += 2, 30);
+  place('knowl', 'seed', 50, 30); place('knowl', 'crystal', 52, 30);
+  o.placed = things.length; o.after = n();
+  setGround(10, 25, 'solid'); setGround(11, 25, 'oneway'); o.g = [G('MV_GRID').data[25][10], G('MV_GRID').data[25][11]];
+  setGround(10, 25, 'air'); o.gAir = G('MV_GRID').data[25][10];
+  setGround(0, 10, 'air'); o.wallKept = G('MV_GRID').data[10][0];
+  place('enemy', 'circle', 10, 0); o.insideRock = things.length;      // the top row is rock: refused
+  putHero(12, 32); const p = G('p'); o.hero = [Math.round(p.x), Math.round(p.y)];
+  const bx = things.find((t) => t.k === 'omni'); o.removed = removeAt((bx.c + 0.5) * 32, (bx.r + 0.5) * 32); o.afterRemove = n();
+  loading = true; await startRoom(); loading = false;
+  o.afterReset = n(); o.thingsAfterReset = things.length;
+  return o; });
+console.log(JSON.stringify(r));
+ok(r.start.e === 0 && r.start.b === 0, 'the room starts empty');
+ok(r.placed === 16, 'all 16 things placed (6 foes, 4 blocks, 4 crates, seed, crystal)');
+ok(r.after.e === 6 && r.after.b === 4 && r.after.d === 4 && r.after.k === 2, 'the game holds them: 6 foes, 4 blocks, 4 crates, 2 gems');
+ok(r.g[0] === 1 && r.g[1] === 2 && r.gAir === 0, 'ground: solid, one-way and dig out work');
+ok(r.wallKept === 1, 'the room walls cannot be dug out');
+ok(r.insideRock === 16, 'nothing is placed inside rock');
+ok(r.hero[0] === 12 * 32 + 16 - 16 || Math.abs(r.hero[0] - (12 * 32 + 16 - 16)) < 40, 'Mind moves to the clicked cell');
+ok(r.removed === true && r.afterRemove.b === 3, 'Remove takes a block out of the game');
+ok(r.afterReset.e === 6 && r.afterReset.b === 3 && r.afterReset.d === 4 && r.thingsAfterReset === 15, 'Reset room puts everything back (fresh foes)');
+ok(errs.length === 0, 'no page errors ' + JSON.stringify(errs.slice(0, 2)));
+await browser.close(); srv.close();
+console.log(fails ? 'TEST CHAMBER: ' + fails + ' FAILED' : 'TEST CHAMBER: all passed');
+process.exit(fails ? 1 : 0);
