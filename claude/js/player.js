@@ -1868,6 +1868,12 @@ function drawLaituFigure(cx,feetY,scale,opts={}){
   ctx.fillStyle=metalM;ctx.beginPath();ctx.roundRect(-25-swing*5,-24+swing*3,5,4,1.5);ctx.fill();ctx.fillStyle=metalH;ctx.fillRect(-25-swing*5,-24+swing*3,5,1.2);
   ctx.fillStyle=metalE;ctx.beginPath();ctx.roundRect(-26.5-swing*5,-23+swing*3,2,2,0.5);ctx.fill();
   const lanTop=-62,lanH=20,lanW=13;
+  const lcx=0, lcy=lanTop+1+lanH*0.5;
+  const lg=ctx.createRadialGradient(lcx,lcy,3,lcx,lcy,26);
+  lg.addColorStop(0,'rgba(255,214,120,'+(0.28*glow).toFixed(3)+')');
+  lg.addColorStop(1,'rgba(255,150,40,0)');
+  ctx.fillStyle=lg; ctx.beginPath(); ctx.arc(lcx,lcy,26,0,Math.PI*2); ctx.fill();
+  if(window.MV_LIGHT&&MV_LIGHT.soft) MV_LIGHT.soft(lcx,lcy,30,'255,200,90',0.16*glow);
   ctx.fillStyle='#30343c';
   ctx.beginPath();ctx.moveTo(0,lanTop-5);ctx.lineTo(-5,lanTop+1);ctx.lineTo(5,lanTop+1);ctx.closePath();ctx.fill();
   ctx.beginPath();ctx.moveTo(0,lanTop-8);ctx.lineTo(-3.5,lanTop-3);ctx.lineTo(3.5,lanTop-3);ctx.closePath();ctx.fill();

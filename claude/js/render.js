@@ -679,6 +679,15 @@ function drawHead(cx,cy,pupilX,pupilY,ca2=0,hero='mind',peek=0,charge=null,hatTX
     ctx.beginPath();ctx.ellipse(cx,drawY,R,R+2,0,0,Math.PI*2);ctx.fillStyle=bg;ctx.fill();
     // filament glow ring behind the eye
     ctx.beginPath();ctx.ellipse(cx,drawY+2,11.5,10.5,0,0,Math.PI*2);ctx.fillStyle=MIR?(MOFF?'rgba(40,20,20,0.16)':'rgba(255,230,120,0.35)'):hostile?'rgba(255,90,60,0.18)':tone?('rgba('+tone.glow+',0.34)'):(isVen?'rgba(255,120,140,0.3)':'rgba(190,150,255,0.32)');ctx.fill();
+    ctx.save();
+    ctx.beginPath(); ctx.ellipse(cx,drawY,R*0.96,(R+1.5)*0.96,0,0,Math.PI*2); ctx.clip();
+    const inner=ctx.createRadialGradient(cx-R*0.15,drawY-R*0.2,R*0.08,cx,drawY,R*0.98);
+    inner.addColorStop(0,gl[0]+(hostile?0.15:0.9)+')');
+    inner.addColorStop(0.42,gl[0]+(hostile?0.08:0.55)+')');
+    inner.addColorStop(1,gl[0]+'0)');
+    ctx.globalCompositeOperation='lighter';
+    ctx.fillStyle=inner; ctx.fillRect(cx-R-2,drawY-R-4,R*2+4,(R+2)*2+6);
+    ctx.restore();
   }
 
   let scleraCol=MIR?'#fff2c4':hostile?'#e87878':(isVen?'#e8d0d0':'#d0d4dc');

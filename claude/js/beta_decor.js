@@ -337,7 +337,9 @@
     rect(x,floor-52,58,52,'#2a2422'); rect(x-3,floor-56,64,6,'#3a3230');
     rect(x+8,floor-34,42,24,'#120c0a');
     const breathe=0.38+0.12*Math.sin(fr*0.11)+0.06*Math.sin(fr*0.37);
-    glow(x+29,floor-24,70,breathe,'rgba(255,130,50,');
+    glow(x+29,floor-24,46,breathe*0.28,'rgba(255,140,50,');
+    glow(x+29,floor-24,16,breathe,'rgba(255,200,80,');
+    if(window.MV_LIGHT&&MV_LIGHT.soft) MV_LIGHT.soft(X(x+29),Y(floor-24),40,'255,150,40',0.14*breathe);
     if(window.MV_GORE_FX&&MV_GORE_FX.hot) MV_GORE_FX.hot(x+29,floor-24,80);
     for(let i=0;i<5;i++){
       const fx=x+12+i*8, h=12+8*Math.abs(Math.sin(fr*0.21+i*1.9))+4*Math.sin(fr*0.53+i);
@@ -377,8 +379,11 @@
   function candle(x,floor){
     rect(x-3,floor-14,6,14,'#efe2c8');
     const f=Math.sin(fr*0.4+x)*1.2;
+    glow(x,floor-20,24,0.1+0.04*Math.sin(fr*0.3+x));
+    glow(x,floor-20,7,0.45+0.1*Math.sin(fr*0.3+x),'rgba(255,220,120,');
+    if(window.MV_LIGHT&&MV_LIGHT.soft) MV_LIGHT.soft(X(x),Y(floor-20),22,'255,190,70',0.12);
     ctx.fillStyle='#ffcf6a'; ctx.beginPath(); ctx.ellipse(X(x+f*0.4),Y(floor-19),S(2.4),S(4+Math.abs(f)),0,0,Math.PI*2); ctx.fill();
-    glow(x,floor-20,30,0.25+0.08*Math.sin(fr*0.3+x));
+    ctx.fillStyle='#fff6d0'; ctx.beginPath(); ctx.ellipse(X(x+f*0.3),Y(floor-20),S(1.1),S(2.2),0,0,Math.PI*2); ctx.fill();
     if(window.MV_GORE_FX&&MV_GORE_FX.hot) MV_GORE_FX.hot(x,floor-20,26);
   }
 
@@ -1093,7 +1098,7 @@
     const hw=S(13), hh=S(24), X0=X(x), Y0=Y(cy);
     const tumble=!!(k._fly||Math.abs(k.spin||0)>0.02||Math.abs(k.rot||0)>0.05);
     // T631: no floaty glow while tumbling — contact shadow + hard gem only.
-    if(!tumble) glow(x,cy,12,0.28+0.06*Math.sin(fr*0.05),echo?'rgba(255,140,220,':'rgba(90,255,170,');
+    if(!tumble) glow(x,cy,Math.max(hw,hh)*0.55,0.1,echo?'rgba(255,140,220,':'rgba(90,255,170,');
     else { ctx.fillStyle='rgba(0,0,0,0.32)'; ctx.beginPath(); ctx.ellipse(X0,Y(k.y+13),S(11),S(2.6),0,0,Math.PI*2); ctx.fill(); }
     if(restsMoved(k,k.y+13)){ ctx.fillStyle='rgba(0,0,0,0.28)'; ctx.beginPath(); ctx.ellipse(X0,Y(k.y+13),S(12),S(2.5),0,0,Math.PI*2); ctx.fill(); }
     const O=[[0,-hh],[hw,-hh/2],[hw,hh/2],[0,hh],[-hw,hh/2],[-hw,-hh/2]];           // the outline
@@ -1102,7 +1107,14 @@
     const path=P=>{ ctx.beginPath(); ctx.moveTo(X0+P[0][0],Y0+P[0][1]); for(let i=1;i<P.length;i++) ctx.lineTo(X0+P[i][0],Y0+P[i][1]); ctx.closePath(); };
     ctx.save();
     if(tumble){ ctx.translate(X0,Y0); ctx.rotate(k.rot||0); ctx.translate(-X0,-Y0); }
-    // facets: each one a slightly different shade, all partly see-through
+    path(O); ctx.save(); ctx.clip();
+    const fillG=ctx.createRadialGradient(X0,Y0-hh*0.15,Math.max(2,S(2)),X0,Y0,Math.max(hw,hh));
+    fillG.addColorStop(0,echo?'rgba(255,220,245,0.95)':'rgba(236,255,246,0.95)');
+    fillG.addColorStop(0.45,echo?'rgba(255,120,210,0.82)':'rgba(90,255,170,0.88)');
+    fillG.addColorStop(1,echo?'rgba(120,20,80,0.35)':'rgba(8,90,60,0.28)');
+    ctx.fillStyle=fillG; ctx.fillRect(X0-hw-4,Y0-hh-4,(hw+4)*2,(hh+4)*2);
+    ctx.restore();
+    // facets: each one a slightly different shade, all partly see-through, in front of the light
     const light=[78,64,46,36,50,70];
     for(let i=0;i<6;i++){
       const j=(i+1)%6;
