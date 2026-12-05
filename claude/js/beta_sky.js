@@ -193,13 +193,81 @@
     const w=img.width*scale, h=img.height*scale; let x=-(((offX%w)+w)%w);
     for(;x<W;x+=w) ctx.drawImage(img,Math.round(x),Math.round(y),Math.round(w),Math.round(h));
   }
+  // The 67 floors (-33..+33). 0 is the horizon (sunrise and sunset together).
+  // +33 puts the sun at the top center and hides the moon. -33 puts the moon
+  // there and hides the sun. In between, each one climbs or sinks.
+  function moodNow(){
+    const LF=window.MV_LIFT;
+    return Math.max(-1, Math.min(1, (LF?(LF.vibe||0):0)/33));
+  }
+  function trackBody(mood, sign, horizon, R){
+    const rise=Math.max(0, sign*mood);
+    const sink=Math.max(0, -sign*mood);
+    const zenith=Math.max(40, horizon*0.16);
+    const x0=W*(sign>0?0.78:0.22);
+    const x=x0+(W*0.5-x0)*rise;
+    const y=horizon+(zenith-horizon)*rise+sink*(R*1.45);
+    const alpha=sink<=0?1:Math.max(0, 1-sink*1.4);
+    return {x, y, alpha, rise, sink};
+  }
+  function paintBody(b, R, fill, edge, glow, craters, horizon){
+    if(b.alpha<0.04) return;
+    const x=b.x, y=b.y;
+    ctx.save();
+    ctx.beginPath(); ctx.rect(0, 0, W, horizon); ctx.clip();
+    ctx.globalAlpha=b.alpha;
+    ctx.globalCompositeOperation='lighter';
+    const bloom=ctx.createRadialGradient(x, y, R*0.2, x, y, R*(4+2*b.rise));
+    bloom.addColorStop(0, glow+(0.28+0.35*b.rise).toFixed(3)+')');
+    bloom.addColorStop(1, glow+'0)');
+    ctx.fillStyle=bloom; ctx.fillRect(x-R*8, y-R*8, R*16, R*16);
+    ctx.globalCompositeOperation='source-over';
+    ctx.fillStyle=edge; ctx.beginPath(); ctx.arc(x, y, R, 0, Math.PI*2); ctx.fill();
+    ctx.fillStyle=fill; ctx.beginPath(); ctx.arc(x-PXS, y-PXS, Math.max(2, R-PXS*2), 0, Math.PI*2); ctx.fill();
+    const hg=ctx.createRadialGradient(x-R*0.32, y-R*0.36, R*0.05, x, y, R);
+    hg.addColorStop(0,'rgba(255,255,255,0.7)'); hg.addColorStop(0.55,'rgba(255,255,255,0.08)'); hg.addColorStop(1,'rgba(0,0,0,0.18)');
+    ctx.fillStyle=hg; ctx.beginPath(); ctx.arc(x, y, R-PXS, 0, Math.PI*2); ctx.fill();
+    if(craters){
+      ctx.fillStyle='rgba(70,80,110,0.35)';
+      for(const [ox,oy,rr] of [[-0.28,-0.16,0.16],[0.24,0.12,0.11],[-0.04,0.32,0.09]]){
+        ctx.beginPath(); ctx.arc(x+ox*R, y+oy*R, rr*R, 0, Math.PI*2); ctx.fill();
+      }
+    }
+    ctx.restore();
+  }
+  function skyWash(mood, horizon){
+    const g=ctx.createLinearGradient(0, 0, 0, Math.max(horizon, 1));
+    if(mood>=0){
+      const k=mood;
+      g.addColorStop(0, 'rgba('+(40+70*k|0)+','+(50+130*k|0)+','+(80+150*k|0)+','+(0.18+0.42*k).toFixed(3)+')');
+      g.addColorStop(0.72, 'rgba('+(255-70*k|0)+','+(150+40*k|0)+','+(70+140*k|0)+','+(0.22+0.08*(1-k)).toFixed(3)+')');
+      g.addColorStop(1, 'rgba('+(255-40*k|0)+','+(120+50*k|0)+','+(50+80*k|0)+',0.42)');
+    }else{
+      const k=-mood;
+      g.addColorStop(0, 'rgba(6,8,'+(24+30*k|0)+','+(0.15+0.5*k).toFixed(3)+')');
+      g.addColorStop(1, 'rgba('+(90-60*k|0)+','+(40-16*k|0)+','+(80-20*k|0)+','+(0.2+0.25*k).toFixed(3)+')');
+    }
+    ctx.fillStyle=g; ctx.fillRect(0, 0, W, horizon);
+  }
+  function publishLights(sun, moon){
+    const lights=[];
+    const add=(b, warm, reach, power)=>{
+      if(b.alpha<0.08) return;
+      const y=Math.min(b.y, (b._horizon||b.y)-8);
+      lights.push({x:b.x, y:y, f:b.alpha*(power+0.55*b.rise), R:reach, warm:warm?1:0});
+    };
+    add(sun, 1, Math.hypot(W,H)*(0.42+0.38*sun.rise), 0.55);
+    add(moon, 0, Math.hypot(W,H)*(0.34+0.28*moon.rise), 0.32);
+    if(window.MV_SKY){ window.MV_SKY.mood=sun._mood; window.MV_SKY.lights=lights; }
+    if(window.MV_LIGHT) MV_LIGHT.celestial=lights;
+  }
   // drawn in place of the old sky (beta_decor world() calls this first)
   function draw(B,horizonPx){
     const L=get(B.stageId||'default'), th=L.th;
     const cx=typeof camX==='number'?camX:0;
     const horizon=horizonPx;
     // the 67-floor mood: -33 GORE (red moon) · 0 equilibrium (golden hour) · +33 I&V (bright sun)
-    const LF=window.MV_LIFT, mood=Math.max(-1,Math.min(1,(LF?(LF.vibe||0):0)/33));
+    const mood=moodNow();
     ctx.save(); ctx.imageSmoothingEnabled=false;
     // the sky fills the screen; it drifts very slowly and moves a touch with the camera
     const skyY=Math.min(0,Math.max(H-L.sky.height*PXS,horizon-L.sky.height*PXS*0.82));
@@ -210,66 +278,22 @@
     for(let i=0;i<26;i++){
       const x=((hash(i,61)*W*2-cx*0.03-fr*0.06)%W+W)%W, y=skyY+hash(i,62)*L.sky.height*PXS*0.6;
       const tw=Math.max(0,Math.sin(fr*0.04+i*2.3)); if(tw<0.2) continue;
-      ctx.fillStyle=th.star; ctx.globalAlpha=tw;
+      ctx.fillStyle=th.star; ctx.globalAlpha=tw*Math.max(0,(1-mood)*0.5);
       const s=i%4===0?2:1; ctx.fillRect(x-PXS*s,y,PXS*(2*s+1),PXS); ctx.fillRect(x,y-PXS*s,PXS,PXS*(2*s+1));
     }
     ctx.globalAlpha=1;
-    { ctx.save(); ctx.globalCompositeOperation='lighter'; ctx.globalAlpha=0.42+0.14*Math.sin(fr*0.012);
+    skyWash(mood, horizon);
+    { ctx.save(); ctx.globalCompositeOperation='lighter'; ctx.globalAlpha=(0.42+0.14*Math.sin(fr*0.012))*Math.max(0,(1-mood)*0.5);
       tile(L.aurora,cx*0.02+fr*0.18,Math.max(skyY+8,Math.min(H*0.06,horizon-L.aurora.height*PXS-160)),PXS); ctx.restore(); }
     if(!shoot&&Math.random()<0.0025) shoot={x:W*(0.2+Math.random()*0.7), y:skyY+40+Math.random()*120, t:0, dx:-(5+Math.random()*4), dy:2+Math.random()*1.5};
     if(shoot){ const s=shoot; s.t++; const a=Math.max(0,1-s.t/34);
       ctx.save(); ctx.globalAlpha=a; ctx.strokeStyle=th.star; ctx.lineWidth=PXS*0.7; ctx.lineCap='round';
       ctx.beginPath(); ctx.moveTo(s.x+s.dx*s.t,s.y+s.dy*s.t); ctx.lineTo(s.x+s.dx*(s.t-7),s.y+s.dy*(s.t-7)); ctx.stroke();
       ctx.fillStyle=th.star; ctx.fillRect(s.x+s.dx*s.t-PXS/2,s.y+s.dy*s.t-PXS/2,PXS,PXS); ctx.restore(); if(s.t>34) shoot=null; }
-    // the moon (m.late: hung in front of the far ridge, behind the town, when the ridge fills the sky)
-    const moon=()=>{
-      const m=th.moon, mx=W*m.x-cx*0.01, my=skyY+L.sky.height*PXS*m.y, R=m.r*PXS/1.5;
-      const g=ctx.createRadialGradient(mx,my,R*0.6,mx,my,R*2.6); g.addColorStop(0,th.glow+'0.35)'); g.addColorStop(1,th.glow+'0)');
-      ctx.fillStyle=g; ctx.fillRect(mx-R*2.6,my-R*2.6,R*5.2,R*5.2);
-      { const g2=ctx.createRadialGradient(mx,my,R,mx,my,R*7); g2.addColorStop(0,th.glow+'0.16)'); g2.addColorStop(1,th.glow+'0)');   // the wide bloom
-        ctx.fillStyle=g2; ctx.fillRect(mx-R*7,my-R*7,R*14,R*14);
-        ctx.save(); ctx.translate(mx,my); ctx.rotate(fr*0.0012); ctx.globalCompositeOperation='lighter';      // slow rays
-        for(let k=0;k<8;k++){ ctx.rotate(Math.PI/4); const L2=R*(5+2*Math.sin(fr*0.01+k)), rg=ctx.createLinearGradient(0,0,0,-L2); rg.addColorStop(0,th.glow+'0.10)'); rg.addColorStop(1,th.glow+'0)');
-          ctx.fillStyle=rg; ctx.beginPath(); ctx.moveTo(-R*0.25,0); ctx.lineTo(-R*0.9,-L2); ctx.lineTo(R*0.9,-L2); ctx.lineTo(R*0.25,0); ctx.closePath(); ctx.fill(); }
-        ctx.restore(); }
-      ctx.fillStyle=m.edge; ctx.beginPath(); ctx.arc(mx,my,R,0,Math.PI*2); ctx.fill();
-      ctx.fillStyle=m.col; ctx.beginPath(); ctx.arc(mx-PXS,my-PXS,R-PXS*2,0,Math.PI*2); ctx.fill();
-      ctx.fillStyle=m.crater||'rgba(120,100,180,0.35)'; for(const [ox,oy,rr] of [[-0.3,-0.2,0.18],[0.25,0.1,0.12],[-0.05,0.35,0.1],[0.35,-0.35,0.08]]){ ctx.beginPath(); ctx.arc(mx+ox*R,my+oy*R,rr*R,0,Math.PI*2); ctx.fill(); }
-    };
-    // Paulo: the theme's own moon belongs to GORE only. At equilibrium the sky
-    // is golden hour (a low warm sun), and at I&V a bright high sun.
-    if(th.moon&&!th.moon.late&&mood<-0.12) moon();
-    // Paulo: the sky RESONATES with the 67-floor scale. At equilibrium (no
-    // elevator ride yet) it is dawn/dusk — a low golden sun and a warm wash —
-    // NOT the theme's night moon. +33 bright sun, -33 swollen red moon.
-    if(Math.abs(mood)<=0.12){
-      const gx=W*0.74-cx*0.01, gy=skyY+L.sky.height*PXS*0.5, R=34*PXS/1.5;
-      ctx.save(); ctx.globalCompositeOperation='lighter';
-      const wg=ctx.createLinearGradient(0,gy-140,0,horizon+40);
-      wg.addColorStop(0,'rgba(255,190,110,0)'); wg.addColorStop(0.6,'rgba(255,170,95,0.16)'); wg.addColorStop(1,'rgba(255,140,80,0.28)');
-      ctx.fillStyle=wg; ctx.fillRect(0,gy-140,W,horizon-gy+180);
-      const g=ctx.createRadialGradient(gx,gy,R*0.5,gx,gy,R*7); g.addColorStop(0,'rgba(255,214,150,0.55)'); g.addColorStop(1,'rgba(255,170,95,0)');
-      ctx.fillStyle=g; ctx.fillRect(gx-R*7,gy-R*7,R*14,R*14);
-      ctx.restore();
-      ctx.fillStyle='#ffdca6'; ctx.beginPath(); ctx.arc(gx,gy,R,0,Math.PI*2); ctx.fill();
-    }
-    {
-      const LF=window.MV_LIFT, vv=LF?(LF.vibe||0):0, m=Math.max(-1,Math.min(1,vv/33));
-      if(Math.abs(m)>0.12){
-        const up=m>0, k=Math.abs(m), ox=W*(up?0.78:0.68)-cx*0.01, oy=skyY+L.sky.height*PXS*(up?0.14:0.2);
-        const R=(up?34:40)*PXS/1.5*(0.7+0.5*k);
-        const glowCol=up?'rgba(255,246,205,':'rgba(255,70,60,';
-        ctx.save(); ctx.globalCompositeOperation='lighter';
-        const g=ctx.createRadialGradient(ox,oy,R*0.5,ox,oy,R*6); g.addColorStop(0,glowCol+(0.5*k).toFixed(3)+')'); g.addColorStop(1,glowCol+'0)');
-        ctx.fillStyle=g; ctx.fillRect(ox-R*6,oy-R*6,R*12,R*12);
-        ctx.translate(ox,oy);
-        for(let q=0;q<10;q++){ ctx.rotate(Math.PI/5); const L2=R*(4+2*Math.sin(fr*0.01+q)), rg=ctx.createLinearGradient(0,0,0,-L2); rg.addColorStop(0,glowCol+(0.12*k).toFixed(3)+')'); rg.addColorStop(1,glowCol+'0)');
-          ctx.fillStyle=rg; ctx.beginPath(); ctx.moveTo(-R*0.2,0); ctx.lineTo(-R*0.8,-L2); ctx.lineTo(R*0.8,-L2); ctx.closePath(); ctx.fill(); }
-        ctx.restore();
-        ctx.fillStyle=up?'#fff3c8':'#d8483c'; ctx.beginPath(); ctx.arc(ox,oy,R,0,Math.PI*2); ctx.fill();
-        if(!up){ ctx.fillStyle='rgba(90,20,24,0.4)'; for(const [dxq,dyq,rr] of [[-0.3,-0.2,0.2],[0.28,0.12,0.14],[-0.06,0.36,0.11]]){ ctx.beginPath(); ctx.arc(ox+dxq*R,oy+dyq*R,rr*R,0,Math.PI*2); ctx.fill(); } }
-      }
-    }
+    const Rbody=26*PXS/1.5;
+    const sunB=trackBody(mood, 1, horizon, Rbody); sunB._horizon=horizon; sunB._mood=mood;
+    const moonB=trackBody(mood, -1, horizon, Rbody*0.92); moonB._horizon=horizon;
+    publishLights(sunB, moonB);
     { ctx.save(); ctx.globalAlpha=0.62; tile(L.cloud,cx*0.05+fr*0.1,skyY+L.sky.height*PXS*(th.moon?th.moon.y:0.2)-30,PXS); ctx.restore(); }   // clouds drifting across the moon
     // Paulo, Nov 13: "add animation ... so that the world looks more alive": a flock (birds; bats on 1.3) crosses now and then
     if(!flock&&Math.random()<0.0035){ const dir=Math.random()<0.5?1:-1, n=3+(Math.random()*5|0); flock={dir, x:dir>0?-60:W+60, y:skyY+60+Math.random()*Math.min(220,Math.max(60,horizon-skyY-260)), v:1.3+Math.random()*1.1, birds:Array.from({length:n},(_,i)=>({dx:-i*18*dir+(Math.random()-0.5)*10, dy:(i%2?1:-1)*i*7+(Math.random()-0.5)*6, ph:Math.random()*6}))}; }
@@ -282,11 +306,12 @@
     const hg=ctx.createLinearGradient(0,horizon-140,0,horizon+20); hg.addColorStop(0,th.glow+'0)'); hg.addColorStop(1,th.glow+'0.18)');
     ctx.fillStyle=hg; ctx.fillRect(0,horizon-140,W,160);
     tile(L.far,cx*0.12,horizon-L.far.height*PXS+40,PXS);
-    if(th.moon&&th.moon.late) moon();
     haze(horizon-60,70,0.16,th);
     tile(L.mid,cx*0.2,horizon-L.mid.height*PXS+56,PXS);
     haze(horizon+10,50,0.12,th);
     tile(L.town,cx*0.3,horizon-L.town.height*PXS+70,PXS);
+    paintBody(sunB, Rbody, '#fff1c4', '#e8a050', 'rgba(255,214,140,', false, horizon);
+    paintBody(moonB, Rbody*0.92, '#e7eef8', '#9aa4b8', 'rgba(180,200,230,', true, horizon);
     ctx.fillStyle=th.town; ctx.fillRect(0,horizon+70,W,Math.max(0,H-horizon-70));
     { const mg=ctx.createLinearGradient(0,horizon+10,0,horizon+90); mg.addColorStop(0,th.glow+'0)'); mg.addColorStop(0.6,th.glow+'0.10)'); mg.addColorStop(1,th.glow+'0)');   // low mist along the town
       ctx.fillStyle=mg; ctx.fillRect(0,horizon+10,W,80); }
@@ -303,18 +328,22 @@
     ctx.globalCompositeOperation='soft-light'; ctx.fillStyle=th.grade.replace(/[\d.]+\)$/,'0.35)'); ctx.fillRect(0,0,W,H);
     // T551: Sun/Moon world mood from the 67-floor scale. +33 is bright daylight,
     // 0 golden-hour, -33 the red moon. Screen-space grade - no cached art regen.
-    const LF=window.MV_LIFT, vv=LF?(LF.vibe||0):0, m=Math.max(-1,Math.min(1,vv/33));
-    if(m>0){
-      ctx.fillStyle='rgba(225,240,255,'+(0.26*m).toFixed(3)+')'; ctx.fillRect(0,0,W,H);
-      ctx.globalCompositeOperation='lighter';
-      const sg=ctx.createRadialGradient(W*0.72,H*0.16,8,W*0.72,H*0.16,H*0.6);
-      sg.addColorStop(0,'rgba(255,246,205,'+(0.30*m).toFixed(3)+')'); sg.addColorStop(1,'rgba(255,246,205,0)');
-      ctx.fillStyle=sg; ctx.fillRect(0,0,W,H);
-    }else if(m<0){
-      ctx.fillStyle='rgba(150,18,28,'+(0.30*(-m)).toFixed(3)+')'; ctx.fillRect(0,0,W,H);
-      ctx.globalCompositeOperation='lighter';
-      const rg=ctx.createRadialGradient(W*0.7,H*0.2,6,W*0.7,H*0.2,H*0.5);
-      rg.addColorStop(0,'rgba(255,70,60,'+(0.26*(-m)).toFixed(3)+')'); rg.addColorStop(1,'rgba(255,70,60,0)');
+    const m=moodNow();
+    const lights=(window.MV_SKY&&MV_SKY.lights)||[];
+    if(m>0.02){
+      ctx.fillStyle='rgba(210,228,255,'+(0.22*m).toFixed(3)+')'; ctx.fillRect(0,0,W,H);
+    }else if(m<-0.02){
+      ctx.fillStyle='rgba(12,16,48,'+(0.28*(-m)).toFixed(3)+')'; ctx.fillRect(0,0,W,H);
+    }else{
+      ctx.fillStyle='rgba(255,150,80,0.12)'; ctx.fillRect(0,0,W,H);
+    }
+    ctx.globalCompositeOperation='lighter';
+    for(let i=0;i<lights.length;i++){
+      const l=lights[i], R=Math.min(l.R||H*0.5, H*0.85);
+      const col=l.warm?'255,220,150':'170,190,220';
+      const a=(0.16+(l.f||0)*0.22).toFixed(3);
+      const rg=ctx.createRadialGradient(l.x,l.y,8,l.x,l.y,R);
+      rg.addColorStop(0,'rgba('+col+','+a+')'); rg.addColorStop(1,'rgba('+col+',0)');
       ctx.fillStyle=rg; ctx.fillRect(0,0,W,H);
     }
     ctx.globalCompositeOperation='source-over';

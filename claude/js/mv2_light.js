@@ -17,17 +17,21 @@
   // Where the light sits for a sprite drawn at screen x,y. Heads and burning
   // pellets from the previous frame, plus a soft key from above so a round
   // body still has a highlight when the room is fully lit.
+  L.celestial=[];
   L.sample=function(x,y){
-    let sx=-0.35, sy=-0.8, wsum=0.42, best=0;
-    const lights=L.frame||[];
-    for(let i=0;i<lights.length;i++){
-      const l=lights[i], dx=l.x-x, dy=l.y-y, d=Math.hypot(dx,dy)||1;
-      const w=(l.f!=null?l.f:1)*Math.max(0,1-d/(l.R||260));
-      if(w<=0) continue;
-      sx+=(dx/d)*w; sy+=(dy/d)*w; wsum+=w; if(w>best) best=w;
+    let sx=-0.25, sy=-0.8, best=0;
+    const lists=[L.frame||[], L.celestial||[]];
+    for(let n=0;n<lists.length;n++){
+      const lights=lists[n];
+      for(let i=0;i<lights.length;i++){
+        const l=lights[i], dx=l.x-x, dy=l.y-y, d=Math.hypot(dx,dy)||1;
+        const w=(l.f!=null?l.f:1)*Math.max(0,1-d/(l.R||260));
+        if(w<=0) continue;
+        sx+=(dx/d)*w; sy+=(dy/d)*w; if(w>best) best=w;
+      }
     }
     const m=Math.hypot(sx,sy)||1;
-    return {x:sx/m, y:sy/m, lum:Math.max(0.34, Math.min(1, 0.42+best))};
+    return {x:sx/m, y:sy/m, lum:Math.max(0.34, Math.min(1, 0.4+best))};
   };
   let off=null, octx=null;
   const clamp01=v=>Math.max(0,Math.min(1,v));
@@ -78,12 +82,15 @@
     const extra=L.extra.splice(0,L.extra.length);
     const frame=lights.map(function(l){ return {x:l.x,y:l.y,f:l.f,R:46+Math.hypot(W,H)*0.62*Math.pow(Math.max(0.05,l.f),1.1)}; });
     for(let i=0;i<extra.length;i++) frame.push(extra[i]);
+    const sky=L.celestial||[];
+    const glow=frame.slice();
+    for(let i=0;i<sky.length;i++) glow.push(sky[i]);
     L.frame=frame;
-    if(!lights.length&&!extra.length) return;
+    if(!lights.length&&!extra.length&&!sky.length) return;
     let best=0; for(const l of lights) best=Math.max(best,l.f);
     // Full health keeps the room lit. A soft pool around each bulb (and each
     // burning pellet) still gives the picture a direction.
-    if(best>=0.995){ paintPools(frame, 0.2); return; }
+    if(best>=0.995){ paintPools(glow, 0.16); return; }
     const revive=L.rv>0;
     const A=Math.pow(1-best,0.85)*0.985+(best<0.02?0.015:0);
     if(!off||off.width!==W||off.height!==H){ off=document.createElement('canvas'); off.width=W; off.height=H; octx=off.getContext('2d'); }
@@ -118,9 +125,15 @@
       gr.addColorStop(0,'rgba(0,0,0,0.85)'); gr.addColorStop(1,'rgba(0,0,0,0)');
       g.fillStyle=gr; g.fillRect(l.x-R,l.y-R,R*2,R*2);
     }
+    for(let i=0;i<sky.length;i++){
+      const l=sky[i], R=Math.min(l.R||260, Math.hypot(W,H)*0.7), a=Math.max(0.35, Math.min(1, l.f||0.5));
+      const gr=g.createRadialGradient(l.x,l.y,0,l.x,l.y,R);
+      gr.addColorStop(0,'rgba(0,0,0,'+a.toFixed(3)+')'); gr.addColorStop(1,'rgba(0,0,0,0)');
+      g.fillStyle=gr; g.fillRect(l.x-R,l.y-R,R*2,R*2);
+    }
     g.globalCompositeOperation='source-over';
     ctx.drawImage(off,0,0);
-    paintPools(frame, 0.12);
+    paintPools(glow, 0.1);
   };
   function paintPools(frame, a){
     if(!frame.length||a<=0) return;
