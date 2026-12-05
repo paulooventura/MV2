@@ -662,6 +662,15 @@
   // Enemy A rolls: a steady roll along its floor, faster toward MIND; it turns
   // back at a ledge or a wall, and spins as it goes (its face turns with it)
   function rollTick(e,near,face){
+    if(e._cDrive==='wind'){ e.roll=(e.roll||0)+(e.dir||1)*0.55; e.vx=0; return; }
+    if(e._cDrive==='dazzle'){ e.vx=(e.vx||0)*0.82; e.roll=(e.roll||0)+e.vx/(e.w/2||1); return; }
+    if(e._cDrive==='launch'){
+      const spd=e._lvx||0, nx=e.x+spd;
+      if(!boxFree(nx,e.y,e.w,e.h)||enemyIn(e,nx,e.y,e.w,e.h)){ e._cHitWall=1; e.vx=-spd*0.45; return; }
+      e.x=nx; e.vx=spd; e.roll=(e.roll||0)+spd/(e.w/2||1);
+      if(!floorUnder(e.x,e.w,e.y+e.h)){ e.og=false; e._falling=true; }
+      return;
+    }
     const wet=wetAt(e.x+e.w/2,e.y+e.h/2);
     // Paulo, Nov 13: foe A dodges: it dribbles away like a basketball — a hop, then each bounce off the floor
     // higher and faster than the last (it gains momentum), three of them, then it rolls on.
@@ -869,6 +878,8 @@
     if(cooling){
       e.cool--; e.heat=0;
       if(e.cool%5===0) PFXS.push({x:c.x+(Math.random()-0.5)*e.w*0.6,y:e.y+4,vx:(Math.random()-0.5)*0.6,vy:-0.8-Math.random()*0.6,life:24,maxLife:24,r:3+Math.random()*3,col:'rgba(220,220,230,0.6)'});
+    }else if(e._ai==='circle'){
+      e.heat=0; e.fuse=0;                                 // the circle's own mind: no heat bomb
     }else{
       const want=(near||gore)?Math.max(0,Math.min(1,((gore?HEAT_FAR+T:HEAT_FAR)-gap)/((gore?HEAT_FAR+T:HEAT_FAR)-T))):0;
       e.heat+=(want-e.heat)*(gore?0.09:0.06);
@@ -880,7 +891,7 @@
     const face=dx>=0?1:-1;
     // push when MIND is in front and close. GORE: roughly twice as often, and
     // the per-foe stagger keeps a pack from shoving in one synchronized spike.
-    if(!cooling&&near&&!e.fuse&&e.pushCd<=0&&Math.abs(dx)<PUSH_R+e.w/2&&Math.abs(m.y-c.y)<Math.max(2*T,e.h*0.6)){
+    if(e._ai!=='circle'&&!cooling&&near&&!e.fuse&&e.pushCd<=0&&Math.abs(dx)<PUSH_R+e.w/2&&Math.abs(m.y-c.y)<Math.max(2*T,e.h*0.6)){
       push(e,face);
       e.pushCd=Math.max(6,Math.round((DIFF()===1?220:DIFF()===2?160:110)*(gore?0.5:1))-(gore?(e._atkStagger||0):0));
     }
@@ -1047,15 +1058,25 @@
     if(Math.abs(e.vx||0)>0.05){
       const dx=e.vx, n=Math.max(1,Math.ceil(Math.abs(dx)/(T*0.4))), sx=dx/n; let moved=0;   // T533: sweep
       for(let k=0;k<n;k++){ const nx=e.x+sx; if(!boxFree(nx,e.y,e.w,e.h)||enemyIn(e,nx,e.y,e.w,e.h)){ e.vx=0; break; } e.x=nx; moved+=sx; }
-      e.vx*=e.og?(e._ai==='circle'?0.985:0.86):0.98;
+      e.vx*=e.og?(e._ai==='circle'?0.992:0.86):0.98;
       if(e._ai==='circle') e.roll=(e.roll||0)+e.vx/(e.w/2);
       if(e.og&&!floorUnder(e.x,e.w,e.y+e.h)) e.og=false;
     }else e.vx=0;
     if(B.inWater&&B.inWater(e.x+e.w/2,e.y+e.h/2)){ e.vy=Math.min((e.vy||0)+0.05,0.8); }
     else e.vy=Math.min((e.vy||0)+GRAV*0.8,13);
     const feet=e.y+e.h+e.vy, pl=platUnder(e.x,e.w,feet);
-    if(pl&&e.vy>=0){ e.y=pl.y-e.h; e.vy=0; e.og=true; e._plat=pl; e._platOff=e.x-pl.x; e._shutSettled=true; return; }
-    if(floorUnder(e.x,e.w,feet)&&e.vy>=0){ e.y=floorSnap(e,feet); e.vy=0; e.og=true; e._shutSettled=true; return; }
+    if(pl&&e.vy>=0){
+      const impact=e.vy; e.y=pl.y-e.h;
+      if(e._ai==='circle'&&impact>2.2){ e.vy=-impact*0.66; e.og=false; e.vx=(e.vx||0)*0.992; }
+      else { e.vy=0; e.og=true; e._plat=pl; e._platOff=e.x-pl.x; e._shutSettled=true; }
+      return;
+    }
+    if(floorUnder(e.x,e.w,feet)&&e.vy>=0){
+      const impact=e.vy; e.y=floorSnap(e,feet);
+      if(e._ai==='circle'&&impact>2.2){ e.vy=-impact*0.66; e.og=false; e.vx=(e.vx||0)*0.992; }
+      else { e.vy=0; e.og=true; e._shutSettled=true; }
+      return;
+    }
     e.y+=e.vy; e.og=false;
   }
 
