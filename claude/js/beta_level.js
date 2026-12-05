@@ -166,13 +166,18 @@
       _zoneCardT=0;
     }
     if(sv||opts.atGate){ _zoneCardT=Math.min(_zoneCardT,120); if(typeof _uiToastFr!=='undefined') _uiToastFr=0; }
-    // A new story on 1.1 starts in Mind's living room. Laitu stays at his house.
+    // A new story on 1.1 starts in Mind's living room, with Laitu beside you.
     if(!opts.atGate&&B.stageId==='1.1'&&B.storySlot!=null&&!(B.laitu&&B.laitu.opened)&&p){
       const at=livingRoomSpot();
       if(at){
         p.x=at.x; p.y=at.y; p.vx=0; p.vy=0; p.og=true; p.fc=true;
         B.safe={x:p.x,y:p.y}; _spawnX=p.x; _spawnY=p.y;
+        if(B.laitu){
+          B.laitu.x=at.x+(typeof SW!=='undefined'?SW:48)+36; B.laitu.feet=at.feet;
+          B.laitu.face=-1; B.laitu.moving=false; B.laitu.stepT=0; B.laitu.vx=0; B.laitu._held=true;
+        }
         if(typeof _snapCameraToPlayer==='function') try{ _snapCameraToPlayer(p); }catch(e){}
+        try{ if(B.armSoloBrother) B.armSoloBrother(); }catch(e){}
       }
     }
   }
@@ -3355,7 +3360,7 @@
     }
   }
   // -- Laitu's wake-up (Paulo, Dec 5) -------------------------------------------------------
-  // A new story starts in the living room. Laitu stays on his plateau; the talk begins when you reach him.
+  // A new story starts in the living room. Laitu is beside you, and the talk begins there.
   function sibName(){ return (p&&p.hero==='venture')?'MIND':'VENTURE'; }
   function introLines(){
     return [
@@ -3389,11 +3394,11 @@
         const feet=gridFloorBelow(x, F-8, T*2);
         if(feet==null||Math.abs(feet-F)>T) continue;
         if(typeof gridWorldSolid==='function'&&gridWorldSolid(x, feet-40)) continue;
-        return {x:x-sw/2, y:feet-feetOff};
+        return {x:x-sw/2, y:feet-feetOff, feet:feet};
       }
     }
     const x=home.x+home.w*0.58;
-    return {x:x-sw/2, y:F-feetOff};
+    return {x:x-sw/2, y:F-feetOff, feet:F};
   }
   function openFloor(x){
     const from=34*T+8;
@@ -3401,7 +3406,7 @@
     return y!=null?y:38*T;
   }
   function plantLaitu(L){
-    if(!L) return;
+    if(!L||L._held) return;
     let feet=L.feet;
     if(bodyInGround(L.x, feet)){
       const up=typeof gridStandY==='function'?gridStandY(L.x, feet-80, {maxUp:40, maxDrop:200}):null;
@@ -3414,13 +3419,13 @@
     L.feet=feet;
   }
   function laituGoHome(L){
-    // Hallway floor (row 38), up through the hole into the living room, out our door, up the hill, into his.
+    // From the living room, out our door, up the hill, into his.
+    L._held=false;
+    const y=L.feet||32*T;
     L.route=[
-      {x:25*T-16, y:38*T},
-      {x:28*T, y:38*T},
-      {x:28*T, y:32*T, lift:true},
-      {x:33*T, y:32*T, open:'home', at:30*T+16},
-      {x:36*T, y:32*T, close:'home'},
+      {x:28*T, y:y},
+      {x:33*T, y:y, open:'home', at:30*T+16},
+      {x:36*T, y:y, close:'home'},
       {x:55*T-20, y:26*T, open:'laituL', at:56*T+16},
       {x:60*T, y:26*T, close:'laituL', done:true}
     ];
@@ -3458,8 +3463,7 @@
     let I=B.intro;
     if(!I){
       const L=B.laitu;
-      const near=L&&p&&Math.abs((p.x+SW/2)-L.x)<140&&Math.abs((p.y+FEET_OFF)-L.feet)<110;
-      if(!(B.stageId==='1.1'&&B.storySlot!=null&&L&&!L.opened&&near&&p&&!B.loading&&B._introLevel!==B.level&&!B.trans&&_shutdownTimer<=0)) return false;
+      if(!(B.stageId==='1.1'&&B.storySlot!=null&&L&&!L.opened&&p&&!B.loading&&B._introLevel!==B.level&&!B.trans&&_shutdownTimer<=0)) return false;
       B._introLevel=B.level;
       B.intro=I={phase:'wake',t:0,line:0,ch:0,wait:0,sel:0,lines:introLines()}; B.talking=true;
       if(window.MV_BETA_AUDIO&&MV_BETA_AUDIO.talk) MV_BETA_AUDIO.talk(true);

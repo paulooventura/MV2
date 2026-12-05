@@ -820,17 +820,19 @@
   let npc=null;
   function npcSpawn(){
     const home=(B.rooms||[]).find(r=>r.style==='home'); if(!home||typeof gridWorldSolid!=='function') return null;
-    // Solo: the brother you did not choose stands in the bedroom (the loft floor).
-    const loftY=(home.loft||0)*T;
+    // Solo: the brother you did not choose stands on the bedroom floor (air above, solid under).
+    const yTop=home.y+28, yBed=home.y+home.h*0.62;
     const floorAt=x=>{
-      if(loftY>home.y+T&&typeof gridFloorBelow==='function'){
-        const f=gridFloorBelow(x, Math.max(home.y+8, loftY-T), T*2);
-        if(f!=null&&Math.abs(f-loftY)<=T*1.5) return f;
+      for(let y=yTop;y<yBed;y+=4){
+        if(gridWorldSolid(x,y)&&!gridWorldSolid(x,y-28)&&!gridWorldSolid(x,y-56)) return y;
       }
-      for(let y=home.y+40;y<home.y+home.h+40;y+=4){ if(gridWorldSolid(x,y)) return y; }
       return null;
     };
-    const mid=home.x+home.w*0.55, fy=floorAt(mid); if(fy==null) return null;
+    let mid=home.x+home.w*0.42, fy=floorAt(mid);
+    if(fy==null){
+      for(let t=0.28;t<=0.72&&fy==null;t+=0.06){ mid=home.x+home.w*t; fy=floorAt(mid); }
+    }
+    if(fy==null) return null;
     let x0=mid, x1=mid;
     while(x0>home.x+40&&floorAt(x0-8)===fy&&!gridWorldSolid(x0-8,fy-40)) x0-=8;
     while(x1<home.x+home.w-40&&floorAt(x1+8)===fy&&!gridWorldSolid(x1+8,fy-40)) x1+=8;
@@ -838,6 +840,12 @@
     s2.x=mid-SW/2; s2.y=fy-FEET_OFF; s2.og=true; s2.hp=s2.maxHp; s2.fc=Math.random()<0.5;
     return {s:s2, fy, minX:x0+10-SW/2, maxX:x1-10-SW/2, tx:null, wait:60, level:B.level};
   }
+  B.armSoloBrother=function(){
+    if(on) return;
+    if(typeof _playerCount!=='undefined'&&_playerCount===2) return;
+    if(window.MV_NET&&MV_NET.isLinked&&MV_NET.isLinked()) return;
+    npc=npcSpawn();
+  };
   function npcTick(){
     if(!npc||npc.level!==B.level||npc.s.hero===p.hero){ npc=npcSpawn(); if(!npc) return; }
     const s2=npc.s; if(s2.sibHp==null) s2.sibHp=100; s2.hp=s2.maxHp*s2.sibHp/100; const x0=s2.x;
@@ -1223,7 +1231,7 @@
   window.drawLdtkLabHud=function(){
     const r=_hud.apply(this,arguments);
     const who=S&&active()?S:(npc&&active2()&&(B.houseChill||!on)?npc.s:null);
-    if(!who||offScreen(who.x,who.y,160)) return r;   // (perf) off camera: nothing to draw
+    if(!who||offScreen(who.x,who.y,who===S?160:480)) return r;   // the brother upstairs still draws from the living room
     try{
       // the bolts
       ctx.save(); ctx.globalCompositeOperation='lighter';
