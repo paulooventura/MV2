@@ -1129,7 +1129,7 @@ void main(){
   h=mix(h,0.0,g);
   s=mix(s,max(s,0.9),g);
   float hot=smoothstep(0.42,0.78,k.z);
-  v=mix(max(k.z*0.78,0.1), min(1.0,k.z*1.22+0.05), hot);
+  v=mix(max(k.z*0.86,0.16), min(1.0,k.z*1.18+0.06), hot);
   v=mix(v, mix(v, min(1.0,k.z), hot), g);
   vec3 o=hsv2rgb(vec3(h,s,v));
   // words were green. They have to stay lighter than the panel or the menu is a red box.

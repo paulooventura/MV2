@@ -472,8 +472,30 @@
 
   // ── The Knowl tree: an ancient, diamond-bright tree with roots that run
   // down into the earth toward Mother Nature. (canopy cached once) ──
-  let treeImg=null;
+  let treeImg=null, treeGlow=null;
   const TREE={W:680, H:760, CY:470, TRUNK:360};   // canopy centre / trunk top, px above the roots
+  let _tbFr=-1, _tb=null;
+  function treeBeat(){
+    let ph=0, energy=0.5;
+    try{
+      if(typeof grooveClock==='function'){
+        const c=grooveClock();
+        if(c){ ph=c.ph||0; energy=isFinite(c.energy)?c.energy:0.5; }
+      }
+    }catch(e){}
+    if(_tbFr===fr && _tb) return _tb;
+    const beat=0.5+0.5*Math.cos(ph);
+    _tbFr=fr; _tb={beat, energy}; return _tb;
+  }
+  function ensureTreeGlow(){
+    if(treeGlow||!treeImg) return;
+    treeGlow=mk(TREE.W,TREE.H,(g,w,h)=>{
+      g.drawImage(treeImg,0,0);
+      g.globalCompositeOperation='source-in';
+      g.fillStyle='#e9fff6';
+      g.fillRect(0,0,w,h);
+    });
+  }
   function buildTree(){
     treeImg=mk(TREE.W,TREE.H,(g,w,h)=>{
       const cx=w/2, base=h;
@@ -734,18 +756,32 @@
     // The canopy fills the open cave, row by row, and the tree's own light
     // brightens that cave. It still does not paint across the floor above.
     clipChamber(cb);
+    const tb=treeBeat();
+    const ix=X(bx-TREE.W/2), iy=Y(by-TREE.H), iw=S(TREE.W), ih=S(TREE.H);
     ctx.globalCompositeOperation='source-over';
-    ctx.drawImage(treeImg, X(bx-TREE.W/2), Y(by-TREE.H), S(TREE.W), S(TREE.H));
-    for(let i=0;i<10;i++){
-      const a=hash(i,81)*Math.PI*2, rr=Math.sqrt(hash(i,82));
-      const x=bx+Math.cos(a)*rr*260, y=by-TREE.CY+Math.sin(a)*rr*110;
-      if(y<cb.y+4) continue;
-      glow(x,y,6,0.22,'rgba(150,255,220,');
+    ctx.drawImage(treeImg, ix, iy, iw, ih);
+    ensureTreeGlow();
+    if(treeGlow){
+      ctx.save();
+      ctx.globalCompositeOperation='lighter';
+      ctx.globalAlpha=0.22+tb.beat*0.42;
+      ctx.drawImage(treeGlow, ix, iy, iw, ih);
+      ctx.restore();
     }
+    const gx=X(bx), gy=Y(by-TREE.CY), RR=S(210);
+    const spill=0.045+tb.beat*0.07;
+    ctx.save();
+    ctx.globalCompositeOperation='lighter';
+    const sg=ctx.createRadialGradient(gx,gy,S(36),gx,gy,RR);
+    sg.addColorStop(0,'rgba(170,255,220,'+spill.toFixed(3)+')');
+    sg.addColorStop(1,'rgba(170,255,220,0)');
+    ctx.fillStyle=sg; ctx.fillRect(gx-RR,gy-RR,RR*2,RR*2);
+    ctx.restore();
+    if(window.MV_LIGHT) MV_LIGHT.tree={x:gx, y:gy, R:RR, a:0.08+tb.beat*0.1, col:'160,255,210', f:fr};
     for(let i=0;i<24;i++){
-      const t=((fr*0.004+hash(i,41))%1), x=bx+(hash(i,42)-0.5)*460+Math.sin(t*10+i)*14, y=by-10-t*560;
+      const t=((fr*0.004+hash(i,41))%1), x=bx+(hash(i,42)-0.5)*460+Math.sin(t*10+i)*14, y=by-10-t*560, tw=treeBeat();
       if(y<cb.y) continue;
-      ctx.fillStyle='rgba(160,255,220,'+(Math.sin(t*Math.PI)*0.85)+')'; ctx.fillRect(X(x),Y(y),S(2.5),S(2.5));
+      ctx.fillStyle='rgba(160,255,220,'+(Math.sin(t*Math.PI)*(0.35+0.55*tw.beat))+')'; ctx.fillRect(X(x),Y(y),S(2.5),S(2.5));
     }
     ctx.restore();
     try{ treeSeekCeiling(B,d,cb,bx,by); }catch(e){}
@@ -771,6 +807,9 @@
       for(let i=1;i<Lx.length;i++) ctx.lineTo(X(Lx[i]),Y(Ly[i]));
       for(let i=Rx.length-1;i>=0;i--) ctx.lineTo(X(Rx[i]),Y(Ry[i]));
       ctx.closePath(); ctx.fillStyle=fill; ctx.fill();
+      const tb=treeBeat();
+      ctx.save(); ctx.globalCompositeOperation='lighter'; ctx.globalAlpha=0.16+tb.beat*0.4;
+      ctx.fillStyle='#c8fff0'; ctx.fill(); ctx.restore();
       ctx.strokeStyle='rgba(190,236,210,0.28)'; ctx.lineWidth=Math.max(1,S(w0*0.08));
       ctx.beginPath(); ctx.moveTo(X(Lx[0]),Y(Ly[0]));
       for(let i=1;i<Lx.length;i++) ctx.lineTo(X(Lx[i]),Y(Ly[i])); ctx.stroke();
@@ -783,18 +822,20 @@
       const fx=bx+(x1-bx)*0.58, fy=by+(y1-by)*0.58, side=ang<0?-1:1;
       wood(fx,fy,fx+side*36,fy+48,fx+side*78,fy+96,w*0.48,3.5,'#1c403c');
     }
-    // soft pooling light at the root heart (steady, no flicker)
+    const tb=treeBeat();
     ctx.globalCompositeOperation='lighter';
-    const pg=ctx.createRadialGradient(X(bx),Y(by-4),0,X(bx),Y(by-4),S(120));
-    pg.addColorStop(0,'rgba(180,255,225,0.22)'); pg.addColorStop(0.4,'rgba(90,230,195,0.09)'); pg.addColorStop(1,'rgba(60,200,175,0)');
-    ctx.fillStyle=pg; ctx.fillRect(X(bx-120),Y(by-124),S(240),S(240));
+    const pg=ctx.createRadialGradient(X(bx),Y(by-4),0,X(bx),Y(by-4),S(72));
+    const pa=0.06+tb.beat*0.1;
+    pg.addColorStop(0,'rgba(180,255,225,'+pa.toFixed(3)+')'); pg.addColorStop(1,'rgba(60,200,175,0)');
+    ctx.fillStyle=pg; ctx.fillRect(X(bx-72),Y(by-76),S(144),S(144));
     ctx.globalCompositeOperation='source-over';
     // the heart diamond: bright faceted crystal at the base of the trunk
     const dh=by-9, dx=S(17), dy=S(26), cx=X(bx), cy=Y(dh);
     ctx.globalCompositeOperation='lighter';
-    const dg=ctx.createRadialGradient(cx,cy,0,cx,cy,S(78));
-    dg.addColorStop(0,'rgba(235,255,250,0.85)'); dg.addColorStop(0.28,'rgba(130,255,220,0.5)'); dg.addColorStop(1,'rgba(70,210,185,0)');
-    ctx.fillStyle=dg; ctx.fillRect(cx-S(78),cy-S(78),S(156),S(156));
+    const dg=ctx.createRadialGradient(cx,cy,0,cx,cy,S(34));
+    const da=0.28+tb.beat*0.45;
+    dg.addColorStop(0,'rgba(235,255,250,'+da.toFixed(3)+')'); dg.addColorStop(1,'rgba(70,210,185,0)');
+    ctx.fillStyle=dg; ctx.fillRect(cx-S(34),cy-S(34),S(68),S(68));
     ctx.globalCompositeOperation='source-over';
     ctx.fillStyle='#e6fff7';
     ctx.beginPath(); ctx.moveTo(cx,cy-dy); ctx.lineTo(cx+dx,cy); ctx.lineTo(cx,cy+dy); ctx.lineTo(cx-dx,cy); ctx.closePath(); ctx.fill();
@@ -820,13 +861,13 @@
       // steady halo — no vertical light column, no pulse. Clip to the open
       // chamber: this runs in the FOREGROUND, so without it the additive glow
       // paints straight over the solid floor and bricks above the tree.
-      const a=0.34;
+      const tb=treeBeat(), a=0.1+tb.beat*0.22;
       ctx.save();
       clipChamber(cb);
       ctx.globalCompositeOperation='lighter';
-      const g=ctx.createRadialGradient(X(bx),Y(by-10),0,X(bx),Y(by-10),S(95));
-      g.addColorStop(0,'rgba(235,255,248,'+a+')'); g.addColorStop(0.4,'rgba(140,255,220,'+(a*0.5)+')'); g.addColorStop(1,'rgba(80,220,190,0)');
-      ctx.fillStyle=g; ctx.fillRect(X(bx-95),Y(by-105),S(190),S(190));
+      const g=ctx.createRadialGradient(X(bx),Y(by-10),0,X(bx),Y(by-10),S(70));
+      g.addColorStop(0,'rgba(235,255,248,'+a.toFixed(3)+')'); g.addColorStop(0.45,'rgba(140,255,220,'+(a*0.4).toFixed(3)+')'); g.addColorStop(1,'rgba(80,220,190,0)');
+      ctx.fillStyle=g; ctx.fillRect(X(bx-70),Y(by-80),S(140),S(140));
       // a small steady sparkle at the crystal
       const sp=S(12);
       ctx.fillStyle='rgba(245,255,252,0.9)';
@@ -1589,6 +1630,7 @@
     edges(B,cells,r0,r1,c0,c1);
     // After the block rims, so those pixels cannot slice the crown.
     // Roots last, so they still read in the dirt under the trunk.
+    if(window.MV_LIGHT) MV_LIGHT.tree=null;
     for(const d of B.decor) if(d.kind==='tree') knowlTree(d);
     for(const d of B.decor) if(d.kind==='tree') treeRoots(d);
     if(window.MV_CITY) MV_CITY.over(B);

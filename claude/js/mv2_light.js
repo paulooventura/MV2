@@ -186,13 +186,29 @@
       const l=extra[i];
       put(l.x,l.y, Math.min(14, (l.R||16)*0.22), l.warm?'255,150,40':'255,220,120', 0.7*(l.f!=null?l.f:1));
     }
-    if(goreNow){
-      for(let i=0;i<sky.length;i++){
-        const l=sky[i];
-        put(l.x,l.y, l.body||48, '255,228,90', Math.min(0.8,(l.f!=null?l.f:0.5)));
-        put(l.x,l.y, Math.min(l.R||360, reach*0.55), '255,210,80', 0.1*(l.f!=null?l.f:0.5), {soft:1});
-      }
+    const mode=window.MV_CONSOLE&&MV_CONSOLE.mode;
+    const inkNow=mode==='ink'||(window.MV_LIFT&&(MV_LIFT.pull||0)>0.45);
+    let sun=null, moon=null;
+    for(let i=0;i<sky.length;i++){
+      const l=sky[i];
+      if(l.warm){ if(!sun||(l.f||0)>(sun.f||0)) sun=l; }
+      else if(!moon||(l.f||0)>(moon.f||0)) moon=l;
     }
+    const wash=(l,a,col)=>{
+      if(!l) return;
+      put(l.x,l.y, Math.min(l.R||400, reach*(inkNow?0.62:0.46)), col, a*(l.f!=null?Math.min(1.2,l.f):0.6), {soft:1});
+    };
+    if(inkNow){
+      wash(sun, 0.2, '255,214,140');
+    }else if(goreNow){
+      if(moon) put(moon.x, moon.y, moon.body||46, '255,228,90', 0.72);
+      wash(moon||sun, 0.16, '255,210,90');
+    }else{
+      const main=(sun&&moon)?((sun.f||0)>=(moon.f||0)?sun:moon):(sun||moon);
+      wash(main, 0.07, main&&main.warm?'255,210,150':'220,230,255');
+    }
+    const tr=L.tree;
+    if(tr&&tr.f===fr) put(tr.x, tr.y, tr.R||200, tr.col||'160,255,210', goreNow?(tr.a||0.1)*1.6:(tr.a||0.1), {soft:1});
     if(typeof KDROP!=='undefined'&&typeof sx==='function'){
       for(const k of KDROP){
         if(!k||k.got) continue;
@@ -284,12 +300,17 @@
         continue;
       }
       const hw=l.hw||l.R, hh=l.hh||l.R;
+      const sw=hw*2.3, sh=hh*2.3, sa=l.a*0.22;
+      const spill=g.createRadialGradient(l.x,l.y,Math.max(hw,hh)*0.7,l.x,l.y,Math.max(sw,sh));
+      spill.addColorStop(0,'rgba('+l.col+','+sa.toFixed(3)+')');
+      spill.addColorStop(1,'rgba('+l.col+',0)');
+      g.fillStyle=spill; g.beginPath(); g.ellipse(l.x,l.y,sw,sh,0,0,Math.PI*2); g.fill();
       g.save();
       g.beginPath(); g.ellipse(l.x,l.y,hw,hh,0,0,Math.PI*2); g.clip();
-      const gr=g.createRadialGradient(l.x,l.y,Math.max(1,Math.min(hw,hh)*0.2),l.x,l.y,Math.max(hw,hh));
+      const gr=g.createRadialGradient(l.x,l.y,Math.max(1,Math.min(hw,hh)*0.15),l.x,l.y,Math.max(hw,hh));
       gr.addColorStop(0,'rgba('+l.col+','+Math.min(0.92,l.a).toFixed(3)+')');
-      gr.addColorStop(0.62,'rgba('+l.col+','+(l.a*0.55).toFixed(3)+')');
-      gr.addColorStop(1,'rgba('+l.col+',0)');
+      gr.addColorStop(0.55,'rgba('+l.col+','+(l.a*0.7).toFixed(3)+')');
+      gr.addColorStop(1,'rgba('+l.col+','+(l.a*0.2).toFixed(3)+')');
       g.fillStyle=gr; g.fillRect(l.x-hw-2,l.y-hh-2,(hw+2)*2,(hh+2)*2);
       g.restore();
     }

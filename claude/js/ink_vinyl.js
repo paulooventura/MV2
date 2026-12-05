@@ -108,6 +108,7 @@
     // collapse to black. From there the tones pull apart.
     float shaped=clamp((k.z-0.5)*1.35+0.5,0.,1.);
     k.z=mix(k.z, shaped, smoothstep(0.12,0.4,k.z));
+    k.z=mix(k.z, min(1.0, k.z*1.16+0.05), smoothstep(0.06,0.28,k.z));
     gl_FragColor=vec4(hsv2rgb(k),1.);
   }`;
   function sh(type,src){ const s=gl.createShader(type); gl.shaderSource(s,src); gl.compileShader(s); if(!gl.getShaderParameter(s,gl.COMPILE_STATUS)){ console.error('MV ink shader',gl.getShaderInfoLog(s)); return null; } return s; }
