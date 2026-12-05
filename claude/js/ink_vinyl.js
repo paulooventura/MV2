@@ -11,9 +11,8 @@
 //  mode 'ink'). Lab H (ink-vinyl.html, window.MV_INK) forces it on.
 //
 //  PICTURE (one WebGL pass over #c; #c keeps all input):
-//   · a straight negative of the unfiltered frame. Black becomes white,
-//     white becomes black, and every hue flips to the one opposite it.
-//     No depth, no bevel, no extra curve.
+//   · hue flips to the opposite colour. Black stays black, white stays
+//     white, and the middle is pulled apart so the picture keeps contrast.
 //  SOUND (layered on the game's own SFX and OST, nothing replaced):
 //   · vinyl crackle bed; woodblock on landing / confirm; koto pluck on
 //     Knowls; koto bend when the RCA bites; vinyl scratch on the throw;
@@ -103,7 +102,13 @@
   }
   void main(){
     vec3 fin=texture2D(t,uv).rgb;
-    gl_FragColor=vec4(1.-fin,1.);
+    vec3 k=hsv(fin);
+    k.x=fract(k.x+0.5);
+    // 0 stays 0, 1 stays 1. Shadows are left alone so a night scene does not
+    // collapse to black. From there the tones pull apart.
+    float shaped=clamp((k.z-0.5)*1.35+0.5,0.,1.);
+    k.z=mix(k.z, shaped, smoothstep(0.12,0.4,k.z));
+    gl_FragColor=vec4(hsv2rgb(k),1.);
   }`;
   function sh(type,src){ const s=gl.createShader(type); gl.shaderSource(s,src); gl.compileShader(s); if(!gl.getShaderParameter(s,gl.COMPILE_STATUS)){ console.error('MV ink shader',gl.getShaderInfoLog(s)); return null; } return s; }
   const vs=sh(gl.VERTEX_SHADER,VS), fs=sh(gl.FRAGMENT_SHADER,FS);

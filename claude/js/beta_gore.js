@@ -1124,12 +1124,12 @@ void main(){
   float s=min(1.0,k.y*1.08);
   float v=k.z;
     float g=greenAmt(c);
-  // darken the picture. Panels stay dark. Bright greens (words, juice) stay hot.
-  v=pow(v,1.18)*0.78;
+  // The red key stays. Shadows only settle a little, so the floor can be seen.
+  // A bright pixel — the moon, the bulb — gets brighter instead of being crushed.
   h=mix(h,0.0,g);
   s=mix(s,max(s,0.9),g);
   float hot=smoothstep(0.42,0.78,k.z);
-  v=mix(v*0.62, min(1.0,k.z*1.05+0.02), hot);
+  v=mix(max(k.z*0.78,0.1), min(1.0,k.z*1.22+0.05), hot);
   v=mix(v, mix(v, min(1.0,k.z), hot), g);
   vec3 o=hsv2rgb(vec3(h,s,v));
   // words were green. They have to stay lighter than the panel or the menu is a red box.
@@ -1145,7 +1145,7 @@ void main(){
     float l=smoothstep(0.07,0.95,dot(o,vec3(0.299,0.587,0.114)));
     vec3 duo=mix(mix(vec3(0.02,0.0,0.01),vec3(0.62,0.02,0.07),clamp(l*2.0,0.0,1.0)),vec3(0.95,0.9,0.82),clamp(l*2.0-1.0,0.0,1.0));
     o=mix(o,duo,0.32*uMetal);
-    o*=0.75+0.25*smoothstep(0.0,0.12,l);
+    o*=0.92+0.08*smoothstep(0.0,0.12,l);
     float d=length((uv-0.5)*vec2(res.x/res.y,1.0));
     o=mix(o,vec3(0.22,0.0,0.02),smoothstep(0.45,1.05,d)*(0.55+0.35*uBeat)*uMetal);
     float n=fract(sin(dot(uv*res+uT*61.0,vec2(12.9898,78.233)))*43758.5453);
