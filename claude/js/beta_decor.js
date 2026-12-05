@@ -297,7 +297,8 @@
     const a=Math.sin(fr*0.025+x*0.01)*0.07;               // a slow sway
     const lx=x+Math.sin(a)*len, ly=y+Math.cos(a)*len;
     ctx.strokeStyle=P.woodD; ctx.lineWidth=S(2); ctx.beginPath(); ctx.moveTo(X(x),Y(y)); ctx.lineTo(X(lx),Y(ly)); ctx.stroke();
-    glow(lx,ly+6,120,0.30+0.05*Math.sin(fr*0.07+x));
+    glow(lx,ly+6,72,0.22+0.04*Math.sin(fr*0.07+x));
+    if(window.MV_LIGHT&&MV_LIGHT.beam) MV_LIGHT.beam(X(lx),Y(ly+8),78,'255,186,96',0.34);
     ctx.fillStyle=P.goldD; ctx.beginPath(); ctx.moveTo(X(lx-12),Y(ly+6)); ctx.lineTo(X(lx+12),Y(ly+6)); ctx.lineTo(X(lx+6),Y(ly)); ctx.lineTo(X(lx-6),Y(ly)); ctx.fill();
     ctx.fillStyle=P.lamp; ctx.beginPath(); ctx.arc(X(lx),Y(ly+8),S(4),0,Math.PI*2); ctx.fill();
   }
@@ -440,7 +441,11 @@
     ctx.fillStyle='#ffd27a'; ctx.beginPath(); ctx.arc(X(cx),Y(cy),S(13),0,Math.PI*2); ctx.fill(); glow(cx,cy,40,0.25+0.08*Math.sin(fr*0.05));
     rect(cx-1,cy-13,2,26,P.woodD); rect(cx-13,cy-1,26,2,P.woodD); }
   function lampPost(x,floor){
-    rect(x-3,floor-110,6,110,'#2a2228'); rect(x-10,floor-122,20,16,'#2a2228'); rect(x-7,floor-118,14,10,P.lamp); glow(x,floor-113,70,0.28+0.04*Math.sin(fr*0.09+x));
+    rect(x-3,floor-110,6,110,'#2a2228'); rect(x-10,floor-122,20,16,'#2a2228'); rect(x-7,floor-118,14,10,P.lamp); glow(x,floor-113,48,0.22+0.04*Math.sin(fr*0.09+x));
+    if(window.MV_LIGHT&&MV_LIGHT.beam){
+      const cool=((x/96)|0)%3===1;
+      MV_LIGHT.beam(X(x),Y(floor-113),74, cool?'110,220,255':'255,196,120', 0.32);
+    }
     for(let i=0;i<3;i++){ const a=fr*0.04+i*2.1+x; ctx.fillStyle='rgba(255,240,180,0.7)'; ctx.fillRect(X(x+Math.cos(a)*18),Y(floor-114+Math.sin(a*1.3)*12),S(2),S(2)); }   // moths
   }
   function sign(x,floor){ rect(x-2,floor-70,4,70,P.woodD);

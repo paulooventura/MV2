@@ -44,9 +44,12 @@
     return {x:x*m.a+y*m.c+m.e, y:x*m.b+y*m.d+m.f, sc:Math.hypot(m.a,m.b)||1};
   }
   L.spots=[];
+  L.beams=[];
   L.head=function(pl,x,y){ const s=bitmapPoint(x,y); if(L.heads.length>12) L.heads.shift(); L.heads.push({pl,x:s.x,y:s.y,bit:1}); };
   L.tank=function(pl,x,y,w,h){ const s=bitmapPoint(x+w/2,y+h/2); if(L.tanks.length>12) L.tanks.shift(); L.tanks.push({pl,x:s.x,y:s.y,w:w*s.sc,h:h*s.sc,bit:1,center:1}); };
   L.soft=function(x,y,R,col,a){ const s=bitmapPoint(x,y); if(L.spots.length>32) L.spots.shift(); L.spots.push({x:s.x,y:s.y,R:R*s.sc,col,a}); };
+  // A hanging lamp or street lamp: colored pool plus a short downward shaft. Coords are baked.
+  L.beam=function(x,y,R,col,a){ const s=bitmapPoint(x,y); if(L.beams.length>24) L.beams.shift(); L.beams.push({x:s.x,y:s.y,R:Math.max(12,(R||70)*s.sc),col:col||'255,196,120',a:a==null?0.3:a}); };
 
   const shutting=()=>typeof _shutdownTimer!=='undefined'&&_shutdownTimer>0;
   L.reviving=()=>L.rv>0;
@@ -96,8 +99,8 @@
   }
   L.draw=function(){
     const heads=L.heads, tanks=L.tanks; L.heads=[]; L.tanks=[];
-    if(!L.on||typeof _gameState==='undefined'||(_gameState!=='game'&&_gameState!=='paused')){ L.room=1; L.glow=[]; L.spots.length=0; return; }
-    if(typeof p==='undefined'||!p||(typeof _gameOver!=='undefined'&&_gameOver&&!shutting())){ L.room=1; L.glow=[]; L.spots.length=0; return; }
+    if(!L.on||typeof _gameState==='undefined'||(_gameState!=='game'&&_gameState!=='paused')){ L.room=1; L.glow=[]; L.spots.length=0; L.beams.length=0; return; }
+    if(typeof p==='undefined'||!p||(typeof _gameOver!=='undefined'&&_gameOver&&!shutting())){ L.room=1; L.glow=[]; L.spots.length=0; L.beams.length=0; return; }
     const hp=tankHp(p), room=roomOf(hp);
     L.room=room;
     let hi=0;
@@ -220,6 +223,8 @@
     }
     const tr=L.tree;
     if(tr&&tr.f===fr) put(tr.x, tr.y, tr.R||200, tr.col||'160,255,210', goreNow?(tr.a||0.1)*1.6:(tr.a||0.1), {soft:1});
+    const beams=L.beams.splice(0,L.beams.length);
+    paintLook(place, lights, tanks, spots, extra, sky, tr, beams, room, goreNow);
     if(typeof KDROP!=='undefined'&&typeof sx==='function'){
       for(const k of KDROP){
         if(!k||k.got) continue;
@@ -229,6 +234,101 @@
     }
     L.glow=glow;
   };
+  // Colored pools and a few shafts, in the spirit of a lantern room and a moon through trees.
+  // Overlay shifts the bricks and the ground toward the lamp color. Screen shafts stay thin.
+  // The bright core of the bulb and the crystal stays in the sprite, drawn before this.
+  function paintLook(place, lights, tanks, spots, extra, sky, tr, beams, room, goreNow){
+    if(room<0.12) return;
+    const k=Math.max(0, Math.min(1, (room-0.12)/0.5));
+    let sway=1;
+    try{ if(window.matchMedia&&matchMedia('(prefers-reduced-motion: reduce)').matches) sway=0; }catch(e){}
+    ctx.save();
+    ctx.setTransform(1,0,0,1,0,0);
+    ctx.globalCompositeOperation='screen';
+    function tint(x,y,R,col,a){
+      a*=k; if(a<0.03||R<8) return;
+      const gr=ctx.createRadialGradient(x,y,R*0.06,x,y,R);
+      gr.addColorStop(0,'rgba('+col+','+Math.min(0.62,a).toFixed(3)+')');
+      gr.addColorStop(0.3,'rgba('+col+','+(a*0.5).toFixed(3)+')');
+      gr.addColorStop(0.62,'rgba('+col+','+(a*0.12).toFixed(3)+')');
+      gr.addColorStop(1,'rgba('+col+',0)');
+      ctx.fillStyle=gr; ctx.beginPath(); ctx.arc(x,y,R,0,Math.PI*2); ctx.fill();
+    }
+    function pool(x,y,rx,ry,col,a){
+      ctx.save(); ctx.translate(x,y); ctx.scale(1, Math.max(0.2, ry/rx)); tint(0,0,rx,col,a); ctx.restore();
+    }
+    for(let i=0;i<lights.length;i++){
+      const l=lights[i];
+      const mind=!(l.pl&&l.pl.hero==='venture');
+      const col=mind?'186,140,255':'255,118,108';
+      const fl=l.hp<=2.5?0.45:1;
+      tint(l.x, l.y+6, 36, col, 0.16*fl);
+      pool(l.x, l.y+52, goreNow?140:120, 40, col, (goreNow?0.5:0.4)*fl);
+    }
+    for(let i=0;i<tanks.length;i++){
+      const t=tanks[i];
+      tint(t.x, t.y, Math.max(34, Math.max(t.w,t.h)*2.1), '120,255,160', goreNow?0.42:0.32);
+    }
+    for(let i=0;i<spots.length;i++){
+      const s=spots[i];
+      tint(s.x, s.y, Math.min(120, (s.R||36)*1.5), s.col||'255,180,80', Math.min(0.5, (s.a||0.12)*2.6));
+    }
+    for(let i=0;i<extra.length;i++){
+      const l=extra[i], pxy=place(l.x,l.y);
+      tint(pxy.x, pxy.y, Math.min(64, (l.R||80)*0.32), l.warm?'255,140,48':'255,200,110', 0.36*(l.f!=null?l.f:1));
+    }
+    if(typeof KDROP!=='undefined'&&typeof sx==='function'){
+      for(const kd of KDROP){
+        if(!kd||kd.got) continue;
+        const gem=kd.kind==='crystal'||kd.kind==='echo';
+        const pxy=place(sx(kd.x), sy(gem?kd.y-10:kd.y));
+        tint(pxy.x, pxy.y, gem?52:30, gem?(kd.kind==='echo'?'255,140,210':'110,255,180'):'160,255,140', gem?0.4:0.28);
+      }
+    }
+    if(tr&&tr.f===fr){
+      const pxy=place(tr.x, tr.y);
+      tint(pxy.x, pxy.y, Math.min(180, (tr.R||160)*0.72), tr.col||'160,255,210', Math.min(0.4, (tr.a||0.1)*2.4));
+    }
+    let sun=null, moon=null;
+    for(let i=0;i<sky.length;i++){
+      const l=sky[i];
+      if(l.warm){ if(!sun||(l.f||0)>(sun.f||0)) sun=l; }
+      else if(!moon||(l.f||0)>(moon.f||0)) moon=l;
+    }
+    function fan(x,y,len,spread,col,a,n){
+      a*=k; if(a<0.025||len<16) return;
+      ctx.save(); ctx.translate(x,y);
+      for(let i=0;i<n;i++){
+        const ang=(i-(n-1)/2)*spread + sway*Math.sin((typeof fr==='number'?fr:0)*0.015+i*1.7)*0.035;
+        ctx.save(); ctx.rotate(ang);
+        const w=7+(i%3)*4;
+        const g=ctx.createLinearGradient(0,8,0,len);
+        g.addColorStop(0,'rgba('+col+','+a.toFixed(3)+')');
+        g.addColorStop(0.42,'rgba('+col+','+(a*0.22).toFixed(3)+')');
+        g.addColorStop(1,'rgba('+col+',0)');
+        ctx.fillStyle=g;
+        ctx.beginPath();
+        ctx.moveTo(-w*0.28, 8); ctx.lineTo(w*0.28, 8); ctx.lineTo(w*1.2, len); ctx.lineTo(-w*1.2, len);
+        ctx.closePath(); ctx.fill();
+        ctx.restore();
+      }
+      ctx.restore();
+    }
+    function skyFan(l,col,a,n){
+      if(!l||(l.f||0)<0.12) return;
+      const pxy=place(l.x,l.y);
+      fan(pxy.x, pxy.y+6, Math.min(H*0.7, 560), 0.2, col, a*Math.min(1,l.f||0.5), n);
+    }
+    skyFan(sun, '255,186,100', 0.14, 5);
+    skyFan(moon, '255,220,140', goreNow?0.24:0.18, 7);
+    for(let i=0;i<beams.length;i++){
+      const b=beams[i];
+      tint(b.x, b.y+8, b.R*0.7, b.col, Math.min(0.55, b.a*1.4));
+      pool(b.x, b.y+b.R*0.8, b.R, b.R*0.34, b.col, Math.min(0.46, b.a*1.2));
+      fan(b.x, b.y+4, Math.min(170, b.R*1.5), 0.22, b.col, Math.min(0.28, b.a*0.7), 3);
+    }
+    ctx.restore();
+  }
   function paintHeat(place, reach){
     const sky=L.celestial||[], heads=L.frame||[], hi=L.high||0;
     ctx.save();
@@ -305,7 +405,8 @@
       if(l.soft){
         const gr=g.createRadialGradient(l.x,l.y,l.R*0.2,l.x,l.y,l.R);
         gr.addColorStop(0,'rgba('+l.col+','+l.a.toFixed(3)+')');
-        gr.addColorStop(0.7,'rgba('+l.col+','+(l.a*0.65).toFixed(3)+')');
+        gr.addColorStop(0.22,'rgba('+l.col+','+(l.a*0.42).toFixed(3)+')');
+        gr.addColorStop(0.55,'rgba('+l.col+','+(l.a*0.08).toFixed(3)+')');
         gr.addColorStop(1,'rgba('+l.col+',0)');
         g.fillStyle=gr; g.beginPath(); g.arc(l.x,l.y,l.R,0,Math.PI*2); g.fill();
         continue;
