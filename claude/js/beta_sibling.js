@@ -845,7 +845,7 @@
     while(x1<home.x+home.w-40&&stand(x1+8)===fy&&!gridWorldSolid(x1+8,fy-40)) x1+=8;
     const s2=mkP(); s2._aiCompanion=true; s2._betaSib=true; s2.hero=p.hero==='venture'?'mind':'venture';
     s2.x=mid-SW/2; s2.y=fy-FEET_OFF; s2.og=true; s2.hp=s2.maxHp; s2.fc=Math.random()<0.5;
-    return {s:s2, fy, minX:x0+10-SW/2, maxX:x1-10-SW/2, tx:null, wait:60, level:B.level};
+    return {s:s2, fy, minX:x0+10-SW/2, maxX:x1-10-SW/2, tx:null, wait:0, level:B.level};
   }
   B.armSoloBrother=function(){
     if(on) return;
@@ -853,10 +853,14 @@
     if(window.MV_NET&&MV_NET.isLinked&&MV_NET.isLinked()) return;
     npc=npcSpawn();
   };
+  B.tickHouseBrother=function(){
+    if(on||!npc||!active2()) return;
+    npcTick();
+  };
   function npcTick(){
     if(!npc||npc.level!==B.level||npc.s.hero===p.hero){ npc=npcSpawn(); if(!npc) return; }
     const s2=npc.s; if(s2.sibHp==null) s2.sibHp=100; s2.hp=s2.maxHp*s2.sibHp/100; const x0=s2.x;
-    if(!(s2.free>0)&&!(s2._downT>0)&&!(s2._madT>0)&&offScreen(s2.x,s2.y,600)) return;   // (perf, Nov 28) nobody sees the house: he waits there, costing nothing
+    if(!(s2.free>0)&&!(s2._downT>0)&&!(s2._madT>0)&&offScreen(s2.x,s2.y,1600)) return;   // still paces when the camera is down in the living room
     if(s2.flashF>0) s2.flashF--;
     if(typeof _updateBattleEye==='function') _updateBattleEye(s2);
     interact(s2); envTick(s2);

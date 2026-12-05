@@ -3673,11 +3673,18 @@
     if(btns){ for(const b of btns) if(y>=b.y0&&y<=b.y1){ B._introPick=b.i; break; } }
     B._introTap=true;
   }); }catch(e){}
+  function brotherDuringTalk(){
+    if(typeof fr==='number') fr++;
+    try{
+      if(p2&&p2._aiBro&&window.MV_AIBRO&&MV_AIBRO.step) MV_AIBRO.step();
+      else if(B.tickHouseBrother) B.tickHouseBrother();
+    }catch(e){}
+  }
   window.update=function(){
     if(B.trans){ transTick(); return; }
     if(B.on&&_gameState==='game'&&!B.popup&&!B.results&&!B.contScreen&&!(typeof _paused!=='undefined'&&_paused)){
-      if(B.b1Talk){ let held=true; try{ held=b1TalkTick(); }catch(e){ B.b1Talk=null; held=false; console.warn('b1 talk',e); } if(held) return; }
-      let held=false; try{ held=introGate(); }catch(e){ B.intro=null; B._introLevel=null; B.talking=false; console.warn('laitu intro',e); } if(held) return;
+      if(B.b1Talk){ let held=true; try{ held=b1TalkTick(); }catch(e){ B.b1Talk=null; held=false; console.warn('b1 talk',e); } if(held){ brotherDuringTalk(); return; } }
+      let held=false; try{ held=introGate(); }catch(e){ B.intro=null; B._introLevel=null; B.talking=false; console.warn('laitu intro',e); } if(held){ brotherDuringTalk(); return; }
     }
     if(B.on&&B.contScreen){ contInput(); return; }
     if(B.on&&B._spin){ spinStep(); return; }

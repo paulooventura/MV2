@@ -732,7 +732,7 @@
   function drive(){
     padClear();
     if(bro._down||st.freeze) return;
-    let t0=performance.now(); if((FR()%10)===0){ think(); prof('think',t0); }
+    let t0=performance.now(); if(st.goal==null||(FR()%10)===0){ think(); prof('think',t0); }
     t0=performance.now(); searchTick(); prof('search',t0);
     const inc=bro.og?incoming():null;
     if(inc&&inc.t<14&&st.ph!=='fly'){
