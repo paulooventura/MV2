@@ -145,7 +145,7 @@ setTool('inspect');
 // ── talking to the game ──
 function boot(){
   frame.src='index.html?ci=1&tv=0&_='+Date.now();
-  frame.onload=()=>{ W=frame.contentWindow; waitReady(); };
+  frame.onload=()=>{ W=frame.contentWindow; silence(); waitReady(); };
 }
 async function waitReady(){
   loading=true;
@@ -156,14 +156,29 @@ async function waitReady(){
   await startRoom(); loading=false;
 }
 const sleep=ms=>new Promise(r=>setTimeout(r,ms));
+// SILENT BY DEFAULT (Paulo: never test with sound on). Cuts every sound the game can make, before anything plays:
+// web-audio output is never connected to the speakers and media elements stay muted, until the "sound" box is ticked.
+function silence(){
+  try{
+    const AN=W.AudioNode.prototype, con=AN.connect;
+    AN.connect=function(t){ if(!$('#snd').checked&&W.AudioDestinationNode&&t instanceof W.AudioDestinationNode) return t; return con.apply(this,arguments); };
+    const pl=W.HTMLMediaElement.prototype.play;
+    W.HTMLMediaElement.prototype.play=function(){ this.muted=!$('#snd').checked; return pl.apply(this,arguments); };
+    const ri=W.AudioContext&&W.AudioContext.prototype;
+    if(ri){ const rs=ri.resume; ri.resume=function(){ return $('#snd').checked?rs.apply(this,arguments):Promise.resolve(); }; }
+  }catch(e){}
+  mute();
+}
+
 async function startRoom(){
+  mute();
   try{ if(W.MV_SIBLING) W.MV_SIBLING.on=false; }catch(e){}
   await W.startBetaLab('C',15,{fresh:true});
   for(let i=0;i<200;i++){ if(W.MV_BETA&&W.MV_BETA.on&&W.MV_BETA.stageId==='C'&&!W.MV_BETA.loading&&G('_gameState')==='game'&&G('MV_GRID')&&G('MV_GRID').ready&&G('p')) break; await sleep(100); }
   mute();
   replay();
 }
-function mute(){ try{ const on=$('#snd').checked; const O=G('OPT'); O.musicVol=on?0.75:0; O.sfxVol=on?1:0.001; }catch(e){} }
+function mute(){ try{ const on=$('#snd').checked; const O=G('OPT'); O.musicVol=on?0.75:0; O.sfxVol=on?1:0.001; W.document.querySelectorAll('audio,video').forEach(m=>{ m.muted=!on; }); }catch(e){} }
 $('#snd').onchange=mute;
 function ready(){ try{ return W&&W.MV_BETA&&W.MV_BETA.stageId==='C'&&G('MV_GRID')&&G('MV_GRID').ready&&G('p')&&!W.MV_BETA.loading; }catch(e){ return false; } }
 

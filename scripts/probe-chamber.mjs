@@ -37,6 +37,8 @@ const r = await page.evaluate(async () => {
   o.afterReset = n(); o.thingsAfterReset = things.length;
   return o; });
 console.log(JSON.stringify(r));
+const quiet = await page.evaluate(() => ({ cut: W.AudioNode.prototype.connect.toString().includes('snd'), play: W.HTMLMediaElement.prototype.play.toString().includes('snd'), box: document.querySelector('#snd').checked, music: G('OPT').musicVol, sfx: G('OPT').sfxVol }));
+ok(quiet.cut && quiet.play && !quiet.box && quiet.music === 0 && quiet.sfx < 0.01, 'silent by default: audio output cut, volumes 0 ' + JSON.stringify(quiet));
 ok(r.start.e === 0 && r.start.b === 0, 'the room starts empty');
 ok(r.placed === 16, 'all 16 things placed (6 foes, 4 blocks, 4 crates, seed, crystal)');
 ok(r.after.e === 6 && r.after.b === 4 && r.after.d === 4 && r.after.k === 2, 'the game holds them: 6 foes, 4 blocks, 4 crates, 2 gems');
