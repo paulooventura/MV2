@@ -39,6 +39,61 @@
     const L=(LINES[tone()]||LINES.mid)[kind]||LINES.mid.talk;
     e._line=L[(e._ln=(e._ln|0)+1)%L.length];
     e._lineT=150;
+    if(kind==='mock'||kind==='miss'||kind==='dodge') ballVoice(e,'laugh');
+    else if(kind==='scare') ballVoice(e,'scare');
+  }
+  // Foe A's own voice. A rubber ball: short, round, and not the other foes' cries.
+  function ballAc(){
+    try{ const a=typeof ga==='function'?ga():null; return a&&a.state==='running'?a:null; }catch(err){ return null; }
+  }
+  function ballBus(a,e,g0){
+    const g=a.createGain();
+    let k=1;
+    try{
+      const h=hero();
+      if(h){ const d=Math.hypot((h.x+16)-(e.x+e.w/2),(h.y+28)-(e.y+e.h/2)); k=Math.max(0.22,1-d/860); }
+    }catch(err){}
+    const vol=(typeof OPT!=='undefined'&&OPT.sfxVol!=null)?OPT.sfxVol:1;
+    g.gain.value=Math.max(0.0001,g0*k*vol); g.connect(a.destination); return g;
+  }
+  function ballNote(e,f0,f1,dur,gain,type){
+    const a=ballAc(); if(!a||!e) return;
+    const t=a.currentTime, o=a.createOscillator(), g=a.createGain(), out=ballBus(a,e,gain||0.18);
+    o.type=type||'sine';
+    o.frequency.setValueAtTime(Math.max(48,f0),t);
+    if(f1) o.frequency.exponentialRampToValueAtTime(Math.max(48,f1),t+Math.max(0.04,dur));
+    g.gain.setValueAtTime(0.0001,t);
+    g.gain.exponentialRampToValueAtTime(1,t+0.01);
+    g.gain.exponentialRampToValueAtTime(0.0001,t+dur);
+    o.connect(g); g.connect(out); o.start(t); o.stop(t+dur+0.02);
+  }
+  function ballVoice(e,kind,power){
+    if(!e) return;
+    const now=typeof fr!=='undefined'?fr:0;
+    e._bv=e._bv||{};
+    const gap={hit:10,laugh:28,scare:36,see:50,phase:20,bonk:14,bounce:7,knock:10,fall:40,down:30,shot:8,live:20}[kind]||16;
+    if((e._bv[kind]||0)>now) return;
+    e._bv[kind]=now+gap;
+    const p=power||1;
+    if(kind==='hit') ballNote(e,640,210,0.14,0.22,'triangle');
+    else if(kind==='laugh'){ ballNote(e,620,760,0.08,0.16,'sine'); ballNote(e,880,1040,0.09,0.14,'sine'); }
+    else if(kind==='scare') ballNote(e,420,980,0.11,0.18,'sine');
+    else if(kind==='see') ballNote(e,360,640,0.16,0.16,'sine');
+    else if(kind==='phase') ballNote(e,p>2?240:340,p>2?140:220,0.2,0.2,'triangle');
+    else if(kind==='bonk') ballNote(e,180,90,0.1,0.24,'sine');
+    else if(kind==='bounce') ballNote(e,160+Math.min(220,p*16),90,0.05,0.16,'sine');
+    else if(kind==='knock') ballNote(e,150,70,0.09,0.2,'triangle');
+    else if(kind==='fall') ballNote(e,720,140,0.48,0.18,'sine');
+    else if(kind==='down') ballNote(e,480,80,0.36,0.22,'triangle');
+    else if(kind==='shot') ballNote(e,920,380,0.07,0.14,'square');
+    else if(kind==='live') ballNote(e,260,720,0.22,0.2,'sine');
+  }
+  function adoptCircle(e){
+    if(!e||e._ai==='circle') return;
+    if(e.type!=='circle'&&e._betaEnemy!=='A'&&e._betaEnemy!=='circle') return;
+    e._ai='circle'; e._betaEnemy='circle'; e.type='b_circle';
+    e.mhp=e.mhp||50; if(e.hp==null) e.hp=e.mhp;
+    e.mn=-1e7; e.mx=1e7; e.roll=e.roll||0;
   }
   function hero(){ try{ return (typeof p!=='undefined'&&p)?p:null; }catch(e){ return null; } }
   function centre(e){ return {x:e.x+e.w/2, y:e.y+e.h/2}; }
@@ -78,9 +133,10 @@
         if(!e.alive) return false;
         dmg=circleDmg(dmg);
         e._face='hit'; e._faceT=22;
+        ballVoice(e,'hit');
       }
       const r=real.call(this,e,dmg,fx,fy,kb);
-      if(e&&e._ai==='circle'&&!e.alive){ e._permOff=true; e._cDrive=''; e._cSt=''; e._face='dead'; }
+      if(e&&e._ai==='circle'&&!e.alive){ e._permOff=true; e._cDrive=''; e._cSt=''; e._face='dead'; e._lineT=0; ballVoice(e,'down'); }
       return r;
     };
     window._damageEnemy._circleMind=true;
@@ -103,7 +159,7 @@
             }
           }
           const add=(kind==='crystal'||kind==='echo')?50:10;
-          if(!e.alive){ e.alive=true; e._permOff=false; e.hp=0; e.shutF=0; e._face=''; }
+          if(!e.alive){ e.alive=true; e._permOff=false; e.hp=0; e.shutF=0; e._face=''; e._sangDown=0; ballVoice(e,'live'); }
           e.hp=Math.min(e.mhp||50,(e.hp||0)+add);
           e._glowF=36; e._face='laugh'; e._faceT=40;
           try{ if(typeof sfx==='function') sfx('knowl_pickup'); }catch(err){}
@@ -118,6 +174,7 @@
     const h=hero(); if(!h||typeof applyPlayerHit!=='function') return;
     const c=centre(e);
     applyPlayerHit((h.x+16)-c.x, -2.2, dmg);
+    ballVoice(e,'bonk');
   }
   function deflectShots(e,dir){
     const c=centre(e);
@@ -146,6 +203,7 @@
     const a=dir>0?-Math.PI/4:Math.PI+Math.PI/4;
     const sp=6.6;
     PELS.push({x:c.x+Math.cos(a)*e.w*0.4, y:c.y+Math.sin(a)*e.w*0.2, vx:Math.cos(a)*sp, vy:Math.sin(a)*sp, t:0, owner:e, heat:1, ground:0, rest:0, cool:{}});
+    ballVoice(e,'shot');
   }
   function burn(who){
     if(!who||(who._flameT||0)>0) return;
@@ -344,9 +402,12 @@
     }
   }
   function prep(e){
-    if(!e.alive){ e._cDrive=''; e._cSt=''; e._permOff=true; e._face='dead'; e._lineT=0; return; }
+    if(!e.alive){ e._cDrive=''; e._cSt=''; e._permOff=true; e._face='dead'; e._lineT=0; if(!e._sangDown){ e._sangDown=1; ballVoice(e,'down'); } return; }
     if(e._ropeHung||(e._thrownF||0)>0) return;
-    e._cPhase=phaseOf(e);
+    const ph=phaseOf(e);
+    if(e._cPhaseSeen&&ph!==e._cPhaseSeen) ballVoice(e,'phase',ph);
+    e._cPhaseSeen=ph;
+    e._cPhase=ph;
     if((e._spinCd||0)>0) e._spinCd--;
     if(e._cSt==='wind') e._cDrive='wind';
     else if(e._cSt==='launch') e._cDrive='launch';
@@ -361,14 +422,15 @@
     }else if(e._cPhase>=2&&e.og&&!(e._hopCd>0)&&dx<80&&dy<120){
       const dir=h.x>=c.x?1:-1;
       e._hop={n:0,dir:dir}; e.vy=-7.6; e.vx=dir*2.4; e.og=false; e._falling=true; e._hopCd=80; e._headAtk=1;
-      e._face='laugh'; e._faceT=32;
+      e._face='laugh'; e._faceT=32; ballVoice(e,'laugh');
     }
     if(!e._cSt&&e._cPhase===3&&(e._spinCd||0)<=0&&dx<340){
       e._cSt='wind'; e._wind=42; e._cDrive='wind'; e._face='focus'; e._faceT=70;
     }
   }
   function after(e){
-    if(!e.alive){ e._permOff=true; e._cDrive=''; e._cSt=''; e._face='dead'; e._lineT=0; return; }
+    if(!e.alive){ e._wasDown=1; e._permOff=true; e._cDrive=''; e._cSt=''; e._face='dead'; e._lineT=0; return; }
+    if(e._wasDown){ e._wasDown=0; e._sangDown=0; ballVoice(e,'live'); }
     if(e._ropeHung){
       if(e._faceT>0) e._faceT--; else if(e._face!=='dead') e._face='';
       if((e._lineT||0)>0) e._lineT--;
@@ -380,7 +442,7 @@
       if(e._wind<=0){
         const dir=h&&h.x>=e.x?1:-1;
         e._cSt='launch'; e._lvx=dir*8.6; e._cDrive='launch'; e._launchT=50;
-        e._face='laugh'; e._faceT=48;
+        e._face='laugh'; e._faceT=48; ballVoice(e,'laugh');
       }
     }else if(e._cSt==='launch'){
       e._launchT=(e._launchT|0)-1;
@@ -398,7 +460,13 @@
     if(e._headAtk&&h&&(e.vy||0)>1.2&&overlap(e,h)){ hurtHero(15,e); e._headAtk=0; e.vy=-3.6; say(e,'mock'); }
     if(e.og) e._headAtk=0;
     if(e._faceT>0) e._faceT--; else if(e._face!=='dead') e._face='';
-    if(threat()&&e._face!=='hit'&&e._face!=='dead'&&!(e._faceT>0)){ e._face='scare'; e._faceT=16; }
+    if(e.aware&&!e._sawYou){ e._sawYou=1; ballVoice(e,'see'); }
+    if(!e.aware) e._sawYou=0;
+    const vy0=e._vy0||0, vy=e.vy||0, vx0=e._vx0||0, vx=e.vx||0;
+    if(vy0>7.5) ballVoice(e,'fall');
+    if(vy0>2.2&&vy<vy0-1.2&&vy<=1) ballVoice(e,'bounce',vy0);
+    if(Math.abs(vx0)>2.6&&vx*vx0<0&&Math.abs(vx)>0.35) ballVoice(e,'knock');
+    if(threat()&&e._face!=='hit'&&e._face!=='dead'&&!(e._faceT>0)){ e._face='scare'; e._faceT=16; ballVoice(e,'scare'); }
     if(!e._face&&(e._flameT||0)>0){ e._face='scare'; e._faceT=10; }
     if(!e._face&&(e._lineT||0)>0){ e._face='talk'; e._faceT=8; }
     const f=typeof fr!=='undefined'?fr:0;
@@ -466,7 +534,11 @@
   if(B.enemyAITick&&!B.enemyAITick._circleMind){
     const tick=B.enemyAITick;
     B.enemyAITick=function(){
-      if(typeof ENEMS!=='undefined') for(let i=0;i<ENEMS.length;i++) if(ENEMS[i]&&ENEMS[i]._ai==='circle') prep(ENEMS[i]);
+      if(typeof ENEMS!=='undefined') for(let i=0;i<ENEMS.length;i++){
+        const e=ENEMS[i]; if(!e) continue;
+        adoptCircle(e);
+        if(e._ai==='circle'){ e._vx0=e.vx||0; e._vy0=e.vy||0; prep(e); }
+      }
       const r=tick.apply(this,arguments);
       if(typeof ENEMS!=='undefined') for(let i=0;i<ENEMS.length;i++) if(ENEMS[i]&&ENEMS[i]._ai==='circle') after(ENEMS[i]);
       pelletTick(); fieldPellets();

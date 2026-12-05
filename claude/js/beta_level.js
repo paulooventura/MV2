@@ -402,7 +402,12 @@
           const ai=F(e,'ai');
           if(ai==='mirror'&&B.mkMirror){ ENEMS.push(B.mkMirror(cx, feet, (F(e,'range')||8)*T)); break; }
           if(ai&&B.mkAiEnemy){ ENEMS.push(B.mkAiEnemy(ai, cx, feet, {range:(F(e,'range')||5)*T, dir:F(e,'dir')|0||undefined, iso:!!F(e,'iso')})); break; }
-          const type=F(e,'kind')==='B'?'square':'circle';
+          const kind=F(e,'kind')||'A';
+          if((kind==='A'||kind==='circle')&&B.mkAiEnemy){
+            ENEMS.push(B.mkAiEnemy('circle', cx, feet, {range:(F(e,'range')||5)*T, dir:F(e,'dir')|0||undefined, iso:!!F(e,'iso')}));
+            break;
+          }
+          const type=kind==='B'?'square':'circle';
           if(typeof _mkMinion==='function'){
             const m=_mkMinion(cx, feet, type, {mn:Math.floor(cx-110), mx:Math.floor(cx+110)});
             m._awdjooKeep=true; m._betaEnemy=F(e,'kind');      // _purgeMinions keeps map-placed enemies

@@ -887,7 +887,7 @@
     if(gore) e.leash=Math.max(e.leash||0,26*T);   // home is the whole floor in GORE
     if(hunting){
       e.lastSeen={x:m.x,y:m.y}; e.lostT=0; e.searchT=0;
-      if(!e.aware){ e.aware=true; e.mark={c:'!',t:0}; try{ sfxAt(e,'enemy_alert'); }catch(_e){} }
+      if(!e.aware){ e.aware=true; e.mark={c:'!',t:0}; if(e._ai!=='circle') try{ sfxAt(e,'enemy_alert'); }catch(_e){} }
     }else if(e.aware&&++e.lostT>(gore?Math.round((DIFF()===3?130:95)*0.6):DIFF()===3?130:95)){
       e.aware=false; e.mark={c:'?',t:0}; e.searchT=gore?Math.round((DIFF()===3?600:420)*1.5):DIFF()===3?600:420; try{ sfxAt(e,'enemy_huh'); }catch(_e){}
     }
@@ -1632,18 +1632,18 @@
   { const _dmg=window._damageEnemy;
     if(typeof _dmg==='function') window._damageEnemy=function(e,dmg,fx,fy){
       const was=e&&e.alive; const r=_dmg.apply(this,arguments);
-      try{ if(e&&was&&!e._boss&&(e._ouchCd||0)<=(typeof fr!=='undefined'?fr:0)){ e._ouchCd=(typeof fr!=='undefined'?fr:0)+10; e._ouchT=24; e._ouchX=fx; e._ouchY=fy; cry(e); B.foeCries=(B.foeCries|0)+1; } }catch(_e){}
+      try{ if(e&&was&&e._ai!=='circle'&&!e._boss&&(e._ouchCd||0)<=(typeof fr!=='undefined'?fr:0)){ e._ouchCd=(typeof fr!=='undefined'?fr:0)+10; e._ouchT=24; e._ouchX=fx; e._ouchY=fy; cry(e); B.foeCries=(B.foeCries|0)+1; } }catch(_e){}
       return r; }; }
   { const _hit=window.applyPlayerHit;
     if(typeof _hit==='function') window.applyPlayerHit=function(){
       const h0=typeof p!=='undefined'&&p?p.hp:0; const r=_hit.apply(this,arguments);
       try{ if(B.on&&p&&p.hp<h0&&typeof ENEMS!=='undefined'){ const m=mindCenter(); let best=null, bd=180;
         for(const e of ENEMS){ if(!e||!e.alive||e._boss||e._hidden) continue; const c=center(e), d=Math.hypot(c.x-m.x,c.y-m.y); if(d<bd){ bd=d; best=e; } }
-        if(best&&(best._gloatCd||0)<=fr){ best._gloatCd=fr+60; best._gloatT=40; gloatSfx(best); B.foeGloats=(B.foeGloats|0)+1; } } }catch(_e){}
+        if(best&&best._ai!=='circle'&&(best._gloatCd||0)<=fr){ best._gloatCd=fr+60; best._gloatT=40; gloatSfx(best); B.foeGloats=(B.foeGloats|0)+1; } } }catch(_e){}
       return r; }; }
   setInterval(()=>{ try{
     if(!B.on||typeof ENEMS==='undefined'||typeof MV_GRID==='undefined'||!MV_GRID||!MV_GRID.ready) return;
-    for(const e of ENEMS){ if(!e||!e.alive||e._betaHeld||e._boss) continue;
+    for(const e of ENEMS){ if(!e||!e.alive||e._betaHeld||e._boss||e._ai==='circle') continue;
       if(e.og){ e._fallSfx=false; continue; }
       if(e._fallSfx||(e.vy||0)<4) continue;
       const c=Math.floor((e.x+e.w/2)/T); let floor=false;                     // nothing under it, all the way down: the pit

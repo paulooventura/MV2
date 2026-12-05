@@ -519,6 +519,10 @@ function _resolveMindEnemiesSeparation(){
 
 // ── Minion factory ────────────────────────────────────────────
 function _mkMinion(x,y,type,opts={}){
+  // Foe A is the circle kit everywhere, not a separate test-chamber ball.
+  if(type==='circle'&&window.MV_BETA&&MV_BETA.on&&typeof MV_BETA.mkAiEnemy==='function'){
+    return MV_BETA.mkAiEnemy('circle', x, y, {range:opts.range||130, dir:opts.dir});
+  }
   const w=type==='circle'?58:type==='flyer'?66:72;
   const h=type==='flyer'?46:(type==='circle'?58:72);
   const range=opts.range??130;
