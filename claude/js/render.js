@@ -682,8 +682,9 @@ function drawHead(cx,cy,pupilX,pupilY,ca2=0,hero='mind',peek=0,charge=null,hatTX
     ctx.save();
     ctx.beginPath(); ctx.ellipse(cx,drawY,R*0.96,(R+1.5)*0.96,0,0,Math.PI*2); ctx.clip();
     const inner=ctx.createRadialGradient(cx-R*0.15,drawY-R*0.2,R*0.08,cx,drawY,R*0.98);
-    inner.addColorStop(0,gl[0]+(hostile?0.15:0.9)+')');
-    inner.addColorStop(0.42,gl[0]+(hostile?0.08:0.55)+')');
+    inner.addColorStop(0,gl[0]+(hostile?0.22:1)+')');
+    inner.addColorStop(0.22,gl[0]+(hostile?0.12:0.82)+')');
+    inner.addColorStop(0.5,gl[0]+(hostile?0.05:0.28)+')');
     inner.addColorStop(1,gl[0]+'0)');
     ctx.globalCompositeOperation='lighter';
     ctx.fillStyle=inner; ctx.fillRect(cx-R-2,drawY-R-4,R*2+4,(R+2)*2+6);
@@ -1013,6 +1014,7 @@ function drawConnectorTip(cx,cy,aimAngle,flash,itemOverride,enhancedOverride){
       ctx.strokeStyle=isVen?'#ff88aa':'#cc88ff';ctx.lineWidth=1.5;
       ctx.beginPath();ctx.arc(50,0,9+cf*11,0,Math.PI*2);ctx.stroke();
       ctx.globalAlpha=1;
+      if(window.MV_LIGHT&&MV_LIGHT.soft) MV_LIGHT.soft(50,0,7+cf*11, cf>0.7?'255,255,255':(isVen?'255,80,110':'196,130,255'), 0.26+cf*0.36);
     }
 
   }else if(itemIdx===1){
@@ -2256,6 +2258,10 @@ function drawBreakWall(bw){
     }
   }
   if(bw.hp<=0) return;
+  if(bw.only==='laser'&&window.MV_LIGHT&&MV_LIGHT.soft){
+    const bx0=sx(bw.x+(bw.shakeX||0)), by0=sy(bw.y+(bw.shakeY||0));
+    MV_LIGHT.soft(bx0+sw(bw.w)*0.5, by0+sw(bw.h)*0.5, Math.max(16, sw(Math.max(bw.w,bw.h))*0.62), '255,214,70', 0.28);
+  }
 
   const rot=bw.rot||0;
   const bx0=sx(bw.x+(bw.shakeX||0)), by0=sy(bw.y+(bw.shakeY||0));

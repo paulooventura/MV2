@@ -2120,6 +2120,7 @@
   function drawFrags(){
     for(const f of B.eFrags){
       const live=f.t<FRAG.LIVE, fade=Math.min(1,(FRAG.LIFE-f.t)/40), X=sx(f.x), Y=sy(f.y), z=sw(f.sz);
+      if(live&&window.MV_LIGHT&&MV_LIGHT.soft) MV_LIGHT.soft(X,Y,Math.max(14,z*2.2),'255,214,70',0.24);
       ctx.save(); ctx.globalAlpha=fade; ctx.translate(X,Y); ctx.rotate(f.rot);
       if(live){
         const fl=0.6+0.4*Math.sin(f.t*0.6+f.sz);
