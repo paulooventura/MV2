@@ -47,7 +47,13 @@
   L.beams=[];
   L.head=function(pl,x,y){ const s=bitmapPoint(x,y); if(L.heads.length>12) L.heads.shift(); L.heads.push({pl,x:s.x,y:s.y,bit:1}); };
   L.tank=function(pl,x,y,w,h){ const s=bitmapPoint(x+w/2,y+h/2); if(L.tanks.length>12) L.tanks.shift(); L.tanks.push({pl,x:s.x,y:s.y,w:w*s.sc,h:h*s.sc,bit:1,center:1}); };
-  L.soft=function(x,y,R,col,a){ const s=bitmapPoint(x,y); if(L.spots.length>32) L.spots.shift(); L.spots.push({x:s.x,y:s.y,R:R*s.sc,col,a}); };
+  L.soft=function(x,y,R,col,a){ const s=bitmapPoint(x,y); if(L.spots.length>80) L.spots.shift(); L.spots.push({x:s.x,y:s.y,R:(R||28)*s.sc,col,a}); };
+  // A laser or a plasma beam: the same colored pool at the start, the middle and the end.
+  L.line=function(x0,y0,x1,y1,R,col,a){
+    L.soft(x0,y0,R,col,a);
+    L.soft((x0+x1)*0.5,(y0+y1)*0.5,R,col,(a||0.2)*0.85);
+    L.soft(x1,y1,(R||28)*0.8,col,(a||0.2)*0.65);
+  };
   // A hanging lamp or street lamp: colored pool plus a short downward shaft. Coords are baked.
   L.beam=function(x,y,R,col,a){ const s=bitmapPoint(x,y); if(L.beams.length>24) L.beams.shift(); L.beams.push({x:s.x,y:s.y,R:Math.max(12,(R||70)*s.sc),col:col||'255,196,120',a:a==null?0.3:a}); };
 
@@ -160,6 +166,11 @@
     for(let i=0;i<extra.length;i++){
       const l=extra[i], pxy=place(l.x,l.y), R=(l.R||80)*Math.max(0.15, room);
         sharp(pxy.x,pxy.y,Math.min(R,140),0.85);
+    }
+    for(let i=0;i<L.spots.length;i++){
+      const s=L.spots[i];
+      if(!s||(s.a||0)<0.16) continue;
+      sharp(s.x,s.y,Math.min(100,(s.R||36)*1.25),Math.min(0.7,(s.a||0.2)*2));
     }
     const sky=L.celestial||[];
     if(room>0.1){

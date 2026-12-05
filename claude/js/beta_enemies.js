@@ -1334,6 +1334,7 @@
     }
     ctx.save();
     if(heat>0.15&&!off){ const g=ctx.createRadialGradient(cx,cy,0,cx,cy,s*1.1); g.addColorStop(0,'rgba(255,80,40,'+(0.35*heat)+')'); g.addColorStop(1,'rgba(255,80,40,0)'); ctx.fillStyle=g; ctx.beginPath(); ctx.arc(cx,cy,s*1.1,0,Math.PI*2); ctx.fill(); }
+    if(!off&&window.MV_LIGHT&&MV_LIGHT.soft) MV_LIGHT.soft(cx,cy,Math.max(26,s*0.62), heat>0.55?'255,150,90':'210,36,36', 0.14+0.16*heat);
     if(e.hitF>0&&!off&&(e.hitF&2)) ctx.globalAlpha=0.6;
     // rotation for tipping / tumbling: round the bottom corner it goes over
     const piv=null, nsh=notchShape(e);
@@ -1458,6 +1459,7 @@
         }
         ctx.fillStyle=look.body; ctx.beginPath(); ctx.arc(x,y,sw(5.5),0,Math.PI*2); ctx.fill();
         ctx.fillStyle=look.core; ctx.beginPath(); ctx.arc(x-sw(1.2),y-sw(1.4),sw(2.1),0,Math.PI*2); ctx.fill();
+        if(!f.cold&&window.MV_LIGHT&&MV_LIGHT.soft) MV_LIGHT.soft(x,y,sw(26),look.glow,0.24);
         if(glitch){ ctx.fillStyle=(f.smoked&1)?'#fff6a0':'#ff3040'; ctx.fillRect(x-sw(9),y+(Math.random()-0.5)*8,sw(18),2); }
         ctx.restore();
         continue;
@@ -1467,6 +1469,7 @@
       const g=ctx.createRadialGradient(x,y,0,x,y,sw(10)); g.addColorStop(0,'rgba(255,220,120,0.9)'); g.addColorStop(1,'rgba(255,90,0,0)');
       ctx.fillStyle=g; ctx.beginPath(); ctx.arc(x,y,sw(10),0,Math.PI*2); ctx.fill();
       ctx.fillStyle=f.settle?'#6a4030':'#ff5a10'; ctx.beginPath(); ctx.arc(x,y,sw(5),0,Math.PI*2); ctx.fill();
+      if(!f.settle&&window.MV_LIGHT&&MV_LIGHT.soft) MV_LIGHT.soft(x,y,sw(22),'255,110,30',0.2*a);
       ctx.restore();
     }
     for(const pf of B.pushFx){                          // XLR-style blast rings

@@ -650,7 +650,7 @@
     else { gr.addColorStop(0,'#ffe0a0'); gr.addColorStop(0.5,'#c45a12'); gr.addColorStop(1,'#3a140c'); }
     ctx.fillStyle=gr; ctx.beginPath(); ctx.arc(x,y,r,0,Math.PI*2); ctx.fill();
     ctx.restore();
-    if(heat>0.2&&window.MV_LIGHT) MV_LIGHT.extra.push({x:x,y:y,f:0.9*heat,R:sw(90),warm:1});
+    if(heat>0.12&&window.MV_LIGHT&&MV_LIGHT.soft) MV_LIGHT.soft(x,y,Math.max(26,sw(34)*(0.45+heat)),'255,130,36',0.16+0.2*heat);
   }
   let drawn=-1;
   function paintPels(){

@@ -3212,6 +3212,11 @@ function drawFX(){
     ctx.beginPath();ctx.moveTo(bx-ux*(trailLen*0.35),by-uy*(trailLen*0.35));ctx.lineTo(bx+ux*headLen,by+uy*headLen);ctx.stroke();
     ctx.fillStyle='#ffffff';
     ctx.beginPath();ctx.arc(bx+ux*2,by+uy*2,charged?3.2:1.6,0,Math.PI*2);ctx.fill();
+    if(window.MV_LIGHT&&MV_LIGHT.soft){
+      const lc=isEnemy?'255,54,36':(isVenture?'255,86,108':'186,124,255');
+      MV_LIGHT.soft(bx,by,charged?64:42,lc,charged?0.34:0.24);
+      MV_LIGHT.soft(bx-ux*trailLen*0.4,by-uy*trailLen*0.4,charged?40:26,lc,0.14);
+    }
     if(charged){
       ctx.globalAlpha=0.35+0.25*Math.sin(fr*0.8);
       ctx.strokeStyle=enhShot?(isVenture?'#ff88aa':'#e080ff'):(isVenture?'#ff88aa':'#cc88ff');ctx.lineWidth=2;

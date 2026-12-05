@@ -304,6 +304,10 @@
       ctx.strokeStyle='rgba(255,60,60,'+(0.5*k)+')'; ctx.lineWidth=sw(14);
       ctx.beginPath(); ctx.moveTo(cx,cy); ctx.lineTo(x1,y1); if(kn) ctx.lineTo(x2,y2); ctx.stroke();
       ctx.strokeStyle='rgba(255,220,220,'+k+')'; ctx.lineWidth=sw(4); ctx.stroke();
+      if(window.MV_LIGHT&&MV_LIGHT.line){
+        MV_LIGHT.line(cx,cy,x1,y1,34,'255,48,40',0.2*k);
+        if(kn) MV_LIGHT.line(x1,y1,x2,y2,28,'255,48,40',0.16*k);
+      }
       ctx.globalCompositeOperation='source-over';
     }else if(e.st==='aim'&&e.alive){                               // the sight line, bent by the XLR
       const L=rayEnd(e.x+e.w/2,e.y+e.h/2,e.look.x,e.look.y,760), kn=e.bend;
@@ -316,6 +320,7 @@
     const wob=gr?gr.wave:0;                                        // second-harmonic eye bob
     const bob=(off||e.st==='down'?0:Math.sin(fr*0.15+e.phase)*sw(2))+(gr?gr.dy+wob:0);
     const bodyY=cy-sw(e._lift||0)+bob;
+    if(!off&&window.MV_LIGHT&&MV_LIGHT.soft) MV_LIGHT.soft(cx+(gr?gr.dx:0), bodyY, Math.max(24,R*1.05), '220,40,42', 0.16+0.14*hot);
     ctx.translate(cx+(gr?gr.dx:0),bodyY);
     ctx.rotate((e.ang||0)+(gr?gr.rot:0));                          // down, it lies on a face (the notches, beta_enemies.js)
     if(hot>0.06){                                                   // additive halo behind the body, hotter as energy runs out
@@ -502,8 +507,9 @@
         ctx.globalCompositeOperation='lighter';
         ctx.fillStyle='rgba(200,240,255,0.45)'; ctx.beginPath(); ctx.arc(x,y,r,0,Math.PI*2); ctx.fill();
         ctx.globalCompositeOperation='source-over';
-        ctx.strokeStyle='rgba(220,245,255,0.85)'; ctx.lineWidth=1.2; ctx.beginPath(); ctx.arc(x,y,r,0,Math.PI*2); ctx.stroke();
+        ctx.strokeStyle='rgba(220,245,255,0.85)'; ctx.lineWidth=1.2; ctx.beginPath(); ctx.arc(x,y,r,0,Math.PI*2);         ctx.stroke();
       }
+      if(b.stage!==3&&window.MV_LIGHT&&MV_LIGHT.soft) MV_LIGHT.soft(x,y,Math.max(22,r*2.4), b.stage===2?'255,236,140':'170,230,255', b.stage===2?0.26:0.18);
       if(b.stage===3){
         ctx.fillStyle='#f3efe6'; ctx.strokeStyle='#1c1a19'; ctx.lineWidth=1;
         ctx.beginPath(); ctx.moveTo(x-sw(5),y+sw(2)); ctx.lineTo(x,y-sw(8)); ctx.lineTo(x+sw(5),y+sw(2)); ctx.closePath(); ctx.fill(); ctx.stroke();
@@ -620,7 +626,9 @@
       ctx.save(); ctx.globalCompositeOperation='lighter'; ctx.lineCap='round';
       for(const b of e.beams){
         ctx.strokeStyle='rgba(140,220,255,'+(b.life/16)+')'; ctx.lineWidth=sw(4);
-        ctx.beginPath(); ctx.moveTo(cx,cy); ctx.lineTo(cx+Math.cos(b.a)*sw(220), cy+Math.sin(b.a)*sw(220)); ctx.stroke();
+        const x1=cx+Math.cos(b.a)*sw(220), y1=cy+Math.sin(b.a)*sw(220);
+        ctx.beginPath(); ctx.moveTo(cx,cy); ctx.lineTo(x1,y1); ctx.stroke();
+        if(window.MV_LIGHT&&MV_LIGHT.line) MV_LIGHT.line(cx,cy,x1,y1,26,'140,220,255',0.16*(b.life/16));
       }
       ctx.restore();
     }
@@ -790,12 +798,14 @@
         const x0=sx(b.x), y0=sy(b.y), x1=sx(b.x+b.ux*b.L), y1=sy(b.y+b.uy*b.L);
         if(e.beams.tel){ ctx.strokeStyle='rgba(255,120,120,'+(0.15+0.45*e.beams.k)+')'; ctx.lineWidth=1.2; ctx.setLineDash([8,8]); ctx.beginPath(); ctx.moveTo(x0,y0); ctx.lineTo(x1,y1); ctx.stroke(); ctx.setLineDash([]); }
         else{ const w=b.big?22:12; ctx.strokeStyle='rgba(255,50,70,'+(0.45*Math.max(0.3,e.beams.k))+')'; ctx.lineWidth=sw(w); ctx.beginPath(); ctx.moveTo(x0,y0); ctx.lineTo(x1,y1); ctx.stroke();
-          ctx.strokeStyle='rgba(255,230,230,0.9)'; ctx.lineWidth=sw(b.big?6:3); ctx.stroke(); }
+          ctx.strokeStyle='rgba(255,230,230,0.9)'; ctx.lineWidth=sw(b.big?6:3); ctx.stroke();
+          if(window.MV_LIGHT&&MV_LIGHT.line) MV_LIGHT.line(x0,y0,x1,y1,b.big?46:30,'255,48,56',0.18*Math.max(0.35,e.beams.k)); }
       }
       ctx.globalCompositeOperation='source-over';
     }
-    for(const b of e.bolts){ ctx.fillStyle='#ff6070'; ctx.beginPath(); ctx.arc(sx(b.x),sy(b.y),Math.max(3,sw(6)),0,Math.PI*2); ctx.fill(); ctx.fillStyle='#fff'; ctx.beginPath(); ctx.arc(sx(b.x),sy(b.y),Math.max(1.5,sw(2.5)),0,Math.PI*2); ctx.fill(); }
+    for(const b of e.bolts){ const bx=sx(b.x), by=sy(b.y); ctx.fillStyle='#ff6070'; ctx.beginPath(); ctx.arc(bx,by,Math.max(3,sw(6)),0,Math.PI*2); ctx.fill(); ctx.fillStyle='#fff'; ctx.beginPath(); ctx.arc(bx,by,Math.max(1.5,sw(2.5)),0,Math.PI*2); ctx.fill(); if(window.MV_LIGHT&&MV_LIGHT.soft) MV_LIGHT.soft(bx,by,32,'255,64,72',0.28); }
     // the body: a heptagon, stone-dark with a red rim, an angry face
+    if(!off&&window.MV_LIGHT&&MV_LIGHT.soft) MV_LIGHT.soft(cx,cy,Math.max(30,R*0.85),'200,32,48',0.15+0.12*(typeof bossRage==='function'?bossRage(e):0));
     ctx.translate(cx,cy);
     if(e.awake&&!off){ const g0=ctx.createRadialGradient(0,0,R*0.5,0,0,R*1.8); g0.addColorStop(0,'rgba(255,60,60,'+(e.phase===3?(0.45+0.2*Math.sin(fr*0.3)).toFixed(3):'0.25')+')'); g0.addColorStop(1,'rgba(255,60,60,0)'); ctx.fillStyle=g0; ctx.beginPath(); ctx.arc(0,0,R*1.8,0,Math.PI*2); ctx.fill(); }
     ctx.save(); ctx.rotate(e.rot+(gr?gr.rot:0));                  // heavy half-time body sway
