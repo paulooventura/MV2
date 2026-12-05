@@ -3453,15 +3453,23 @@
       const down=I.t<78;
       p.crouchAmt=down?1:Math.max(0,(p.crouchAmt||1)-0.04);
       p.og=true;
-      if(I.t>150){ I.phase='talk'; I.ch=0; I.wait=0; p.crouchAmt=0; B._introTap=false; }
+      if(I.t>150){ I.phase='talk'; I.ch=0; I.wait=0; p.crouchAmt=0; B._introTap=false; B._introPick=null;
+        I._upHeld=!!(K['KeyW']||K['ArrowUp']); I._dnHeld=!!(K['KeyS']||K['ArrowDown']); I._okHeld=!!(K['Space']||K['Enter']); }
       return true;
     }
     const cur=I.lines[I.line], asking=cur&&cur.q, full=(asking?cur.q:cur||'').length;
     if(I.ch<full) I.ch=Math.min(full,I.ch+0.85);
     I.wait++;
-    const up=!!(Kj['ArrowUp']||Kj['KeyW']), dn=!!(Kj['ArrowDown']||Kj['KeyS']);
-    const ok=padOk()||B._introTap; B._introTap=false;
-    if(asking&&I.ch>=full&&(up||dn)){ I.sel=up?0:1; try{ sfx('menu'); }catch(e){} }
+    try{ if(typeof readGamepad==='function') readGamepad(); }catch(e){}
+    const upNow=!!(K['KeyW']||K['ArrowUp']||Kj['KeyW']||Kj['ArrowUp']);
+    const dnNow=!!(K['KeyS']||K['ArrowDown']||Kj['KeyS']||Kj['ArrowDown']);
+    const okNow=!!(K['Space']||K['Enter']||K['NumpadEnter']||K['Numpad0']||Kj['Space']||Kj['Enter']||Kj['NumpadEnter']||Kj['Numpad0']);
+    const up=upNow&&!I._upHeld, dn=dnNow&&!I._dnHeld, ok=(okNow&&!I._okHeld)||!!B._introTap;
+    I._upHeld=upNow; I._dnHeld=dnNow; I._okHeld=okNow;
+    if(B._introPick!=null&&asking&&I.ch>=full){ I.sel=B._introPick; }
+    B._introTap=false; B._introPick=null;
+    if(typeof clkj==='function') clkj();
+    if(asking&&I.ch>=full&&(up||dn)){ if(up) I.sel=0; if(dn) I.sel=1; try{ sfx('menu'); }catch(e){} }
     if(ok&&I.wait>12){
       if(I.ch<full) I.ch=full;
       else if(asking){
@@ -3525,9 +3533,12 @@
     const txt=(asking?cur.q:cur||'').slice(0,Math.floor(I.ch));
     const box=drawSpeechBox('LAITU', txt, asking);
     if(asking&&I.ch>=(cur.q||'').length){
-      ['YES','NO'].forEach((it,i)=>{ const y=box.by+box.bh-78+i*32, sel=i===I.sel;
-        ctx.fillStyle=sel?'#7a4a1a':'#a08060'; ctx.font='bold 30px "MV Pixel", monospace'; ctx.textAlign='center';
-        ctx.fillText((sel?'> ':'')+it, box.bx+box.bw/2, y); });
+      I._btns=[];
+      ['YES','NO'].forEach((it,i)=>{ const y=box.by+box.bh-96+i*42, sel=i===I.sel;
+        ctx.fillStyle=sel?'rgba(122,74,26,0.22)':'rgba(90,60,30,0.08)';
+        ctx.fillRect(box.bx+40, y-6, box.bw-80, 36);
+        drawTextC((sel?'> ':'  ')+it, box.bx+box.bw/2, y, sel?'#7a4a1a':'#8a6844', 3);
+        I._btns.push({y0:y-8, y1:y+34, i}); });
     }else if(!asking&&I.ch>=(cur||'').length&&fr%60<40){
       ctx.fillStyle='#7a4a1a'; ctx.font='bold 26px "MV Pixel", monospace'; ctx.textAlign='right';
       ctx.fillText((I.line>=I.lines.length-1?'GO':'NEXT')+'  >  '+(typeof uiActLabel==='function'?uiActLabel('jump'):'A')+' / TAP', box.bx+box.bw-24, box.by+box.bh-18);
@@ -3625,7 +3636,14 @@
       ctx.fillText((i===I.sel?'> ':'')+it, box.bx+box.bw/2, box.by+box.bh-118+i*34);
     });
   }
-  try{ const cv=document.getElementById('c'); if(cv) cv.addEventListener('pointerdown',()=>{ if(B.intro||B.b1Talk) B._introTap=true; }); }catch(e){}
+  try{ const cv=document.getElementById('c'); if(cv) cv.addEventListener('pointerdown',ev=>{
+    if(!(B.intro||B.b1Talk)) return;
+    const r=cv.getBoundingClientRect();
+    const y=(ev.clientY-r.top)*(cv.height/Math.max(1,r.height));
+    const btns=(B.intro&&B.intro._btns)||(B.b1Talk&&B.b1Talk._btns);
+    if(btns){ for(const b of btns) if(y>=b.y0&&y<=b.y1){ B._introPick=b.i; break; } }
+    B._introTap=true;
+  }); }catch(e){}
   window.update=function(){
     if(B.trans){ transTick(); return; }
     if(B.on&&_gameState==='game'&&!B.popup&&!B.results&&!B.contScreen&&!(typeof _paused!=='undefined'&&_paused)){

@@ -1531,11 +1531,9 @@ function _drawTitleMenuOverArt(map){
   uiSparkle(px+pw+14*s,py+ph*0.5,4+4*beat,'#c6ff9a',0.12+0.34*beat);
   rows.forEach((r,i)=>{
     const sel=i===_titleMenuIdx, cy=r.y+r.h/2-4*s, crowd=rows.length>3?0.58:1, sz=Math.round((sel?36:30)*s*1.5*crowd);
-    ctx.save(); ctx.font=sz+'px "MV Pixel", monospace'; ctx.textAlign='center'; ctx.textBaseline='middle';
     const col=r.locked?(sel?'#7f9a86':'#4f6656'):(sel?'#d8ffc0':'#8fd78a');
-    ctx.lineWidth=Math.max(3,sz*0.12); ctx.strokeStyle='#020a04'; ctx.strokeText(r.label,W/2,cy);
-    if(sel&&!r.locked){ ctx.shadowColor='rgba(170,255,140,0.9)'; ctx.shadowBlur=14+10*beat; }
-    ctx.fillStyle=col; ctx.fillText(r.label,W/2,cy); ctx.restore();
+    const scl=sel?4:3;
+    drawTextC(r.label,W/2,cy-textH(scl)/2,col,scl);
     if(r.locked&&r.note){ drawTextC(r.note,W/2,cy+sz*0.42,sel?'#ffe39a':'#c8a050',2); }
     if(sel) uiCursor(W/2-((r.label.length*sz*0.5)/2)-26*s,cy,12);
   });

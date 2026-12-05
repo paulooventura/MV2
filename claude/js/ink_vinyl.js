@@ -88,6 +88,10 @@
   float hash(vec2 p){ return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453); }
   float vnoise(vec2 p){ vec2 i=floor(p),f=fract(p); f=f*f*(3.-2.*f);
     return mix(mix(hash(i),hash(i+vec2(1.,0.)),f.x),mix(hash(i+vec2(0.,1.)),hash(i+1.),f.x),f.y); }
+  vec3 hsv2rgb(vec3 c){
+    vec3 p=abs(fract(c.xxx+vec3(0.,.6666667,.3333333))*6.-3.);
+    return c.z*mix(vec3(1.),clamp(p-1.,0.,1.),c.y);
+  }
   float band(float h,float a,float b){ return step(a,h)*step(h,b); }
   // colour lives in the machine: which hues survive the print
   float living(vec3 k){
@@ -102,56 +106,23 @@
     return clamp(m,0.,1.)*smoothstep(.30,.48,s)*smoothstep(.16,.30,v);
   }
   void main(){
-    vec2 fc=gl_FragCoord.xy;
-    vec3 fin=texture2D(t,uv).rgb;                 // the finished frame (world + HUD)
-    vec3 c=texture2D(wt,uv).rgb;                  // the world alone (same as fin when wok=0)
-    vec3 paper=mix(PAPER,AGED,age), shade=mix(SHADE,AGED*.94,age);
-    if(menu>.5){                                  // menus / title / story: a moon-paper duotone, words stay legible
-      vec3 k0=hsv(fin); float l0=lum(fin), liv0=living(k0);
-      vec3 duo=mix(SUMI,mix(vec3(.83,.835,.855),paper,.35),smoothstep(.02,.85,pow(l0,.8)));
-      vec3 o0=mix(duo,mix(fin,fin*paper*1.08,.2),liv0*.9);
-      o0*=.96+.04*hash(floor(fc));
-      gl_FragColor=vec4(o0,1.); return;
-    }
-    float hud=wok>.5?step(.035,length(fin-c)):0.;
-    // brush outline: sobel at 1.5 px, the threshold wobbles with the paper fibre
-    float o=1.5;
-    float a=L(vec2(-o,o)),b=L(vec2(0.,o)),d=L(vec2(o,o)),e=L(vec2(-o,0.)),f=L(vec2(o,0.)),g=L(vec2(-o,-o)),h=L(vec2(0.,-o)),i=L(vec2(o,-o));
-    float gx=(d+2.*f+i)-(a+2.*e+g), gy=(a+2.*b+d)-(g+2.*h+i);
-    float edge=sqrt(gx*gx+gy*gy);
-    float fib=vnoise(fc*vec2(.06,.9)), grit=vnoise(fc*.45);
-    // tone: auto-exposed luminance into five washes
-    float soft=(a+b+d+e+f+g+h+i+lum(c)*4.)/12.;   // tone from a softened sample: glows and dithers don't speckle
-    float y=clamp((soft-lo)/max(.06,hi-lo),0.,1.);
-    // five washes with short soft edges: flat like a block print, no speckle at the seams
-    vec3 tone=SUMI;
-    tone=mix(tone,W70,smoothstep(.11,.17,y));
-    tone=mix(tone,mix(paper,W40,.70),smoothstep(.27,.33,y));
-    tone=mix(tone,mix(shade,W40,.28),smoothstep(.43,.49,y));
-    tone=mix(tone,shade,smoothstep(.61,.67,y));
-    tone=mix(tone,paper,smoothstep(.76,.82,y));
-    tone*=.985+.03*fib;                           // the wash soaks unevenly into the fibre
-    // the machine keeps its colour (bleaches as the print ages)
-    vec3 k=hsv(c); float liv=living(k);
-    vec3 grey=vec3(lum(c));
-    vec3 lc=mix(c, mix(grey,paper,.45)+(c-grey)*.30, age*.9);
-    lc=mix(lc, lc*paper*1.08, .18);                              // printed on washi, not glowing on glass
-    vec3 col=mix(tone,lc,liv);
-    // ink lines (fade toward wash 70 when old)
-    float ink=smoothstep(.12+grit*.07,.32,edge)*(1.-liv*.55);
-    col=mix(col, mix(SUMI,W70,age*.8), ink*.88);
-    // paper grain + fibres
-    float gr=.955+.045*hash(floor(fc)) ; gr*=.975+.025*fib;
-    col*=mix(gr,1.,liv*.6);
-    // faint print margin
-    vec2 q=uv*2.-1.; float vig=smoothstep(1.25,.75,length(q*vec2(.92,1.)));
-    col=mix(col*vec3(.96,.93,.88),col,vig);
-    // HUD / dialogue drawn over the world: its own colours, panels in sumi, printed on the paper
-    float hl=lum(fin);
-    vec3 hc=mix(fin, mix(SUMI,W70,.25), smoothstep(.16,.02,hl)*.85);
-    hc=mix(hc, hc*paper*1.1, .12);
-    col=mix(col,hc,hud);
-    gl_FragColor=vec4(col,1.);
+    vec3 fin=texture2D(t,uv).rgb;
+    float y=lum(fin);
+    float yN=lum(texture2D(t,uv+vec2(0.,-8.)/res).rgb);
+    float yS=lum(texture2D(t,uv+vec2(0., 8.)/res).rgb);
+    float yE=lum(texture2D(t,uv+vec2( 8.,0.)/res).rgb);
+    float yW=lum(texture2D(t,uv+vec2(-8.,0.)/res).rgb);
+    float relief=(y-(yN+yS+yE+yW)*0.25)*2.6;
+    float inv=1.-y;
+    float lit=clamp((inv-0.40)*1.85+0.40,0.,1.);
+    vec2 q=uv*2.-1.;
+    float depth=smoothstep(0.15,1.05,length(q*vec2(0.72,1.05)));
+    float v=clamp(lit+relief-depth*0.22,0.,1.);
+    vec3 k=hsv(fin);
+    k.x=fract(k.x+0.5);
+    k.y=clamp(k.y*1.18,0.,1.);
+    k.z=v;
+    gl_FragColor=vec4(hsv2rgb(k),1.);
   }`;
   function sh(type,src){ const s=gl.createShader(type); gl.shaderSource(s,src); gl.compileShader(s); if(!gl.getShaderParameter(s,gl.COMPILE_STATUS)){ console.error('MV ink shader',gl.getShaderInfoLog(s)); return null; } return s; }
   const vs=sh(gl.VERTEX_SHADER,VS), fs=sh(gl.FRAGMENT_SHADER,FS);
