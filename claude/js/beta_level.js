@@ -132,7 +132,7 @@
       drops:(typeof ITEM_DROPS!=='undefined'?ITEM_DROPS:[]).filter(d=>d.got).map(d=>d._cell||(d.item+'@'+Math.round(d.x))),
       rope:!!(_mapRopePickup&&_mapRopePickup.got),
       iso:!!(B.isoPickup&&B.isoPickup.got), isoRe:B.isoPickup?(B.isoPickup.re||0):0,
-      met:!!(B.laitu&&B.laitu.met),
+      met:!!(B.laitu&&B.laitu.met), opened:!!(B.laitu&&B.laitu.opened),
       cleared:!!B.cleared, stats:Object.assign({},B.stats)
     };
   }
@@ -147,6 +147,7 @@
       if(_mapRopePickup&&sv.rope) _mapRopePickup.got=true;
       if(B.isoPickup&&sv.iso&&sv.isoRe>0){ B.isoPickup.got=true; B.isoPickup.re=sv.isoRe; }
       if(B.laitu&&sv.met) B.laitu.met=true;
+      if(B.laitu&&sv.opened){ B.laitu.opened=true; B.laitu.met=true; }
       B.cleared=sv.cleared; B.stats=Object.assign(B.stats,sv.stats);
       if(gateReady()) B.open=true;
       if(B.tier>0&&B.echoNeed>0&&!B.open){                // the town has changed since you left
@@ -163,7 +164,7 @@
     }
     if(sv||opts.atGate){ _zoneCardT=Math.min(_zoneCardT,120); if(typeof _uiToastFr!=='undefined') _uiToastFr=0; }
     // A new story on 1.1: wake in the hallway under the living room, just right of its left door.
-    if(!opts.atGate&&B.stageId==='1.1'&&B.storySlot!=null&&B.laitu&&!B.laitu.met&&p){
+    if(!opts.atGate&&B.stageId==='1.1'&&B.storySlot!=null&&B.laitu&&!B.laitu.opened&&p){
       const feet=38*T, cx=14*T+16;
       p.x=cx-(typeof SW!=='undefined'?SW:48)/2; p.y=feet-(typeof FEET_OFF!=='undefined'?FEET_OFF:70); p.vx=0; p.vy=0; p.og=true; p.fc=true;
       B.safe={x:p.x,y:p.y};
@@ -2480,7 +2481,9 @@
       L.moving=false;
       if(near){
         L.face=dx>0?1:-1;
-        if(!L.met){ L.met=true; L.talkT=200;
+        // A new story owes Laitu's opening. Standing beside him must not spend that on a toast.
+        if(!L.opened && B.storySlot!=null && B.stageId==='1.1'){ L.moving=false; L.vx=0; }
+        else if(!L.met){ L.met=true; L.talkT=200;
           if(typeof uiShowToast==='function') uiShowToast('LAITU: THEY TOOK THE ELDERS. FOLLOW THE KNOWL SEEDS, MIND!'); }
         else if(L.talkT<=0){ L.line=(L.line+1)%LAITU_TALK.length; L.talkT=200; }
       }else if(L.pause>0){ L.pause--; L.face=L.dir; }
@@ -3377,7 +3380,7 @@
       {x:55*T-20, y:26*T, open:'laituL', at:56*T+16},
       {x:60*T, y:26*T, close:'laituL', done:true}
     ];
-    L.ri=0; L.vx=0; L.met=true; L.talkT=0; L.pause=0;
+    L.ri=0; L.vx=0; L.met=true; L.opened=true; L.talkT=0; L.pause=0;
   }
   function laituRouteTick(L){
     const job=L.route&&L.route[L.ri];
@@ -3410,7 +3413,7 @@
     let I=B.intro;
     if(!I){
       const L=B.laitu;
-      if(!(B.stageId==='1.1'&&B.storySlot!=null&&L&&!L.met&&p&&!B.loading&&!(B.loadFade>0)&&B._introLevel!==B.level&&!B.trans&&_shutdownTimer<=0)) return false;
+      if(!(B.stageId==='1.1'&&B.storySlot!=null&&L&&!L.opened&&p&&!B.loading&&B._introLevel!==B.level&&!B.trans&&_shutdownTimer<=0)) return false;
       B._introLevel=B.level;
       B.intro=I={phase:'wake',t:0,line:0,ch:0,wait:0,sel:0,lines:introLines()}; B.talking=true;
       if(window.MV_BETA_AUDIO&&MV_BETA_AUDIO.talk) MV_BETA_AUDIO.talk(true);
@@ -3595,7 +3598,7 @@
     if(B.trans){ transTick(); return; }
     if(B.on&&_gameState==='game'&&!B.popup&&!B.results&&!B.contScreen&&!(typeof _paused!=='undefined'&&_paused)){
       if(B.b1Talk){ let held=true; try{ held=b1TalkTick(); }catch(e){ B.b1Talk=null; held=false; console.warn('b1 talk',e); } if(held) return; }
-      let held=false; try{ held=introGate(); }catch(e){ B.intro=null; B.talking=false; console.warn('laitu intro',e); } if(held) return;
+      let held=false; try{ held=introGate(); }catch(e){ B.intro=null; B._introLevel=null; B.talking=false; console.warn('laitu intro',e); } if(held) return;
     }
     if(B.on&&B.contScreen){ contInput(); return; }
     if(B.on&&B._spin){ spinStep(); return; }
