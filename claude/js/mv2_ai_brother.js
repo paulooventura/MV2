@@ -57,7 +57,7 @@
   // ── when the brother is ours ────────────────────────────────────────
   function solo(){ return typeof _playerCount!=='undefined'&&_playerCount===1; }
   function netOn(){ try{ return !!(window.MV_NET&&((MV_NET.isLinked&&MV_NET.isLinked())||(MV_NET.isActive&&MV_NET.isActive()))); }catch(e){ return false; } }
-  function owns(){ return !OFF&&!!window.MV_SIBLING&&!!MV_SIBLING.on&&solo()&&!netOn()&&B.on; }
+  function owns(){ return !OFF&&solo()&&!netOn()&&B.on&&((!!window.MV_SIBLING&&!!MV_SIBLING.on)||!!B.b1Quest); }
   function live(){ return owns()&&!!B.level&&typeof p!=='undefined'&&!!p&&_gameState==='game'&&!B.trans&&!B.results&&!(typeof _paused!=='undefined'&&_paused); }
   const FR=()=>typeof fr==='number'?fr:0;
   const ctr=b=>({x:b.x+SW/2, y:b.y+FEET_OFF-45});
@@ -261,13 +261,25 @@
     for(let i=1;i<10;i++) for(const s of [side,-side]){ const k=nodeAt(px+s*i*t,pf,2); if(k>=0&&Math.abs(nodeX(k)-(p.x+SW/2))>40&&!wetBody(nodeX(k),nodeF(k))) return {x:nodeX(k)-SW/2, y:nodeF(k)-FEET_OFF}; }
     return null;
   }
+  function bedroomAt(){
+    const home=(B.rooms||[]).find(r=>r.style==='home');
+    if(!home||typeof gridWorldSolid!=='function') return null;
+    const x=home.x+home.w*0.42;
+    for(let y=home.y+36;y<home.y+home.h;y+=4){
+      if(gridWorldSolid(x,y)&&!gridWorldSolid(x,y-36)) return {x:x-SW/2, y:y-FEET_OFF};
+    }
+    return null;
+  }
   function spawnStage(){
     syncCache();
-    let at;
-    const npc=window.MV_SIBLING&&MV_SIBLING.npc?MV_SIBLING.npc():null;
-    if(npc&&npc.x!=null&&Math.hypot(npc.x-p.x,npc.y-p.y)<700) at={x:npc.x,y:npc.y};   // BROTHER JOINS: he is the one you just punched at home
-    else at=placeNear(p.x+SW/2,p.y+FEET_OFF,p.fc?-1:1)||{x:p.x-(p.fc?56:-56), y:p.y};   // stage start: you both come in together
-    bro=fresh(at.x,at.y); p2=bro; stats.spawns++; warp('spawn',at.x,at.y);
+    let at=null;
+    if(B.b1Quest) at=bedroomAt();                                   // said no to Laitu: the other sibling starts upstairs
+    if(!at){
+      const npc=window.MV_SIBLING&&MV_SIBLING.npc?MV_SIBLING.npc():null;
+      if(npc&&npc.x!=null&&Math.hypot(npc.x-p.x,npc.y-p.y)<700) at={x:npc.x,y:npc.y};   // BROTHER JOINS: he is the one you just punched at home
+      else at=placeNear(p.x+SW/2,p.y+FEET_OFF,p.fc?-1:1)||{x:p.x-(p.fc?56:-56), y:p.y};   // stage start: you both come in together
+    }
+    bro=fresh(at.x,at.y); if(B.b1Quest) bro._b1Quest=true; p2=bro; stats.spawns++; warp('spawn',at.x,at.y);
     st.stage=B.stageId+'|'+B.level; st.path=null; st.search=null; st.goal=null; st.beacon=null; st.lost=0; st.bestD=1e9;
   }
   function reboot(){
@@ -448,8 +460,65 @@
     return nodeAt(px+(c.x-px)*t, pf+(c.y-pf)*0.2, 3);
   }
 
+  // Said no to Laitu: gather every seed, crystal and jack, and stay out of the way of hits, until the arch opens.
+  function questKnowlNode(){
+    if(typeof KDROP==='undefined') return -1;
+    let best=null, bd=1e9;
+    for(const k of KDROP){
+      if(!k||k.got||k._carried) continue;
+      const d=Math.hypot(k.x-(bro.x+SW/2), k.y-(bro.y+30));
+      if(d<bd){ bd=d; best=k; }
+    }
+    st.qKnowl=best;
+    if(!best) return -1;
+    return nodeBelow(best.x, best.y+10, 220);
+  }
+  function questCrate(){
+    if(typeof ITEM_DROPS==='undefined') return null;
+    let best=null, bd=1e9;
+    for(const d of ITEM_DROPS){
+      if(!d||d.got) continue;
+      const loose=B.crateLoose?B.crateLoose(d):[];
+      if(loose.length) continue;                                  // already open: walking onto it claims it
+      const dist=Math.hypot((d.x+d.w/2)-(bro.x+SW/2),(d.y+d.h)-feetOf(bro));
+      if(dist<bd){ bd=dist; best=d; }
+    }
+    return best;
+  }
+  function thinkQuest(){
+    st.here=nodeAt(bro.x+SW/2, feetOf(bro), 2);
+    st.heat=0;
+    const bc=ctr(bro);
+    let close=null, cd=1e9;
+    for(const e of foes()){ const c=eC(e), d=Math.hypot(c.x-bc.x,c.y-bc.y); if(d<170&&d<cd){ cd=d; close=e; } }
+    st.target=close;
+    let goalK=-1, mode='quest';
+    if(close&&cd<110){
+      mode='fight';
+      const c=eC(close), side=Math.sign(bc.x-c.x)||1;
+      goalK=nodeBelow(c.x+side*(close.w/2+64), close.y, 200);
+    }else{
+      const kn=questKnowlNode();
+      if(kn>=0){ mode='qknowl'; goalK=kn; }
+      else{
+        const crate=questCrate();
+        if(crate){ mode='help'; st.help={w:{x:crate.x,y:crate.y,w:crate.w,h:crate.h}, until:FR()+600}; goalK=nodeBelow(crate.x+crate.w/2, crate.y+crate.h, 180); }
+        else if(B.gate){ st.help=null; mode='quest'; goalK=nodeBelow(B.gate.x+B.gate.w*0.5, B.gate.y+B.gate.h, 240); }
+      }
+    }
+    st.mode=mode;
+    if(goalK>=0&&goalK!==st.goal){ const old=st.goal; st.goal=goalK; if(old==null||old<0||Math.abs(KC(old)-KC(goalK))>1||KR(old)!==KR(goalK)) plan(); }
+  }
+  function takeQuestKnowl(){
+    const k=st.qKnowl; if(!k||k.got||!bro.og||!k._anchored||!B.detachKnowl) return;
+    const dx=k.x-(bro.x+SW/2), dy=(k.y)-(bro.y+28);
+    if(Math.hypot(dx,dy)>78) return;
+    B.detachKnowl(k, -Math.sign(dx||1)*0.2, -0.4);
+  }
+
   // ── the brain ────────────────────────────────────────────────────────
   function think(){
+    if(bro&&bro._b1Quest){ thinkQuest(); return; }
     const bc=ctr(bro), pc=ctr(p), dP=Math.hypot(pc.x-bc.x,pc.y-bc.y);
     st.here=nodeAt(bro.x+SW/2, feetOf(bro), 2);   // the map cell under its feet
     const hp=p.hp/(p.maxHp||100);
@@ -624,6 +693,7 @@
     if(st.target&&st.ph!=='fly') ranged();
     const going=runPath();
     if(st.mode==='unlock') freeKnowl();
+    if(st.mode==='qknowl') takeQuestKnowl();
     if(!going&&bro.og){
       const gx=st.goal>=0&&st.goal!=null?nodeX(st.goal):bro.x+SW/2; steerTo(gx,true);
       if(st.mode==='help') helpPunch();
@@ -657,7 +727,7 @@
     return x>camX-28&&x<camX+Wn+28&&y>camY-56&&y<camY+Hn+28;
   }
   function offscreenPop(){
-    if(!bro||bro._down||st.beacon) return;
+    if(!bro||bro._down||st.beacon||bro._b1Quest) return;
     if(seen()){ st.offF=0; return; }
     st.offF=(st.offF||0)+1;
     if(st.offF<180) return;   // 3 seconds off the screen

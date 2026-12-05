@@ -176,6 +176,20 @@
       traps:(S.traps||[]).map(t=>({id:t.id,st:t.st,t:t.t|0,hits:t.hits|0}))
     };
   };
+  // Laitu (and anyone scripted) swings a door without a punch. Returns true once the way is clear.
+  S.nudge=function(id, open){
+    if(!on()||!S.doors) return false;
+    const d=S.doors.find(q=>q.id===id); if(!d||d.st==='smashed') return !open;
+    if(open){
+      if(d.st==='open'||d.st==='opening') return doorPassable(d);
+      d.st='opening'; d.t=0; d.side=1; thud(1); creak(0.55);
+      dust(d.c*T+T/2,(d.r0+d.r1+1)*T/2,8); netDoor(d); return false;
+    }
+    if(d.st==='shut'||d.st==='closing') return d.st==='shut';
+    d.st='closing'; d.t=0; creak(0.45); netDoor(d); return false;
+  };
+  S.passable=function(id){ const d=S.doors&&S.doors.find(q=>q.id===id); return !d||doorPassable(d); };
+
   // ── punches (render.js asks here when a fist lands) ──
   S.fist=function(wx,wy,wr,charged){
     if(!on()) return false;

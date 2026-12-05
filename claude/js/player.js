@@ -1814,15 +1814,17 @@ function _advanceCutscene(){
 function drawLaituFigure(cx,feetY,scale,opts={}){
   const s=scale;
   const faceR=opts.faceR!==false;
-  const bob=(opts.bob||0)+(opts.walkPhase?Math.sin(opts.walkPhase)*1.4:0);
-  const legL=opts.walkPhase?Math.sin(opts.walkPhase)*2.2:0;
-  const legR=opts.walkPhase?Math.sin(opts.walkPhase+Math.PI)*2.2:0;
+  const ph=opts.walkPhase||0, stepping=!!opts.walkPhase;
+  const swing=stepping?Math.sin(ph):0;
+  const bob=(opts.bob||0)+(stepping?Math.abs(Math.sin(ph*2))*2.4:0);
+  const legL=swing*9, legR=-swing*9;
   const glow=0.72+0.28*Math.sin(fr*0.07+(opts.glowPhase||0));
   const metalD='#252830',metalM='#3d434c',metalH='#6a7380',metalE='#959eaa';
   const woodD='#5a3d22',woodM='#7a5230',woodH='#a07040';
   ctx.save();
   ctx.translate(cx,feetY+bob*s);
   if(!faceR) ctx.scale(-1,1);
+  if(stepping) ctx.rotate(swing*0.07);
   ctx.scale(s,s);
   ctx.fillStyle='rgba(0,0,0,0.32)';
   ctx.beginPath();ctx.ellipse(0,3,15,3.5,0,0,Math.PI*2);ctx.fill();
@@ -1841,8 +1843,8 @@ function drawLaituFigure(cx,feetY,scale,opts={}){
   ctx.fillStyle=metalM;ctx.beginPath();ctx.roundRect(-10,-1.5,8,3,1);ctx.fill();
   ctx.fillStyle=metalD;ctx.beginPath();ctx.roundRect(1,-2,10,6,2);ctx.fill();
   ctx.fillStyle=metalM;ctx.beginPath();ctx.roundRect(2,-1.5,8,3,1);ctx.fill();
-  _ring(-6,-8+legL,4.2,3.2,metalM,metalH);_ring(-6,-14+legL,3.8,2.8,metalM,metalH);_ring(-6,-20+legL,3.4,2.6,metalD,metalM);
-  _ring(6,-8+legR,4.2,3.2,metalM,metalH);_ring(6,-14+legR,3.8,2.8,metalM,metalH);_ring(6,-20+legR,3.4,2.6,metalD,metalM);
+  _ring(-6+swing*4,-8+legL*0.35,4.2,3.2,metalM,metalH);_ring(-6+swing*2.2,-14+legL*0.55,3.8,2.8,metalM,metalH);_ring(-6+swing*0.6,-20+legL*0.2,3.4,2.6,metalD,metalM);
+  _ring(6-swing*4,-8+legR*0.35,4.2,3.2,metalM,metalH);_ring(6-swing*2.2,-14+legR*0.55,3.8,2.8,metalM,metalH);_ring(6-swing*0.6,-20+legR*0.2,3.4,2.6,metalD,metalM);
   ctx.fillStyle=metalD;ctx.beginPath();ctx.roundRect(-11,-36,22,14,2);ctx.fill();
   ctx.fillStyle=metalM;ctx.fillRect(-10,-35,20,4);
   ctx.fillStyle='rgba(255,255,255,0.06)';ctx.fillRect(-9,-34,18,2);
@@ -1860,11 +1862,11 @@ function drawLaituFigure(cx,feetY,scale,opts={}){
   ctx.fillStyle=metalM;ctx.beginPath();ctx.roundRect(9,-22,5,4,1.5);ctx.fill();ctx.fillStyle=metalH;ctx.fillRect(9,-22,5,1.2);
   _ring(-10,-28,2.8,2.2,metalM,metalH);
   ctx.strokeStyle=metalM;ctx.lineWidth=3.2;ctx.lineCap='round';
-  ctx.beginPath();ctx.moveTo(-11,-26);ctx.lineTo(-22,-24);ctx.stroke();
+  ctx.beginPath();ctx.moveTo(-11,-26);ctx.lineTo(-22-swing*5,-22+swing*3);ctx.stroke();
   ctx.strokeStyle=metalH;ctx.lineWidth=1.4;
-  ctx.beginPath();ctx.moveTo(-11,-26.5);ctx.lineTo(-21,-24.5);ctx.stroke();
-  ctx.fillStyle=metalM;ctx.beginPath();ctx.roundRect(-25,-26,5,4,1.5);ctx.fill();ctx.fillStyle=metalH;ctx.fillRect(-25,-26,5,1.2);
-  ctx.fillStyle=metalE;ctx.beginPath();ctx.roundRect(-26.5,-25,2,2,0.5);ctx.fill();
+  ctx.beginPath();ctx.moveTo(-11,-26.5);ctx.lineTo(-21-swing*5,-22.5+swing*3);ctx.stroke();
+  ctx.fillStyle=metalM;ctx.beginPath();ctx.roundRect(-25-swing*5,-24+swing*3,5,4,1.5);ctx.fill();ctx.fillStyle=metalH;ctx.fillRect(-25-swing*5,-24+swing*3,5,1.2);
+  ctx.fillStyle=metalE;ctx.beginPath();ctx.roundRect(-26.5-swing*5,-23+swing*3,2,2,0.5);ctx.fill();
   const lanTop=-62,lanH=20,lanW=13;
   ctx.fillStyle='#30343c';
   ctx.beginPath();ctx.moveTo(0,lanTop-5);ctx.lineTo(-5,lanTop+1);ctx.lineTo(5,lanTop+1);ctx.closePath();ctx.fill();

@@ -1185,7 +1185,7 @@
     const r=_upd.apply(this,arguments);
     try{
       if(!B.on||!labOk()){ S=null; npc=null; return r; }
-      if(!on){ S=null; if(active2()) npcTick(); return r; }
+      if(!on){ S=null; if(B.b1Quest){ npc=null; return r; } if(active2()) npcTick(); return r; }
       npc=null;
       if(!active()) return r;
       if(!S||p.hero===S.hero) spawn();

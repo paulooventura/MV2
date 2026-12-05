@@ -162,6 +162,14 @@
       _zoneCardT=0;
     }
     if(sv||opts.atGate){ _zoneCardT=Math.min(_zoneCardT,120); if(typeof _uiToastFr!=='undefined') _uiToastFr=0; }
+    // A new story on 1.1: wake in the hallway under the living room, just right of its left door.
+    if(!opts.atGate&&B.stageId==='1.1'&&B.storySlot!=null&&B.laitu&&!B.laitu.met&&p){
+      const feet=38*T, cx=14*T+16;
+      p.x=cx-(typeof SW!=='undefined'?SW:48)/2; p.y=feet-(typeof FEET_OFF!=='undefined'?FEET_OFF:70); p.vx=0; p.vy=0; p.og=true; p.fc=true;
+      B.safe={x:p.x,y:p.y};
+      B.laitu.x=cx+86; B.laitu.feet=feet; B.laitu.face=-1; B.laitu.moving=false; B.laitu.stepT=0;
+      if(typeof _snapCameraToPlayer==='function') try{ _snapCameraToPlayer(p); }catch(e){}
+    }
   }
   function travel(to, how){
     if(B.trans||!LEVELS[to]) return;
@@ -2235,7 +2243,7 @@
       if(k.got||k._anchored||k._carried) continue;
       let who=null;
       if(knowlTouchesPlayer(k,p)) who=p;
-      else if(p2&&!p2._aiBro&&knowlTouchesPlayer(k,p2)) who=p2;   // the brother frees seeds and crystals and leaves them
+      else if(p2&&(!p2._aiBro||p2._b1Quest)&&knowlTouchesPlayer(k,p2)) who=p2;   // companion leaves gems; the solo sibling picks them up
       if(who) collectDetachedKnowl(k, who);
     }
   }
@@ -2463,8 +2471,10 @@
       }
     }
     // Laitu: wanders like an NPC, stops and faces MIND when close, talks.
+    // On his way home after the intro he follows a route and works the doors.
     const L=B.laitu;
-    if(L&&p){
+    if(L&&L.route){ laituRouteTick(L); }
+    else if(L&&p){
       const mx=p.x+SW/2, dx=mx-L.x, dy=Math.abs(p.y+FEET_OFF-L.feet);
       const near=Math.abs(dx)<120&&dy<80;
       L.moving=false;
@@ -2482,7 +2492,8 @@
       if(L.talkT>0) L.talkT--;
       B.talking=L.talkT>0;
       if(window.MV_BETA_AUDIO&&MV_BETA_AUDIO.talk) MV_BETA_AUDIO.talk(B.talking);
-    }else B.talking=false;
+    }else if(!L||!L.route) B.talking=false;
+    b1PunchWatch();
   };
 
   // The beta draws its own (much bigger) Knowl tree.
@@ -2632,16 +2643,10 @@
     if(B.drawImpactFx) B.drawImpactFx();
     if(B.laitu&&typeof drawLaituFigure==='function'){
       const cx=sx(B.laitu.x), feet=sy(B.laitu.feet);
-      if(cx>-60&&cx<W+60){
-        ctx.imageSmoothingEnabled=true;
+      if(cx>-80&&cx<W+80){
         const L=B.laitu;
-        drawLaituFigure(cx, feet, sw(LAITU_SCALE), {faceR:(L.face||1)>0, walkPhase:L.moving?L.stepT:0});
-        const top=Math.max(4,feet-sw(84*LAITU_SCALE));
-        // The balloon is drawn in the zoomed post-character pass (the drawFgLampGlow
-        // hook below), the same pass drawLaituFigure uses. Keep cx/top in that same
-        // world/screen space (no camZoom multiply) so the balloon lines up with the
-        // head and scales together with Laitu. Cleared when he is off screen.
-        B._laituTag={cx, top, body:L.talkT>0?LAITU_TALK[L.line]:null, name:!L.met&&fr%48<36};
+        // Drawn later, in the post-character pass, so he stays in front of heroes and foes.
+        B._laituTag={cx, top:Math.max(4,feet-sw(84*LAITU_SCALE)), feet, body:L.talkT>0?LAITU_TALK[L.line]:null, name:!L.met&&!L.route&&fr%48<36, faceR:(L.face||1)>0, walk:L.moving?L.stepT:0};
       }else B._laituTag=null;
     }else B._laituTag=null;
   };
@@ -2805,6 +2810,10 @@
   function drawLaituTag(){
     const tg=B._laituTag; B._laituTag=null; if(!tg) return;
     ctx.save();                                   // don't leak stroke/font state into the world pass
+    if(typeof drawLaituFigure==='function'){
+      ctx.imageSmoothingEnabled=true;
+      drawLaituFigure(tg.cx, tg.feet, sw(LAITU_SCALE), {faceR:tg.faceR, walkPhase:tg.walk||0});
+    }
     const {cx, top}=tg;
     if(tg.body){
       const txt=tg.body, tw=textW(txt,1)+28;
@@ -3336,85 +3345,258 @@
       ctx.globalAlpha=a; uiLogo('GAME OVER',W/2,H/2-50,64,{sweep:200}); drawTextC('NO CONTINUES LEFT',W/2,H/2+30,'#c8b8ff',2); ctx.globalAlpha=1;
     }
   }
-  // -- Laitu's tutorial intro (Paulo, Dec 4, build 495 feedback) -----------------------------
-  // A new story file drops you on 1.1 with Laitu already close and walking up to you. You cannot move
-  // until the talk is over. The text is large and short so a phone can read it.
-  const INTRO_LINES=[
-    "MIND! YOU'RE AWAKE. TRADZKUL'S MINIONS TOOK THE ELDERS.",
-    "MOVE WITH THE ARROW KEYS, THE STICK OR THE PAD. JUMP WITH SPACE OR A.",
-    "PUNCH BREAKS BOXES AND CRATES. THEY HOLD YOUR JACKS: TRS, RCA, XLR AND MEG.",
-    "FIND THE KNOWL SEEDS AND CRYSTALS. THE ARCH NEEDS 3 CRYSTALS AND 6 SEEDS.",
-    "WATCH YOUR ENERGY. YOUR HEAD IS YOUR LIGHT: THE LOWER IT GETS, THE DARKER IT GETS.",
-    "GO, MIND. I'LL BE AROUND THE HOUSE IF YOU NEED A HINT!"];
-  function introPlace(){
-    const L=B.laitu, cx=p.x+SW/2, feet=p.y+FEET_OFF;
-    for(const off of [280,-280,220,-220,340,-340,160,-160]){
-      const x=cx+off; if(typeof gridWorldSolid!=='function') break;
-      if(gridWorldSolid(x,feet+6)&&!gridWorldSolid(x,feet-30)&&!gridWorldSolid(x+14*Math.sign(off),feet-30)){ L.x=x; L.feet=feet; return; }
+  // -- Laitu's wake-up (Paulo, Dec 5) -------------------------------------------------------
+  // A new story file: shut down in the hallway under the living room, right of its left door.
+  // Laitu is already beside you. You cannot move until he finishes and starts for home.
+  function sibName(){ return (p&&p.hero==='venture')?'MIND':'VENTURE'; }
+  function introLines(){
+    return [
+      "AH, YOU'RE AWAKE!",
+      "I HEARD FROM MY HOUSE THAT SOMETHING WAS HAPPENING, AND SAW TRADZKUL AND HIS MINIONS LEAVING WITH YOUR ELDERS!",
+      "I DIDN'T SEE YOU AND "+sibName()+", AND RAN HERE TO SEE WHAT'S GOING ON!",
+      "I'M GLAD TO SEE YOU'RE OK!",
+      "I NOTICED THAT YOUR ELDERS LEFT A TRAIL OF KNOWL SEEDS, SO MAYBE THEY WERE HOPING WE CAN FIND THEM!",
+      {q:"ARE YOU GOING TO GO FIND THEM?"}
+    ];
+  }
+  const INTRO_YES=[
+    "AWESOME! THE GATE TO AWDJOO TOWN IS LOCKED, SO YOU NEED TO COLLECT ALL THE KNOWL SEEDS AND CRYSTALS THAT ARE IN THE NEIGHBORHOOD IN ORDER TO UNLOCK IT.",
+    "GO FOR IT, AND GOOD LUCK!",
+    "I'LL BE AT MY HOUSE IF YOU NEED ANYTHING."];
+  const INTRO_NO=[
+    "OK, SORRY TO HEAR THAT. I HOPE YOU CAN GATHER COURAGE TO HELP YOUR FAMILY!",
+    "I'LL BE AT MY HOUSE IF YOU CHANGE YOUR MIND. I MIGHT BE ABLE TO HELP!"];
+  function laituGoHome(L){
+    // Hallway floor (row 38), up through the hole into the living room, out our door, up the hill, into his.
+    L.route=[
+      {x:25*T-16, y:38*T},
+      {x:28*T, y:38*T},
+      {x:28*T, y:32*T, lift:true},
+      {x:33*T, y:32*T, open:'home', at:30*T+16},
+      {x:36*T, y:32*T, close:'home'},
+      {x:55*T-20, y:26*T, open:'laituL', at:56*T+16},
+      {x:60*T, y:26*T, close:'laituL', done:true}
+    ];
+    L.ri=0; L.vx=0; L.met=true; L.talkT=0; L.pause=0;
+  }
+  function laituRouteTick(L){
+    const job=L.route&&L.route[L.ri];
+    if(!job){ L.route=null; L.moving=false; B.talking=false; return; }
+    const D=window.MV_DOORS;
+    if(job.open&&D&&D.nudge&&!D.passable(job.open)&&Math.abs(L.x-(job.at||job.x))<70){
+      L.moving=false; L.vx=0; D.nudge(job.open,true); L.face=Math.sign((job.at||job.x)-L.x)||1; return;
     }
-    L.x=cx+200; L.feet=feet;
+    const dx=job.x-L.x, ad=Math.abs(dx);
+    L.vx=Math.min(2.15,(L.vx||0)+0.07);
+    if(ad>3){ L.x+=Math.sign(dx)*Math.min(L.vx,ad); L.face=dx>0?1:-1; L.moving=true; L.stepT+=job.lift?0.16:0.28; }
+    else L.moving=false;
+    if(job.lift){
+      L.feet+=(job.y-L.feet)*0.08;
+      if(Math.abs(L.feet-job.y)<4&&ad<8){ L.feet=job.y; L.ri++; }
+      return;
+    }
+    if(typeof gridStandY==='function'){
+      const gy=gridStandY(L.x, L.feet+6, {maxUp:28, maxDrop:36});
+      if(gy!=null) L.feet+=(gy-L.feet)*0.45;
+    }
+    if(ad<8&&Math.abs(L.feet-job.y)<48){
+      if(job.close&&D&&D.nudge) D.nudge(job.close,false);
+      if(job.done){ L.route=null; L.moving=false; L.x=job.x; L.pause=40; L.mn=Math.min(L.mn,L.x-70); L.mx=Math.max(L.mx,L.x+70); B.talking=false;
+        try{ if(window.MV_BETA_AUDIO&&MV_BETA_AUDIO.talk) MV_BETA_AUDIO.talk(false); }catch(e){} return; }
+      L.ri++;
+    }
   }
   function introGate(){
     let I=B.intro;
     if(!I){
       const L=B.laitu;
       if(!(B.stageId==='1.1'&&B.storySlot!=null&&L&&!L.met&&p&&!B.loading&&!(B.loadFade>0)&&B._introLevel!==B.level&&!B.trans&&_shutdownTimer<=0)) return false;
-      B._introLevel=B.level; introPlace();
-      B.intro=I={phase:'walk',t:0,line:0,ch:0,wait:0}; B.talking=true;
+      B._introLevel=B.level;
+      B.intro=I={phase:'wake',t:0,line:0,ch:0,wait:0,sel:0,lines:introLines()}; B.talking=true;
       if(window.MV_BETA_AUDIO&&MV_BETA_AUDIO.talk) MV_BETA_AUDIO.talk(true);
     }
-    const L=B.laitu; I.t++; B.talking=true; p.vx=0; p.vy=0; p.og=true;
-    if(I.phase==='walk'){
+    const L=B.laitu; I.t++; B.talking=true; p.vx=0; p.vy=0;
+    if(L){ L.moving=false; L.face=(p.x+SW/2)>L.x?1:-1; p.fc=L.x<(p.x+SW/2); }
+    if(I.phase==='wake'){
       if(typeof clkj==='function') clkj();
-      const mx=p.x+SW/2, dx=mx-L.x; L.face=dx>0?1:-1; p.fc=dx<0;
-      if(Math.abs(dx)>96){ L.x+=L.face*1.5; L.stepT+=0.22; L.moving=true; }
-      else{ L.moving=false; I.phase='talk'; I.ch=0; I.wait=0; B._introTap=false; }
+      const down=I.t<78;
+      p.crouchAmt=down?1:Math.max(0,(p.crouchAmt||1)-0.04);
+      p.og=true;
+      if(I.t>150){ I.phase='talk'; I.ch=0; I.wait=0; p.crouchAmt=0; B._introTap=false; }
       return true;
     }
-    L.moving=false;
-    const full=INTRO_LINES[I.line].length;
-    if(I.ch<full) I.ch=Math.min(full,I.ch+0.9);
+    const cur=I.lines[I.line], asking=cur&&cur.q, full=(asking?cur.q:cur||'').length;
+    if(I.ch<full) I.ch=Math.min(full,I.ch+0.85);
     I.wait++;
+    const up=!!(Kj['ArrowUp']||Kj['KeyW']), dn=!!(Kj['ArrowDown']||Kj['KeyS']);
     const ok=padOk()||B._introTap; B._introTap=false;
+    if(asking&&I.ch>=full&&(up||dn)){ I.sel=up?0:1; try{ sfx('menu'); }catch(e){} }
     if(ok&&I.wait>12){
       if(I.ch<full) I.ch=full;
-      else{
+      else if(asking){
+        const more=I.sel===0?INTRO_YES:INTRO_NO;
+        if(I.sel===1) B.b1Quest=true;
+        I.lines.splice(I.line,1,...more); I.ch=0; I.wait=0;
+        try{ sfx('confirm'); }catch(e){}
+      }else{
         I.line++; I.ch=0;
-        if(I.line>=INTRO_LINES.length){
-          B.intro=null; L.met=true; L.talkT=0; L.line=0; L.pause=90; B.talking=false; L.mn=Math.min(L.mn,L.x-80); L.mx=Math.max(L.mx,L.x+80);
+        if(I.line>=I.lines.length){
+          B.intro=null; B.talking=false; laituGoHome(L);
           try{ if(window.MV_BETA_AUDIO&&MV_BETA_AUDIO.talk) MV_BETA_AUDIO.talk(false); }catch(e){}
           return false;
         }
+        I.wait=0; try{ sfx('knowl_pickup'); }catch(e){}
       }
-      I.wait=0; try{ sfx('knowl_pickup'); }catch(e){}
     }
     return true;
   }
-  function drawIntro(){
-    const I=B.intro; if(!I||I.phase!=='talk') return;
-    const txt=INTRO_LINES[I.line].slice(0,Math.floor(I.ch));
-    const bw=W-60, bh=Math.round(H*0.30), bx=30, by=H-bh-24;
+  function drawSpeechBox(who, txt, extra){
+    const bw=W-60, bh=Math.min(H-48, Math.round(H*(extra?0.46:0.40))), bx=30, by=H-bh-16;
     ctx.save();
     ctx.shadowColor='rgba(0,0,0,0.5)'; ctx.shadowBlur=14; ctx.shadowOffsetY=4;
     const bg=ctx.createLinearGradient(0,by,0,by+bh); bg.addColorStop(0,'#fffaf0'); bg.addColorStop(1,'#f3e2c0');
     ctx.fillStyle=bg; uiRound(bx,by,bw,bh,18); ctx.fill(); ctx.shadowColor='transparent';
     ctx.lineWidth=3; ctx.strokeStyle='#c09a5a'; uiRound(bx+1.5,by+1.5,bw-3,bh-3,16); ctx.stroke();
-    ctx.fillStyle='#7a4a1a'; ctx.font='bold 30px "MV Pixel", monospace'; ctx.textAlign='left'; ctx.fillText('LAITU',bx+26,by+44);
-    ctx.fillStyle='#2a1808'; ctx.font='bold 36px "MV Pixel", monospace';
-    const maxW=bw-52, words=txt.split(' '); let line='', y=by+94; const lines=[];
+    ctx.fillStyle='#7a4a1a'; ctx.font='bold 30px "MV Pixel", monospace'; ctx.textAlign='left'; ctx.fillText(who,bx+26,by+44);
+    ctx.fillStyle='#2a1808'; ctx.font='bold 28px "MV Pixel", monospace';
+    const maxW=bw-52, words=String(txt||'').split(' '); let line='', y=by+86; const lines=[];
     for(const w of words){ const t=line?line+' '+w:w; if(ctx.measureText(t).width>maxW&&line){ lines.push(line); line=w; } else line=t; }
-    lines.push(line);
-    for(const l of lines){ ctx.fillText(l,bx+26,y); y+=46; }
-    if(I.ch>=INTRO_LINES[I.line].length&&fr%60<40){
-      ctx.fillStyle='#7a4a1a'; ctx.font='bold 26px "MV Pixel", monospace'; ctx.textAlign='right';
-      ctx.fillText((I.line>=INTRO_LINES.length-1?'GO':'NEXT')+'  >  '+(typeof uiActLabel==='function'?uiActLabel('jump'):'A')+' / TAP',bx+bw-24,by+bh-20);
-    }
+    if(line) lines.push(line);
+    for(const l of lines){ if(y>by+bh-64) break; ctx.fillText(l,bx+26,y); y+=36; }
     ctx.restore();
+    return {bx,by,bw,bh,y};
   }
-  try{ const cv=document.getElementById('c'); if(cv) cv.addEventListener('pointerdown',()=>{ if(B.intro) B._introTap=true; }); }catch(e){}
+  function drawIntro(){
+    const I=B.intro; if(!I) return;
+    if(I.phase==='wake'&&p){
+      const cx=sx(p.x+SW/2), cy=sy(p.y+18);
+      ctx.save();
+      if(I.t<78){
+        ctx.globalAlpha=0.45+0.25*Math.sin(I.t*0.3); ctx.fillStyle='#0a0612';
+        ctx.beginPath(); ctx.ellipse(cx,cy,sw(28),sw(16),0,0,Math.PI*2); ctx.fill();
+      }else{
+        const u=(I.t-78)/72;
+        for(let i=0;i<5;i++){
+          const a=I.t*0.12+i*1.25, rr=sw(18+u*16);
+          ctx.fillStyle=i%2?'#fff2a0':'#c8e4ff'; ctx.globalAlpha=0.85;
+          ctx.beginPath(); ctx.arc(cx+Math.cos(a)*rr, cy-sw(10)+Math.sin(a)*rr*0.45, sw(3.2),0,Math.PI*2); ctx.fill();
+        }
+      }
+      ctx.restore();
+      return;
+    }
+    if(I.phase!=='talk') return;
+    const cur=I.lines[I.line], asking=cur&&cur.q;
+    const txt=(asking?cur.q:cur||'').slice(0,Math.floor(I.ch));
+    const box=drawSpeechBox('LAITU', txt, asking);
+    if(asking&&I.ch>=(cur.q||'').length){
+      ['YES','NO'].forEach((it,i)=>{ const y=box.by+box.bh-78+i*32, sel=i===I.sel;
+        ctx.fillStyle=sel?'#7a4a1a':'#a08060'; ctx.font='bold 30px "MV Pixel", monospace'; ctx.textAlign='center';
+        ctx.fillText((sel?'> ':'')+it, box.bx+box.bw/2, y); });
+    }else if(!asking&&I.ch>=(cur||'').length&&fr%60<40){
+      ctx.fillStyle='#7a4a1a'; ctx.font='bold 26px "MV Pixel", monospace'; ctx.textAlign='right';
+      ctx.fillText((I.line>=I.lines.length-1?'GO':'NEXT')+'  >  '+(typeof uiActLabel==='function'?uiActLabel('jump'):'A')+' / TAP', box.bx+box.bw-24, box.by+box.bh-18);
+    }
+  }
+  const B1_ASK="YOU WANNA HELP ME FIND OUR ELDERS?";
+  const B1_NO=[
+    ["FINE, THEN...","I'M GONNA FIND THEM WITH OR WITHOUT YOU!"],
+    ["ALRIGHT. I'LL KEEP LOOKING.","THE ELDERS ARE STILL OUT THERE."],
+    ["YOUR CALL.","I'M NOT STOPPING UNTIL THAT GATE OPENS."]];
+  const B1_HOW=["THE AI COMPANION","A LOCAL PLAYER 2, ON THIS SCREEN","PLAY ONLINE"];
+  function b1PunchWatch(){
+    if(!B.b1Quest||B.b1Talk||!p||!p2||!p2._b1Quest){ if(!(p&&p.pt>0)) B._b1Edge=false; return; }
+    const near=Math.hypot((p.x+SW/2)-(p2.x+SW/2),(p.y+20)-(p2.y+20))<86;
+    if(p.pt>0&&near&&!B._b1Edge){
+      B._b1Edge=true; p2.inv=Math.max(p2.inv||0,24);
+      B.b1Talk={phase:'ask', ch:0, wait:0, sel:0, line:0};
+    }else if(!(p.pt>0)) B._b1Edge=false;
+  }
+  function b1Join(kind){
+    const bro=p2&&p2._b1Quest?p2:null;
+    B.b1Quest=false; B.b1Joined=kind; B.b1Talk=null;
+    if(kind==='ai'){
+      if(bro) bro._b1Quest=false;
+      try{ if(window.MV_SIBLING) MV_SIBLING.on=true; }catch(e){}
+      try{ if(typeof uiShowToast==='function') uiShowToast(sibName()+' RIDES WITH YOU'); }catch(e){}
+      return;
+    }
+    if(kind==='p2'){
+      try{ if(window.MV_SIBLING) MV_SIBLING.on=false; }catch(e){}
+      try{
+        _playerCount=2; _p2HeroChoice=bro?bro.hero:sibName().toLowerCase();
+        const q=mkP(); q.hero=_p2HeroChoice; q._aiCompanion=false; q._aiBro=false; q.item=-1;
+        q.x=bro?bro.x:p.x+48; q.y=bro?bro.y:p.y; q.vx=0; q.vy=0; q.og=true; q.hp=q.maxHp; q.fc=bro?!!bro.fc:!p.fc;
+        p2=q;
+        if(typeof uiShowToast==='function') uiShowToast('PLAYER 2 JOINS');
+        if(window.MV_CONTROLS&&typeof MV_CONTROLS.open==='function') MV_CONTROLS.open();
+      }catch(e){ console.error('add P2',e); }
+      return;
+    }
+    try{ if(window.MV_SIBLING) MV_SIBLING.on=false; }catch(e){}
+    if(bro&&p2===bro) p2=null;
+    if(window.MV_NET_UI) MV_NET_UI.open();
+    else if(typeof uiShowToast==='function') uiShowToast('ONLINE PLAY DID NOT LOAD');
+  }
+  function b1TalkTick(){
+    const I=B.b1Talk; if(!I) return false;
+    I.wait++; I.t=(I.t||0)+1;
+    if(p){ p.vx=0; p.vy=0; }
+    const up=!!(Kj['ArrowUp']||Kj['KeyW']), dn=!!(Kj['ArrowDown']||Kj['KeyS']);
+    const ok=padOk()||B._introTap; B._introTap=false;
+    if(I.phase==='ask'){
+      const full=B1_ASK.length; if(I.ch<full) I.ch=Math.min(full,I.ch+0.9);
+      if(I.ch>=full&&(up||dn)){ I.sel=up?0:1; try{ sfx('menu'); }catch(e){} }
+      if(ok&&I.wait>12){
+        if(I.ch<full) I.ch=full;
+        else if(I.sel===0){ I.phase='how'; I.sel=0; I.ch=0; I.wait=0; try{ sfx('confirm'); }catch(e){} }
+        else { I.phase='no'; I.line=0; I.ch=0; I.wait=0; I.no=(B._b1No|0)%3; B._b1No=(I.no+1)%3; try{ sfx('confirm'); }catch(e){} }
+      }
+      return true;
+    }
+    if(I.phase==='no'){
+      const lines=B1_NO[I.no]||B1_NO[0], full=lines[I.line].length;
+      if(I.ch<full) I.ch=Math.min(full,I.ch+0.9);
+      if(ok&&I.wait>12){
+        if(I.ch<full) I.ch=full;
+        else { I.line++; I.ch=0; I.wait=0; if(I.line>=lines.length){ B.b1Talk=null; return false; } }
+      }
+      return true;
+    }
+    if(I.ch<18) I.ch++;
+    if(up||dn){ I.sel=(I.sel+(dn?1:-1)+B1_HOW.length)%B1_HOW.length; try{ sfx('menu'); }catch(e){} }
+    if(ok&&I.wait>12){ try{ sfx('confirm'); }catch(e){} b1Join(I.sel===0?'ai':I.sel===1?'p2':'net'); return false; }
+    return true;
+  }
+  function drawB1Talk(){
+    const I=B.b1Talk; if(!I) return;
+    const who=sibName();
+    if(I.phase==='ask'){
+      const box=drawSpeechBox(who, B1_ASK.slice(0,Math.floor(I.ch)), true);
+      if(I.ch>=B1_ASK.length) ['YES','NO'].forEach((it,i)=>{
+        ctx.fillStyle=i===I.sel?'#7a4a1a':'#a08060'; ctx.font='bold 30px "MV Pixel", monospace'; ctx.textAlign='center';
+        ctx.fillText((i===I.sel?'> ':'')+it, box.bx+box.bw/2, box.by+box.bh-78+i*32);
+      });
+      return;
+    }
+    if(I.phase==='no'){
+      const lines=B1_NO[I.no]||B1_NO[0];
+      drawSpeechBox(who, lines[I.line].slice(0,Math.floor(I.ch)), false);
+      return;
+    }
+    const box=drawSpeechBox(who, 'HOW ARE WE DOING THIS?', true);
+    B1_HOW.forEach((it,i)=>{
+      ctx.fillStyle=i===I.sel?'#7a4a1a':'#a08060'; ctx.font='bold 26px "MV Pixel", monospace'; ctx.textAlign='center';
+      ctx.fillText((i===I.sel?'> ':'')+it, box.bx+box.bw/2, box.by+box.bh-118+i*34);
+    });
+  }
+  try{ const cv=document.getElementById('c'); if(cv) cv.addEventListener('pointerdown',()=>{ if(B.intro||B.b1Talk) B._introTap=true; }); }catch(e){}
   window.update=function(){
     if(B.trans){ transTick(); return; }
-    if(B.on&&_gameState==='game'&&!B.popup&&!B.results&&!B.contScreen&&!(typeof _paused!=='undefined'&&_paused)){ let held=false; try{ held=introGate(); }catch(e){ B.intro=null; B.talking=false; console.warn('laitu intro',e); } if(held) return; }
+    if(B.on&&_gameState==='game'&&!B.popup&&!B.results&&!B.contScreen&&!(typeof _paused!=='undefined'&&_paused)){
+      if(B.b1Talk){ let held=true; try{ held=b1TalkTick(); }catch(e){ B.b1Talk=null; held=false; console.warn('b1 talk',e); } if(held) return; }
+      let held=false; try{ held=introGate(); }catch(e){ B.intro=null; B.talking=false; console.warn('laitu intro',e); } if(held) return;
+    }
     if(B.on&&B.contScreen){ contInput(); return; }
     if(B.on&&B._spin){ spinStep(); return; }
     if(B.on&&B.overT>0){ B.overT++; if(B.overT>200||(B.overT>60&&padOk())){ B.overT=0; if(!(B.storyGameOver&&B.storyGameOver())){ B.newRun(); quitToTitle(); } } return; }   // story: back to the slot's last save
@@ -3458,6 +3640,7 @@
       drawTextC(yes+'  YES      '+no+'  NOT YET',W/2,py+112,'#ffffff',3);
     }
     if(B.intro) drawIntro();
+    if(B.b1Talk) drawB1Talk();
     if(B.popup) drawPopup();
     if(B.results) drawResults();
     if(B.trans) drawTrans();
