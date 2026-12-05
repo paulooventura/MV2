@@ -1642,6 +1642,16 @@ function drawCharacter(){
   // players are close and the split collapses, both still need to be visible.
   // drawCharacterFor() swaps `p` to its target before calling this — keep that.
   if(!isFinite(p.x)||!isFinite(p.y))return;
+  if(window.MV_BETA&&MV_BETA.on&&p.og&&typeof sx==='function'){
+    const fx=sx(p.x+(typeof SW!=='undefined'?SW:64)/2), fy=sy(p.y+(typeof FEET_OFF!=='undefined'?FEET_OFF:88));
+    const lit=(window.MV_LIGHT&&MV_LIGHT.sample)?MV_LIGHT.sample(fx,fy):{x:-0.3,y:-0.85};
+    ctx.save();
+    ctx.fillStyle='rgba(6,4,10,0.4)';
+    ctx.beginPath();
+    ctx.ellipse(fx-lit.x*sw(16), fy+sw(2), sw(22), sw(5), 0, 0, Math.PI*2);
+    ctx.fill();
+    ctx.restore();
+  }
   const fc=p.fc;
   const ca2=p.crouchAmt;
   const onRope=p.hook.st==='on';
@@ -1900,7 +1910,7 @@ function drawBGParticles(){
   // beat-reactive backlight — a soft washi glow breathing on the shared audio clock
   const q=_cadPulse();
   ctx.save();
-  ctx.globalAlpha=0.050+0.090*q.beat+0.030*q.breath;
+  ctx.globalAlpha=0.018+0.035*q.beat+0.012*q.breath;
   ctx.drawImage(_cadGlow(),W*0.5-W*0.42,H*0.52-H*0.40,W*0.84,H*0.80);
   ctx.restore();
   ctx.save(); ctx.globalAlpha=0.70+0.30*q.beat;   // sea-breeze dashes ride the beat

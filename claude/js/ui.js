@@ -1267,6 +1267,15 @@ function drawDamageOverlay(){
   const hpFrac=Math.max(0,Math.min(1,p.hp/Math.max(1,p.maxHp)));
   const lost=1-hpFrac;
   if(lost<0.02&&_healFrac>=0.98) return;
+  // The head lamp already dims the room with the Knowl tank. This overlay is only the blink of a fresh hit.
+  if(window.MV_LIGHT&&MV_LIGHT.on){
+    const hitOnly=Math.max(0,(1-_healFrac)-lost)*0.42;
+    if(hitOnly<0.04) return;
+    ctx.save(); ctx.globalCompositeOperation='source-over';
+    ctx.fillStyle='rgba(2,0,8,'+hitOnly.toFixed(3)+')'; ctx.fillRect(0,0,W,H);
+    ctx.restore();
+    return;
+  }
   const persist=Math.pow(lost,0.85)*0.58;
   const hitPulse=Math.max(0,(1-_healFrac)-lost)*0.42;
   const dark=Math.min(0.78,persist+hitPulse);

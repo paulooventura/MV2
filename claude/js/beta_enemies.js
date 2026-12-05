@@ -1323,6 +1323,15 @@
     const fill=ball?ball.fill:(off?'#6a6470':flash?'#ffffff':cool>0?lerpCol(lerpCol('f6efe2','e8392a',heat).match(/\d+/g).map(v=>(+v).toString(16).padStart(2,'0')).join(''),'8a8696',cool):lerpCol('f6efe2','e8392a',heat));
     const ink=ball?ball.ink:(off?'#2a2830':heat>0.55?'#fff4e0':INK);
     const cx=sx(e.x+e.w/2), cy=sy(e.y+e.h/2), s=sw(e.w);
+    if(e.og||Math.abs(e.vy||0)<1.4){
+      const lit=(window.MV_LIGHT&&MV_LIGHT.sample)?MV_LIGHT.sample(cx,cy):{x:-0.35,y:-0.85};
+      ctx.save();
+      ctx.fillStyle='rgba(6,4,10,0.46)';
+      ctx.beginPath();
+      ctx.ellipse(sx(e.x+e.w/2)-lit.x*sw(14), sy(e.y+e.h)-sw(1), Math.max(5,sw(e.w*0.42)), sw(4.4), 0, 0, Math.PI*2);
+      ctx.fill();
+      ctx.restore();
+    }
     ctx.save();
     if(heat>0.15&&!off){ const g=ctx.createRadialGradient(cx,cy,0,cx,cy,s*1.1); g.addColorStop(0,'rgba(255,80,40,'+(0.35*heat)+')'); g.addColorStop(1,'rgba(255,80,40,0)'); ctx.fillStyle=g; ctx.beginPath(); ctx.arc(cx,cy,s*1.1,0,Math.PI*2); ctx.fill(); }
     if(e.hitF>0&&!off&&(e.hitF&2)) ctx.globalAlpha=0.6;
@@ -1364,16 +1373,16 @@
       ctx.save(); ctx.rotate(-(e.roll||0));
       const hx=lit.x*s*0.28, hy=lit.y*s*0.28;
       const g=ctx.createRadialGradient(hx,hy,s*0.04,0,0,s*0.58);
-      g.addColorStop(0,'rgba(255,255,255,'+(0.62*lit.lum).toFixed(3)+')');
-      g.addColorStop(0.42,'rgba(255,255,255,0.06)');
-      g.addColorStop(1,'rgba(0,0,0,'+(0.22+0.28*(1-lit.lum)).toFixed(3)+')');
+      g.addColorStop(0,'rgba(255,255,255,'+(0.42*lit.lum).toFixed(3)+')');
+      g.addColorStop(0.34,'rgba(255,255,255,0)');
+      g.addColorStop(1,'rgba(0,0,0,'+(0.48+0.38*(1-lit.lum)).toFixed(3)+')');
       ctx.fillStyle=g; ctx.beginPath(); ctx.arc(0,0,s/2,0,Math.PI*2); ctx.fill();
       ctx.restore();
     }else{
       const lit=(window.MV_LIGHT&&MV_LIGHT.sample)?MV_LIGHT.sample(cx,cy):{x:0,y:-1,lum:0.6};
       ctx.fillStyle='rgba(255,255,255,'+(0.22+0.2*lit.lum).toFixed(3)+')';
       ctx.fillRect(-s/2+lit.x*s*0.12,-s/2+lit.y*s*0.08,s,s*0.2);
-      ctx.fillStyle='rgba(0,0,0,0.12)'; ctx.fillRect(-s/2,s*0.28,s,s*0.3);
+      ctx.fillStyle='rgba(0,0,0,'+(0.28+0.34*(1-lit.lum)).toFixed(3)+')'; ctx.fillRect(-s/2,s*0.18,s,s*0.4);
     }
     ctx.restore();
     { const spin=e._ai==='circle'?(e.roll||0):0;

@@ -1,11 +1,12 @@
 // ============================================================
 //  mv2_light.js — the head is a light bulb (Paulo, Dec 4 2026)
 //
-//  At full HP the whole screen is lit. As HP drops the screen dims until the only light
-//  left is a round pool around each hero's head; under 5% that light flickers. After a
-//  shut-down the picture freezes in the dark, the Knowl tank on the hero's back fades in
-//  and fills from empty, and the head's light grows with it until the screen is lit
-//  again, then the hero reboots.
+//  The Knowl tank on the hero's back IS the light. 0 HP is pitch black. From 0.1 to
+//  2.5 the head bulb flickers. From 2.6 to 10 the room is only a very dim pool.
+//  From there the light climbs with the juice and is fully lit only at 100. After a
+//  shut-down the picture stays black while the tank fills, and the lamp follows that
+//  same fill. At full health the sun or moon is a directional key: warm near the
+//  body, shade on the far side, no milky veil.
 //
 //  render.js records where each head and tank was drawn (MV_LIGHT.head / .tank);
 //  drawFgLampGlow() calls MV_LIGHT.draw(); main.js asks MV_LIGHT.reviveBegin/Step.
@@ -13,7 +14,7 @@
 (function(){
   'use strict';
   const REVIVE_FR=150;
-  const L=window.MV_LIGHT={ heads:[], tanks:[], extra:[], frame:[], rv:0, on:true };
+  const L=window.MV_LIGHT={ heads:[], tanks:[], extra:[], frame:[], rv:0, on:true, room:1 };
   // Where the light sits for a sprite drawn at screen x,y. Heads and burning
   // pellets from the previous frame, plus a soft key from above so a round
   // body still has a highlight when the room is fully lit.
@@ -25,13 +26,13 @@
       const lights=lists[n];
       for(let i=0;i<lights.length;i++){
         const l=lights[i], dx=l.x-x, dy=l.y-y, d=Math.hypot(dx,dy)||1;
-        const w=(l.f!=null?l.f:1)*Math.max(0,1-d/(l.R||260));
+        const w=(l.f!=null?l.f:1)*Math.pow(Math.max(0,1-d/(l.R||220)),1.7);
         if(w<=0) continue;
         sx+=(dx/d)*w; sy+=(dy/d)*w; if(w>best) best=w;
       }
     }
     const m=Math.hypot(sx,sy)||1;
-    return {x:sx/m, y:sy/m, lum:Math.max(0.34, Math.min(1, 0.4+best))};
+    return {x:sx/m, y:sy/m, lum:Math.max(0.14, Math.min(0.86, 0.16+best*0.7))};
   };
   let off=null, octx=null;
   const clamp01=v=>Math.max(0,Math.min(1,v));
@@ -52,89 +53,141 @@
   L.reviveStep=function(){
     L.rv++;
     const f=smooth(clamp01(L.rv/REVIVE_FR));
-    try{ if(p&&p.maxHp) p.hp=Math.max(1,p.maxHp*f); }catch(e){}
+    try{ if(p&&p.maxHp) p.hp=p.maxHp*f; }catch(e){}
     return L.rv>=REVIVE_FR;
   };
   L.reviveEnd=function(){ L.rv=0; };
   L.hideShutdownCard=()=>L.on;     // main.js: the old black card gives way to the dark + light
 
-  function frac(pl){
-    if(!pl) return 1;
-    if(pl===p&&L.rv>0) return smooth(clamp01(L.rv/REVIVE_FR));
-    if(pl===p&&shutting()) return 0;
-    const m=pl.maxHp||100; return clamp01((pl.hp||0)/m);
+  // Tank units: a full Knowl tank is 100, whatever maxHp the hero is using.
+  function tankHp(pl){
+    if(!pl) return 100;
+    if(pl===p&&shutting()&&!(L.rv>0)) return 0;
+    const m=pl.maxHp||100;
+    return Math.max(0, (pl.hp||0)/m*100);
   }
-  function flick(f){
-    if(f>0.05||f<=0) return 1;
+  // How much of the room is allowed to exist. Full only when the tank is full.
+  function roomOf(hp){
+    if(hp<=2.5) return 0;
+    if(hp<=10) return 0.03+(hp-2.6)/7.4*0.06;
+    const t=(hp-10)/90;
+    return 0.09+smooth(t)*0.91;
+  }
+  function flickOf(hp){
+    if(hp<0.1||hp>2.5) return hp<=0?0:1;
     const n=((fr*2654435761)>>>0)%100;
-    return n<30?0.25+n*0.01:0.8+(n%7)*0.03;
+    if(n<48) return 0.02;
+    if(n<78) return 0.55;
+    return 1;
+  }
+  function bulbR(hp, reach){
+    const fl=flickOf(hp);
+    if(hp<=0) return 0;
+    if(hp<=2.5) return (48+reach*0.06)*fl;
+    if(hp<=10) return 30+reach*0.055;
+    return 40+reach*0.5*smooth((hp-10)/90);
   }
   L.draw=function(){
     const heads=L.heads, tanks=L.tanks; L.heads=[]; L.tanks=[];
-    if(!L.on||typeof _gameState==='undefined'||(_gameState!=='game'&&_gameState!=='paused')) return;
-    if(typeof p==='undefined'||!p||(typeof _gameOver!=='undefined'&&_gameOver&&!shutting())) return;
-    // lights: every hero we saw drawn this frame (online puppets and the AI brother do not light the screen)
+    if(!L.on||typeof _gameState==='undefined'||(_gameState!=='game'&&_gameState!=='paused')){ L.room=1; return; }
+    if(typeof p==='undefined'||!p||(typeof _gameOver!=='undefined'&&_gameOver&&!shutting())){ L.room=1; return; }
+    const hp=tankHp(p), room=roomOf(hp);
+    L.room=room;
     const lights=[];
     for(const h of heads){
-      const pl=h.pl; if(!pl||pl._netPuppet||pl._aiCompanion) continue;
-      lights.push({x:h.x,y:h.y,f:frac(pl),pl});
+      const pl=h.pl; if(pl!==p) continue;
+      lights.push({x:h.x,y:h.y,hp,pl});
     }
     const extra=L.extra.splice(0,L.extra.length);
-    const frame=lights.map(function(l){ return {x:l.x,y:l.y,f:l.f,R:46+Math.hypot(W,H)*0.62*Math.pow(Math.max(0.05,l.f),1.1)}; });
+    const reach=Math.hypot(W,H);
+    const frame=lights.map(function(l){ return {x:l.x,y:l.y,f:Math.max(0.05,flickOf(l.hp)),R:bulbR(l.hp,reach)}; });
     for(let i=0;i<extra.length;i++) frame.push(extra[i]);
-    const sky=L.celestial||[];
-    const glow=frame.slice();
-    for(let i=0;i<sky.length;i++) glow.push(sky[i]);
     L.frame=frame;
-    if(!lights.length&&!extra.length&&!sky.length) return;
-    let best=0; for(const l of lights) best=Math.max(best,l.f);
-    // Full health keeps the room lit. A soft pool around each bulb (and each
-    // burning pellet) still gives the picture a direction.
-    if(best>=0.995){ paintPools(glow, 0.16); return; }
-    const revive=L.rv>0;
-    const A=Math.pow(1-best,0.85)*0.985+(best<0.02?0.015:0);
+    if(room>=0.985){ keyShade(1); paintPools(glowOf(frame), 0.035); return; }
     if(!off||off.width!==W||off.height!==H){ off=document.createElement('canvas'); off.width=W; off.height=H; octx=off.getContext('2d'); }
     const g=octx;
+    const m=ctx.getTransform();
+    const place=(x,y)=>({x:x*m.a+m.e, y:y*m.d+m.f});
     g.globalCompositeOperation='source-over'; g.clearRect(0,0,W,H);
-    g.fillStyle='rgba(0,0,0,'+A.toFixed(3)+')'; g.fillRect(0,0,W,H);
+    g.fillStyle='rgba(0,0,0,'+(1-room).toFixed(3)+')'; g.fillRect(0,0,W,H);
     g.globalCompositeOperation='destination-out';
-    const reach=Math.hypot(W,H);
     for(const l of lights){
-      const f=l.f;
-      const fl=flick(f);
-      const R=(46+reach*0.62*Math.pow(f,1.1))*fl;
-      const gr=g.createRadialGradient(l.x,l.y,0,l.x,l.y,R);
-      gr.addColorStop(0,'rgba(0,0,0,1)'); gr.addColorStop(0.28,'rgba(0,0,0,'+(0.92*fl).toFixed(3)+')');
-      gr.addColorStop(0.6,'rgba(0,0,0,'+(0.45*fl).toFixed(3)+')'); gr.addColorStop(1,'rgba(0,0,0,0)');
-      g.fillStyle=gr; g.fillRect(l.x-R,l.y-R,R*2,R*2);
+      const pxy=place(l.x,l.y);
+      const R=bulbR(l.hp, reach);
+      if(R<2) continue;
+      const fl=flickOf(l.hp);
+      const gr=g.createRadialGradient(pxy.x,pxy.y,0,pxy.x,pxy.y,R);
+      gr.addColorStop(0,'rgba(0,0,0,'+fl.toFixed(3)+')');
+      gr.addColorStop(0.35,'rgba(0,0,0,'+(0.55*fl).toFixed(3)+')');
+      gr.addColorStop(1,'rgba(0,0,0,0)');
+      g.fillStyle=gr; g.fillRect(pxy.x-R,pxy.y-R,R*2,R*2);
     }
-    // the tank: visible while the hero comes back
-    if(revive){
-      const a=smooth(clamp01(L.rv/(REVIVE_FR*0.55)));
+    if(L.rv>0&&hp>2.5){
+      const a=Math.min(1, hp/18);
       for(const t of tanks){
         if(t.pl!==p) continue;
-        const cx=t.x+t.w/2, cy=t.y+t.h/2, R=Math.max(t.h,28)*0.9;
+        const pxy=place(t.x+t.w/2, t.y+t.h/2);
+        const cx=pxy.x, cy=pxy.y, R=Math.max(t.h,28)*0.85;
         const gr=g.createRadialGradient(cx,cy,0,cx,cy,R);
-        gr.addColorStop(0,'rgba(0,0,0,'+a.toFixed(3)+')'); gr.addColorStop(0.55,'rgba(0,0,0,'+(a*0.8).toFixed(3)+')'); gr.addColorStop(1,'rgba(0,0,0,0)');
+        gr.addColorStop(0,'rgba(0,0,0,'+a.toFixed(3)+')'); gr.addColorStop(1,'rgba(0,0,0,0)');
         g.fillStyle=gr; g.fillRect(cx-R,cy-R,R*2,R*2);
       }
     }
     for(let i=0;i<extra.length;i++){
-      const l=extra[i], R=l.R||80;
-      const gr=g.createRadialGradient(l.x,l.y,0,l.x,l.y,R);
-      gr.addColorStop(0,'rgba(0,0,0,0.85)'); gr.addColorStop(1,'rgba(0,0,0,0)');
-      g.fillStyle=gr; g.fillRect(l.x-R,l.y-R,R*2,R*2);
+      const l=extra[i], pxy=place(l.x,l.y), R=(l.R||80)*Math.max(0.15, room);
+      const gr=g.createRadialGradient(pxy.x,pxy.y,0,pxy.x,pxy.y,R);
+      gr.addColorStop(0,'rgba(0,0,0,'+(0.7*Math.max(room,0.15)).toFixed(3)+')'); gr.addColorStop(1,'rgba(0,0,0,0)');
+      g.fillStyle=gr; g.fillRect(pxy.x-R,pxy.y-R,R*2,R*2);
     }
-    for(let i=0;i<sky.length;i++){
-      const l=sky[i], R=Math.min(l.R||260, Math.hypot(W,H)*0.7), a=Math.max(0.35, Math.min(1, l.f||0.5));
-      const gr=g.createRadialGradient(l.x,l.y,0,l.x,l.y,R);
-      gr.addColorStop(0,'rgba(0,0,0,'+a.toFixed(3)+')'); gr.addColorStop(1,'rgba(0,0,0,0)');
-      g.fillStyle=gr; g.fillRect(l.x-R,l.y-R,R*2,R*2);
+    const sky=L.celestial||[];
+    if(room>0.1){
+      for(let i=0;i<sky.length;i++){
+        const l=sky[i], pxy=place(l.x,l.y), R=Math.min(l.R||260, reach*0.55);
+        const a=Math.min(1, (l.f||0.4))*Math.max(0, (room-0.1)/0.9);
+        if(a<0.02) continue;
+        const gr=g.createRadialGradient(pxy.x,pxy.y,0,pxy.x,pxy.y,R);
+        gr.addColorStop(0,'rgba(0,0,0,'+a.toFixed(3)+')'); gr.addColorStop(1,'rgba(0,0,0,0)');
+        g.fillStyle=gr; g.fillRect(pxy.x-R,pxy.y-R,R*2,R*2);
+      }
     }
     g.globalCompositeOperation='source-over';
-    ctx.drawImage(off,0,0);
-    paintPools(glow, 0.1);
+    ctx.save();
+    ctx.setTransform(1,0,0,1,0,0);
+    ctx.globalAlpha=1;
+    ctx.globalCompositeOperation='source-over';
+    ctx.drawImage(off,0,0,W,H);
+    ctx.restore();
+    if(room>0.45) keyShade((room-0.45)/0.55);
+    if(room>0.72) paintPools(glowOf(frame), 0.03*room);
   };
+  function glowOf(frame){
+    const glow=frame.slice(), sky=L.celestial||[];
+    for(let i=0;i<sky.length;i++) glow.push(sky[i]);
+    return glow;
+  }
+  function keyShade(strength){
+    const k=Math.max(0, Math.min(1, strength));
+    if(k<0.04) return;
+    const sky=L.celestial||[];
+    let lx=W*0.62, ly=H*0.08, warm=1, best=-1;
+    for(let i=0;i<sky.length;i++){
+      const l=sky[i]; if((l.f||0)<=best) continue;
+      best=l.f||0; lx=l.x; ly=l.y; warm=l.warm?1:0;
+    }
+    const mix=(a,b)=>Math.round(a+(b-a)*(1-k));
+    const near=warm?[255,250,242]:[236,242,250];
+    const mid=warm?[236,224,206]:[196,208,224];
+    const far=warm?[176,164,150]:[132,144,164];
+    ctx.save();
+    ctx.globalAlpha=1;
+    ctx.globalCompositeOperation='multiply';
+    const g=ctx.createRadialGradient(lx,ly,Math.min(W,H)*0.28,lx,ly,Math.max(W,H)*0.92);
+    g.addColorStop(0,'rgb('+mix(near[0],255)+','+mix(near[1],255)+','+mix(near[2],255)+')');
+    g.addColorStop(0.42,'rgb('+mix(mid[0],255)+','+mix(mid[1],255)+','+mix(mid[2],255)+')');
+    g.addColorStop(1,'rgb('+mix(far[0],255)+','+mix(far[1],255)+','+mix(far[2],255)+')');
+    ctx.fillStyle=g; ctx.fillRect(0,0,W,H);
+    ctx.restore();
+  }
   function paintPools(frame, a){
     if(!frame.length||a<=0) return;
     ctx.save();

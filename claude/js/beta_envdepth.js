@@ -23,7 +23,7 @@
     const g=ctx.createLinearGradient(0,y0,0,y1);
     const c=t.h;
     g.addColorStop(0,'rgba('+c[0]+','+c[1]+','+c[2]+',0)');
-    g.addColorStop(0.5,'rgba('+c[0]+','+c[1]+','+c[2]+',0.18)');
+    g.addColorStop(0.5,'rgba('+c[0]+','+c[1]+','+c[2]+',0.045)');
     g.addColorStop(1,'rgba('+c[0]+','+c[1]+','+c[2]+',0)');
     ctx.fillStyle=g; ctx.fillRect(0,y0,W,y1-y0);
     // two drifting shafts from upper right, very low alpha
@@ -32,7 +32,7 @@
     for(let k=0;k<2;k++){
       const x=W*0.72+k*W*0.16+drift, top=0, bot=Math.round(H*0.68), wdt=34+k*18;
       const sg=ctx.createLinearGradient(x,top,x-wdt*1.6,bot);
-      sg.addColorStop(0,'rgba('+s[0]+','+s[1]+','+s[2]+',0.055)');
+      sg.addColorStop(0,'rgba('+s[0]+','+s[1]+','+s[2]+',0.022)');
       sg.addColorStop(1,'rgba('+s[0]+','+s[1]+','+s[2]+',0)');
       ctx.fillStyle=sg;
       ctx.beginPath(); ctx.moveTo(x,top); ctx.lineTo(x+wdt,top);
@@ -51,7 +51,7 @@
     const y0=Math.round(H*0.38);
     const sg=ctx.createLinearGradient(0,y0,0,H);
     sg.addColorStop(0,'rgba('+g[0]+','+g[1]+','+g[2]+',0)');
-    sg.addColorStop(1,'rgba('+g[0]+','+g[1]+','+g[2]+',0.20)');
+    sg.addColorStop(1,'rgba('+g[0]+','+g[1]+','+g[2]+',0.32)');
     ctx.fillStyle=sg; ctx.fillRect(0,y0,W,H-y0);
     // embedded pebbles + short roots, parallax with the world, bounded and culled
     const off=Math.round(-cx*0.55)%W;
