@@ -682,14 +682,50 @@
     // foe that has lost him still closes the gap rather than loitering at home.
     const gore=GORE_HUNT();
     const spd=(near?(DIFF()===3?2.3:DIFF()===2?1.9:1.5)*(gore?1.6:1):0.9*(gore?1.3:1))*(wet?0.55:1);
-    const dir=near?face:e.dir, nx=e.x+dir*spd, feet=e.y+e.h;
-    const lead=dir>0?nx+e.w-12:nx+12;
-    if(!boxFree(nx,e.y,e.w,e.h)&&!enemyIn(e,nx,e.y,e.w,e.h)){   // a slope: climb it a few px at a time
-      for(let up=1;up<=Math.ceil(spd)+2;up++) if(boxFree(nx,e.y-up,e.w,e.h)){ e.y-=up; break; }
+    const dir=near?face:e.dir;
+    // A basketball does not snap to a speed. The wish is a push; the mass catches up.
+    const wish=dir*spd;
+    e.vx=(e.vx||0)+(wish-(e.vx||0))*0.045;
+    ballSweep(e);
+    if(!floorUnder(e.x,e.w,e.y+e.h)){ e.og=false; e._falling=true; }
+  }
+  // Leather on a hard floor: walls and other bodies give some of the speed back.
+  function ballSweep(e){
+    const dx=e.vx||0;
+    if(Math.abs(dx)<0.04){ e.vx=0; return; }
+    const n=Math.max(1,Math.ceil(Math.abs(dx)/(T*0.4))), sx=dx/n;
+    const mA=B.weightOf?B.weightOf('enemy',e):6;
+    for(let k=0;k<n;k++){
+      const nx=e.x+sx;
+      if(!boxFree(nx,e.y,e.w,e.h)){
+        e.vx=-(e.vx||0)*0.62;
+        if(e._cDrive==='launch') e._cHitWall=1;
+        break;
+      }
+      const other=enemyIn(e,nx,e.y,e.w,e.h);
+      if(other){
+        const mB=B.weightOf?B.weightOf('enemy',other):8;
+        const rel=(e.vx||0)-(other.vx||0);
+        e.vx-=rel*(mB/(mA+mB));
+        other.vx=(other.vx||0)+rel*(mA/(mA+mB))*0.85;
+        if(e._cDrive==='launch') e._cHitWall=1;
+        break;
+      }
+      e.x=nx;
     }
-    if(!boxFree(nx,e.y,e.w,e.h)||enemyIn(e,nx,e.y,e.w,e.h)||!floorAtPoint(lead,e.y+e.h,10)||(!e._iso&&!wet&&wetAt(lead,feet-8))){ if(!near) e.dir*=-1; e.vx=0; return; }
-    e.x=nx; e.vx=dir*spd; e.roll=(e.roll||0)+dir*spd/(e.w/2);
-    if(!floorUnder(e.x,e.w,feet)){ e.og=false; e._falling=true; }   // the slope drops away a little: settle onto it
+    e.roll=(e.roll||0)+(e.vx||0)/(e.w/2||1);
+    if(typeof p!=='undefined'&&p&&Math.abs(e.vx||0)>1.4){
+      const h=playerCoreHB(p);
+      if(e.x+e.w>h.x&&e.x<h.x+h.w&&e.y+e.h>h.y&&e.y<h.y+(p.y+FEET_OFF-h.y)){
+        const mP=(B.WEIGHT&&B.WEIGHT.mindTotal)||9.5, rel=(e.vx||0)-(p.vx||0);
+        if(Math.abs(rel)>1.1&&(e._bumpCd||0)<=0){
+          p.vx=(p.vx||0)+rel*(mA/(mA+mP));
+          e.vx-=rel*(mP/(mA+mP))*0.8;
+          e._bumpCd=8;
+        }
+      }
+    }
+    if((e._bumpCd||0)>0) e._bumpCd--;
   }
   function land(e,v){
     B.shake=Math.max(B.shake||0,Math.min(5,v*0.7));
@@ -801,10 +837,15 @@
       } }
     }
     const lp=platUnder(e.x,e.w,feet);
-    if(lp&&e.vy>=0){ e.y=lp.y-e.h; if(e._falling) land(e,e.vy); e.vy=0; e.og=true; e._falling=false; e.baseY=e.y; e._plat=lp; e._platOff=e.x-lp.x; return; }
+    if(lp&&e.vy>=0){
+      const impact=e.vy; e.y=lp.y-e.h;
+      if(e._ai==='circle'&&impact>1.5&&!e._hop){ e.vy=-impact*0.74; e.og=false; e._falling=true; e.vx=(e.vx||0)*0.992; return; }
+      if(e._falling) land(e,e.vy); e.vy=0; e.og=true; e._falling=false; e.baseY=e.y; e._plat=lp; e._platOff=e.x-lp.x; return;
+    }
     if(floorUnder(e.x,e.w,feet)){
       e.y=floorSnap(e,feet);
       const vLand=e.vy;
+      if(e._ai==='circle'&&vLand>1.5&&!e._hop){ e.vy=-vLand*0.74; e.og=false; e._falling=true; e.vx=(e.vx||0)*0.992; return; }
       if(e._falling) land(e,e.vy);
       e.vy=0; e.og=true; e._falling=false; e.baseY=e.y;
       if(e._hop&&e.alive){ const H=e._hop; if(H.n<2){ H.n++; e.vy=-(6.2+2.4*H.n); e.vx=H.dir*(3+1.2*H.n); e.og=false; e._falling=true; e._squash=6; } else { e._hop=null; e.vx=0; } }   // the dribble: each bounce higher
@@ -1057,7 +1098,14 @@
     // pushed around (XLR, magnet throw…): slides, stopped by walls and other bodies, friction on the floor
     if(Math.abs(e.vx||0)>0.05){
       const dx=e.vx, n=Math.max(1,Math.ceil(Math.abs(dx)/(T*0.4))), sx=dx/n; let moved=0;   // T533: sweep
-      for(let k=0;k<n;k++){ const nx=e.x+sx; if(!boxFree(nx,e.y,e.w,e.h)||enemyIn(e,nx,e.y,e.w,e.h)){ e.vx=0; break; } e.x=nx; moved+=sx; }
+      for(let k=0;k<n;k++){
+        const nx=e.x+sx;
+        if(!boxFree(nx,e.y,e.w,e.h)||enemyIn(e,nx,e.y,e.w,e.h)){
+          e.vx=e._ai==='circle'?-(e.vx||0)*0.62:0;
+          break;
+        }
+        e.x=nx; moved+=sx;
+      }
       e.vx*=e.og?(e._ai==='circle'?0.992:0.86):0.98;
       if(e._ai==='circle') e.roll=(e.roll||0)+e.vx/(e.w/2);
       if(e.og&&!floorUnder(e.x,e.w,e.y+e.h)) e.og=false;
@@ -1067,13 +1115,13 @@
     const feet=e.y+e.h+e.vy, pl=platUnder(e.x,e.w,feet);
     if(pl&&e.vy>=0){
       const impact=e.vy; e.y=pl.y-e.h;
-      if(e._ai==='circle'&&impact>2.2){ e.vy=-impact*0.66; e.og=false; e.vx=(e.vx||0)*0.992; }
+      if(e._ai==='circle'&&impact>1.5){ e.vy=-impact*0.74; e.og=false; e.vx=(e.vx||0)*0.992; }
       else { e.vy=0; e.og=true; e._plat=pl; e._platOff=e.x-pl.x; e._shutSettled=true; }
       return;
     }
     if(floorUnder(e.x,e.w,feet)&&e.vy>=0){
       const impact=e.vy; e.y=floorSnap(e,feet);
-      if(e._ai==='circle'&&impact>2.2){ e.vy=-impact*0.66; e.og=false; e.vx=(e.vx||0)*0.992; }
+      if(e._ai==='circle'&&impact>1.5){ e.vy=-impact*0.74; e.og=false; e.vx=(e.vx||0)*0.992; }
       else { e.vy=0; e.og=true; e._shutSettled=true; }
       return;
     }
@@ -1086,9 +1134,14 @@
     e.vy=Math.min((e.vy||0)+GRAV*0.8,13);
     const nx=e.x+(e.vx||0);
     if(boxFree(nx,e.y,e.w,e.h)&&!enemyIn(e,nx,e.y,e.w,e.h)) e.x=nx;
+    else if(e._ai==='circle'){ e.vx=-(e.vx||0)*0.62; if(e._cDrive==='launch') e._cHitWall=1; }
     else{ if(Math.abs(e.vx)>4){ land(e,Math.abs(e.vx)*0.8); if(e.alive&&typeof _damageEnemy==='function') _damageEnemy(e,Math.round(Math.abs(e.vx)),e.x+e.w/2+Math.sign(e.vx)*e.w/2,e.y+e.h/2,0.2); } e.vx=-(e.vx||0)*0.3; }
     const feet=e.y+e.h+e.vy;
-    if(e.vy>=0&&floorUnder(e.x,e.w,feet)){ e.y=floorSnap(e,feet); if(!toss&&e.vy>3) land(e,e.vy); e.vy=0; e.og=true; if(!toss) e.vx*=0.75; e.baseY=e.y; if(!toss&&Math.abs(e.vx)<0.6){ e._thrownF=0; if(!notchShape(e)) e.ang=0; } }
+    if(e.vy>=0&&floorUnder(e.x,e.w,feet)){
+      const impact=e.vy; e.y=floorSnap(e,feet);
+      if(e._ai==='circle'&&impact>1.5){ e.vy=-impact*0.74; e.og=false; e.vx=(e.vx||0)*0.992; }
+      else { if(!toss&&impact>3) land(e,impact); e.vy=0; e.og=true; if(!toss) e.vx*=0.75; e.baseY=e.y; if(!toss&&Math.abs(e.vx)<0.6){ e._thrownF=0; if(!notchShape(e)) e.ang=0; } }
+    }
     else if(e.vy<0&&!boxFree(e.x,e.y+e.vy,e.w,e.h)) e.vy=0;
     else{ e.y+=e.vy; e.og=false; }
     if(!e.og&&e._ai!=='circle') e.ang=(e.ang||0)+(e.vx||0)*0.035; else if(e._ai==='circle') e.roll=(e.roll||0)+(e.vx||0)/(e.w/2);
@@ -1145,11 +1198,19 @@
 
   // ── drawing ────────────────────────────────────────────────────
   function lerpCol(a,b,k){ const pa=a.match(/\w\w/g).map(h=>parseInt(h,16)), pb=b.match(/\w\w/g).map(h=>parseInt(h,16)); return 'rgb('+pa.map((v,i)=>Math.round(v+(pb[i]-v)*k)).join(',')+')'; }
+  function mixRgb(a,b,t){ return 'rgb('+a.map((v,i)=>Math.round(v+(b[i]-v)*t)).join(',')+')'; }
+  // The circle keeps its own body. Health only shifts that body: white with a
+  // red ink line at full, black with a green ink line when it is empty.
+  function ballLook(e){
+    if(!e.alive) return {fill:'#8a8a8a', ink:'#5c5c5c'};
+    const k=Math.max(0,Math.min(1,1-(e.hp||0)/(e.mhp||1)));
+    return {fill:mixRgb([255,255,255],[16,14,14],k), ink:mixRgb([196,40,36],[40,170,70],k)};
+  }
   // The look follows Paulo's drawing: red-ink outlines and faces on a pale
   // body; the body fills red as MIND gets close, and flashes white on the fuse.
   const INK='#c41a1a', INK_D='#5a0a0a';
   // lx,ly: where it's looking (unit-ish, in the face's own frame) — the eyes shift that way
-  function inkFace(g,s,ai,col,off,lx,ly,rot){
+  function inkFace(g,s,ai,col,off,lx,ly,rot,foe){
     g.strokeStyle=col; g.fillStyle=col; g.lineCap='round'; g.lineJoin='round';
     lx=lx||0; ly=ly||0; const ex=lx*s*0.08, ey=ly*s*0.06;
     if(ai==='square'){                               // ⌐ ¬ eyes, a box mouth low on the face
@@ -1166,17 +1227,38 @@
       g.beginPath(); g.moveTo(-s*0.17,-s*0.02); g.lineTo(-s*0.04,s*0.06); g.moveTo(s*0.17,-s*0.02); g.lineTo(s*0.04,s*0.06); g.stroke();
       if(!off){ g.beginPath(); g.arc(-s*0.09+ex,s*0.12+ey,s*0.03,0,Math.PI*2); g.arc(s*0.09+ex,s*0.12+ey,s*0.03,0,Math.PI*2); g.fill(); }
       g.beginPath(); g.moveTo(-s*0.07,s*0.3); g.lineTo(0,s*0.24); g.lineTo(s*0.07,s*0.3); g.stroke();
-    }else{                                            // Enemy A: a dot eye and a sine wave
+    }else{                                            // Enemy A: its own ink face. One dot, one wave. Mood only changes those.
+      const mood=(foe&&foe._face)||'';
+      const hurt=foe&&foe.alive&&foe.mhp?Math.max(0,Math.min(1,1-foe.hp/foe.mhp)):0;
+      const angry=!off&&mood!=='laugh'&&mood!=='scare'&&(hurt>0.55||(foe&&foe._cPhase===3));
       g.lineWidth=Math.max(2,s*0.07);
-      g.beginPath(); for(let i=0;i<=24;i++){ const x=-s*0.34+s*0.68*i/24, y=s*0.08+Math.sin(i/24*Math.PI*2+(off?0:fr*0.15))*s*0.13; i?g.lineTo(x,y):g.moveTo(x,y); } g.stroke();
-      if(!off){ g.beginPath(); g.arc(s*0.12+ex,-s*0.18+ey,s*0.06,0,Math.PI*2); g.fill(); }
+      if(off||mood==='dead'){
+        g.beginPath();
+        g.moveTo(-s*0.24,-s*0.28); g.lineTo(-s*0.08,-s*0.12); g.moveTo(-s*0.24,-s*0.12); g.lineTo(-s*0.08,-s*0.28);
+        g.moveTo(s*0.08,-s*0.28); g.lineTo(s*0.24,-s*0.12); g.moveTo(s*0.08,-s*0.12); g.lineTo(s*0.24,-s*0.28);
+        g.stroke();
+        g.beginPath(); g.arc(0,s*0.22,s*0.12,0.15*Math.PI,0.85*Math.PI); g.stroke();
+      }else if(mood==='hit'){
+        g.save(); g.translate(ex,-s*0.16+ey); g.rotate(fr*0.45);
+        g.beginPath(); g.arc(0,0,s*0.08,0.15,Math.PI*1.35); g.stroke(); g.restore();
+        g.beginPath(); g.arc(0,s*0.16,s*0.08,0.2*Math.PI,0.8*Math.PI); g.stroke();
+      }else{
+        const amp=mood==='scare'?0.02:mood==='laugh'?0.22:angry?0.07:0.13;
+        const flip=angry?-1:1, spd=angry?0.28:0.15;
+        g.beginPath();
+        for(let i=0;i<=24;i++){ const x=-s*0.34+s*0.68*i/24, y=s*0.08+flip*Math.sin(i/24*Math.PI*2+fr*spd)*s*amp; i?g.lineTo(x,y):g.moveTo(x,y); }
+        g.stroke();
+        const er=mood==='scare'?s*0.09:s*0.06, ey2=(mood==='scare'?-s*0.24:-s*0.18)+ey;
+        g.beginPath(); g.arc(s*0.12+ex,ey2,er,0,Math.PI*2); g.fill();
+      }
     }
   }
   function drawAi(e){
     const off=!e.alive, heat=off?0:e.heat||0, flash=e.fuse&&(e.fuse>>2)%2===0;
     const cool=Math.min(1,(e.cool||0)/20);
-    const fill=off?'#6a6470':flash?'#ffffff':cool>0?lerpCol(lerpCol('f6efe2','e8392a',heat).match(/\d+/g).map(v=>(+v).toString(16).padStart(2,'0')).join(''),'8a8696',cool):lerpCol('f6efe2','e8392a',heat);
-    const ink=off?'#2a2830':heat>0.55?'#fff4e0':INK;
+    const ball=e._ai==='circle'?ballLook(e):null;
+    const fill=ball?ball.fill:(off?'#6a6470':flash?'#ffffff':cool>0?lerpCol(lerpCol('f6efe2','e8392a',heat).match(/\d+/g).map(v=>(+v).toString(16).padStart(2,'0')).join(''),'8a8696',cool):lerpCol('f6efe2','e8392a',heat));
+    const ink=ball?ball.ink:(off?'#2a2830':heat>0.55?'#fff4e0':INK);
     const cx=sx(e.x+e.w/2), cy=sy(e.y+e.h/2), s=sw(e.w);
     ctx.save();
     if(heat>0.15&&!off){ const g=ctx.createRadialGradient(cx,cy,0,cx,cy,s*1.1); g.addColorStop(0,'rgba(255,80,40,'+(0.35*heat)+')'); g.addColorStop(1,'rgba(255,80,40,0)'); ctx.fillStyle=g; ctx.beginPath(); ctx.arc(cx,cy,s*1.1,0,Math.PI*2); ctx.fill(); }
@@ -1210,13 +1292,30 @@
     // fill and read as a second triangle shifted off the foe. Clip to the
     // silhouette and stroke at double width: the ink's outer edge IS the art.
     ctx.save(); shape(); ctx.clip();
-    ctx.strokeStyle=off?'#2a2830':heat>0.55?'#ffd0c0':INK; ctx.lineWidth=Math.max(3.2,s*0.09);
+    ctx.strokeStyle=ball?ball.ink:(off?'#2a2830':heat>0.55?'#ffd0c0':INK); ctx.lineWidth=Math.max(3.2,s*0.09);
     shape(); ctx.stroke();
     ctx.restore();
-    ctx.save(); shape(); ctx.clip(); ctx.fillStyle='rgba(255,255,255,0.35)'; ctx.fillRect(-s/2,-s/2,s,s*0.2); ctx.fillStyle='rgba(0,0,0,0.12)'; ctx.fillRect(-s/2,s*0.28,s,s*0.3); ctx.restore();
+    ctx.save(); shape(); ctx.clip();
+    if(e._ai==='circle'){
+      const lit=(window.MV_LIGHT&&MV_LIGHT.sample)?MV_LIGHT.sample(cx,cy):{x:-0.35,y:-0.8,lum:0.7};
+      ctx.save(); ctx.rotate(-(e.roll||0));
+      const hx=lit.x*s*0.28, hy=lit.y*s*0.28;
+      const g=ctx.createRadialGradient(hx,hy,s*0.04,0,0,s*0.58);
+      g.addColorStop(0,'rgba(255,255,255,'+(0.62*lit.lum).toFixed(3)+')');
+      g.addColorStop(0.42,'rgba(255,255,255,0.06)');
+      g.addColorStop(1,'rgba(0,0,0,'+(0.22+0.28*(1-lit.lum)).toFixed(3)+')');
+      ctx.fillStyle=g; ctx.beginPath(); ctx.arc(0,0,s/2,0,Math.PI*2); ctx.fill();
+      ctx.restore();
+    }else{
+      const lit=(window.MV_LIGHT&&MV_LIGHT.sample)?MV_LIGHT.sample(cx,cy):{x:0,y:-1,lum:0.6};
+      ctx.fillStyle='rgba(255,255,255,'+(0.22+0.2*lit.lum).toFixed(3)+')';
+      ctx.fillRect(-s/2+lit.x*s*0.12,-s/2+lit.y*s*0.08,s,s*0.2);
+      ctx.fillStyle='rgba(0,0,0,0.12)'; ctx.fillRect(-s/2,s*0.28,s,s*0.3);
+    }
+    ctx.restore();
     { const rot=(e._ai==='circle'?(e.roll||0):0)+(piv?e.ang:(!piv&&e.ang&&e._ai!=='circle'?e.ang:0))+(!piv&&e.og&&e._ai!=='circle'?(e.gAng||0):0);
       const lk=e.look||{x:0,y:0}, cr=Math.cos(-rot), sr=Math.sin(-rot);
-      if(!(e.alive&&window.MV_CONSOLE&&MV_CONSOLE.mode==='gore')) inkFace(ctx,s,e._ai,ink,off,off?0:lk.x*cr-lk.y*sr,off?0:lk.x*sr+lk.y*cr,rot); }   // (build 411) in GORE the mad face (gore_metal) replaces it, not stacked on it
+      if(!(e.alive&&window.MV_CONSOLE&&MV_CONSOLE.mode==='gore')) inkFace(ctx,s,e._ai,ink,off,off?0:lk.x*cr-lk.y*sr,off?0:lk.x*sr+lk.y*cr,rot,e); }   // (build 411) in GORE the mad face (gore_metal) replaces it, not stacked on it
     if(e._iso){ ctx.strokeStyle='rgba(255,160,70,'+(0.55+0.2*Math.sin(fr*0.12))+')'; ctx.lineWidth=Math.max(3,s*0.07); ctx.save(); ctx.scale(1.12,1.12); shape(); ctx.stroke(); ctx.restore(); }
     ctx.restore();
   }

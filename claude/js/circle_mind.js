@@ -175,7 +175,7 @@
       const s=PELS[i];
       if(s.mode==='ash'){ if(--s.ash<=0) PELS.splice(i,1); continue; }
       if(s.mode==='flame'){ if(--s.flame<=0){ s.mode='ash'; s.ash=600; } continue; }
-      s.t++; s.vy=(s.vy||0)+0.16; s.x+=s.vx; s.y+=s.vy;
+      s.t++; s.vy=(s.vy||0)+0.22; s.x+=s.vx; s.y+=s.vy;
       if(s.t>100){ s.mode='ash'; s.ash=600; s.vx*=0.2; s.vy*=0.2; continue; }
       if(s.t<8) continue;
       let hit=false;
@@ -337,59 +337,11 @@
     };
     B.enemyAITick._circleMind=true;
   }
-  function lerp(a,b,t){ return a+(b-a)*t; }
-  function hex(c){ return '#'+[c[0]|0,c[1]|0,c[2]|0].map(function(n){ return n.toString(16).padStart(2,'0'); }).join(''); }
-  function mix(a,b,t){ return [lerp(a[0],b[0],t),lerp(a[1],b[1],t),lerp(a[2],b[2],t)]; }
-  function face(e,s){
-    const g=ctx;
-    const mood=!e.alive?'dead':(e._faceT>0?e._face:'');
-    const k=e.alive?Math.max(0,Math.min(1,1-e.hp/(e.mhp||1))):1;
-    g.lineCap='round'; g.lineWidth=Math.max(2,s*0.07);
-    g.strokeStyle=e.alive?hex(mix([150,40,36],[20,20,20],k)):'#3a3a3a';
-    g.fillStyle=g.strokeStyle;
-    if(mood==='dead'||!e.alive){
-      g.beginPath(); g.moveTo(-s*0.22,-s*0.12); g.lineTo(-s*0.08,-s*0.28); g.moveTo(-s*0.22,-s*0.28); g.lineTo(-s*0.08,-s*0.12); g.stroke();
-      g.beginPath(); g.moveTo(s*0.08,-s*0.12); g.lineTo(s*0.22,-s*0.28); g.moveTo(s*0.08,-s*0.28); g.lineTo(s*0.22,-s*0.12); g.stroke();
-      g.beginPath(); g.arc(0,s*0.16,s*0.12,0.15*Math.PI,0.85*Math.PI); g.stroke();
-      return;
-    }
-    const angry=k>0.55||e._cPhase===3;
-    const scare=mood==='scare';
-    const laugh=mood==='laugh';
-    const hit=mood==='hit'||e._cSt==='dazzle';
-    const ey=scare?-s*0.22:-s*0.16;
-    if(hit){
-      const spin=(e._stars||e._faceT||0)*0.3;
-      g.save(); g.rotate(spin);
-      g.beginPath(); g.arc(-s*0.16,ey,s*0.07,0,Math.PI*2); g.stroke();
-      g.beginPath(); g.arc(s*0.16,ey,s*0.07,0,Math.PI*2); g.stroke();
-      g.restore();
-    }else if(angry){
-      g.beginPath(); g.moveTo(-s*0.28,-s*0.30); g.lineTo(-s*0.06,-s*0.18); g.moveTo(s*0.28,-s*0.30); g.lineTo(s*0.06,-s*0.18); g.stroke();
-      g.beginPath(); g.arc(-s*0.16,ey,s*0.045,0,Math.PI*2); g.arc(s*0.16,ey,s*0.045,0,Math.PI*2); g.fill();
-    }else{
-      g.beginPath(); g.arc(-s*0.16,ey,scare?s*0.07:s*0.05,0,Math.PI*2); g.arc(s*0.16,ey,scare?s*0.07:s*0.05,0,Math.PI*2); g.fill();
-    }
-    g.beginPath();
-    if(laugh){ g.arc(0,s*0.08,s*0.14,0.1*Math.PI,0.9*Math.PI); }
-    else if(scare){ g.arc(0,s*0.18,s*0.08,0,Math.PI*2); }
-    else if(angry){ g.arc(0,s*0.22,s*0.12,1.15*Math.PI,1.85*Math.PI); }
-    else { g.arc(0,s*0.1,s*0.12,0.15*Math.PI,0.85*Math.PI); }
-    g.stroke();
-  }
   function paint(e){
     if(typeof ctx==='undefined'||typeof sx!=='function') return;
-    const k=e.alive?Math.max(0,Math.min(1,1-e.hp/(e.mhp||1))):1;
-    const fill=e.alive?hex(mix([255,255,255],[12,12,12],k)):'#8a8a8a';
-    const ink=e.alive?hex(mix([196,40,36],[40,170,70],k)):'#5c5c5c';
     const cx=sx(e.x+e.w/2), cy=sy(e.y+e.h/2), s=sw(e.w);
-    ctx.save();
-    ctx.translate(cx,cy);
-    ctx.beginPath(); ctx.arc(0,0,s/2-0.5,0,Math.PI*2);
-    ctx.fillStyle=fill; ctx.fill();
-    ctx.lineWidth=Math.max(3,s*0.09); ctx.strokeStyle=ink; ctx.stroke();
-    face(e,s);
-    ctx.restore();
+    // The body and the ink face are the foe's own drawing. This only adds the
+    // stars and the line, which the old sprite does not have.
     if((e._stars||0)>0&&e._cSt==='dazzle'){
       ctx.save();
       for(let i=0;i<3;i++){
@@ -418,16 +370,23 @@
     if(typeof ctx==='undefined'||typeof sx!=='function') return;
     for(let i=0;i<PELS.length;i++){
       const s=PELS[i], x=sx(s.x), y=sy(s.y);
-      if(s.mode==='flame'||(s.mode==='fly'&&s.t<80)){
-        ctx.fillStyle=s.mode==='flame'?'#ff6a1a':'#ffb020';
-        ctx.beginPath(); ctx.arc(x,y,sw(s.mode==='flame'?7:5),0,Math.PI*2); ctx.fill();
-        ctx.fillStyle='rgba(255,220,80,0.8)'; ctx.beginPath(); ctx.arc(x,y-sw(2),sw(2.2),0,Math.PI*2); ctx.fill();
-      }else{
-        ctx.fillStyle='#6a6a6e'; ctx.beginPath(); ctx.arc(x,y,sw(3),0,Math.PI*2); ctx.fill();
-      }
+      const hot=s.mode==='flame'||(s.mode==='fly'&&s.t<80);
+      const r=sw(s.mode==='ash'?3:hot?6:5);
+      const lit=(window.MV_LIGHT&&MV_LIGHT.sample)?MV_LIGHT.sample(x,y):{x:-0.3,y:-0.7,lum:0.8};
+      const gr=ctx.createRadialGradient(x+lit.x*r*0.45,y+lit.y*r*0.45,r*0.1,x,y,r);
+      if(s.mode==='ash'){ gr.addColorStop(0,'#c8c8cc'); gr.addColorStop(1,'#3a3a40'); }
+      else if(hot){ gr.addColorStop(0,'#fff6d0'); gr.addColorStop(0.45,'#ff7a18'); gr.addColorStop(1,'#6a1408'); }
+      else { gr.addColorStop(0,'#ffe0a0'); gr.addColorStop(0.5,'#c45a12'); gr.addColorStop(1,'#3a140c'); }
+      ctx.fillStyle=gr; ctx.beginPath(); ctx.arc(x,y,r,0,Math.PI*2); ctx.fill();
+      if(hot&&window.MV_LIGHT) MV_LIGHT.extra.push({x:x,y:y,f:0.9,R:sw(78),warm:1});
     }
     const h=hero();
-    if(h&&h._flameT>0){ ctx.fillStyle='rgba(255,90,20,0.75)'; ctx.beginPath(); ctx.arc(sx(h.x+16),sy(h.y+24),sw(10),0,Math.PI*2); ctx.fill(); }
+    if(h&&h._flameT>0){
+      const x=sx(h.x+16), y=sy(h.y+18), R=sw(12);
+      const g=ctx.createRadialGradient(x,y-R*0.3,1,x,y,R);
+      g.addColorStop(0,'rgba(255,230,140,0.9)'); g.addColorStop(0.5,'rgba(255,90,20,0.55)'); g.addColorStop(1,'rgba(255,40,0,0)');
+      ctx.fillStyle=g; ctx.beginPath(); ctx.arc(x,y,R,0,Math.PI*2); ctx.fill();
+    }
   }
   if(typeof window.drawEnemy==='function'&&!window.drawEnemy._circleMind){
     const draw=window.drawEnemy;
