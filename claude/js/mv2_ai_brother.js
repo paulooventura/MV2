@@ -54,7 +54,7 @@
   const HW=17, BH=86, LIVES=3;
   const stats={spawns:0, reboots:0, rejoins:0, pops:0, deaths:0, hits:0, dmg:0, kills:0, knowls:0, unlocks:0, items:0, punches:0, shots:0, jumps:0, dodges:0, plans:0, planFail:0, maxExp:0, edgeSims:0, giveWay:0, helps:0, shields:0, bySrc:{}, deathBy:{}};
   const events=[];   // {fr,k,x0,y0,x1,y1}: every legal position change that is not movement
-  const st={lives:LIVES, out:false, outStage:null, item:-1, iso:false, isoStage:null, stage:null, beacon:null, mode:'idle', goal:null, path:null, why:''};
+  const st={lives:LIVES, out:false, outStage:null, item:-1, iso:false, isoStage:null, stage:null, beacon:null, mode:'idle', goal:null, path:null, why:'', skip:new Map()};
   let bro=null;
 
   // ── when the brother is ours ────────────────────────────────────────
@@ -367,7 +367,9 @@
   }
 
   // ── reading the scene ────────────────────────────────────────────────
-  function foes(){ return (typeof ENEMS!=='undefined'?ENEMS:[]).filter(e=>e&&e.alive&&!e._hidden&&(typeof _enemyCombatActive!=='function'||_enemyCombatActive(e))); }
+  function foes(){ return (typeof ENEMS!=='undefined'?ENEMS:[]).filter(e=>e&&e.alive&&!e._hidden&&(typeof _enemyCombatActive!=='function'||_enemyCombatActive(e))&&!(SOLO&&foeOff(e))); }
+  // solo: a foe he could not reach or hurt for 15 s is left alone for a minute, and so is one standing in water he cannot swim (no Isolator)
+  function foeOff(e){ if(st.skip&&(st.skip.get(e)||0)>FR()) return true; try{ if(!bro._hasIso&&water(e.x+(e.w||30)/2, e.y+(e.h||30)/2)) return true; }catch(x){} return false; }
   const eC=e=>({x:e.x+e.w/2, y:e.y+e.h/2});
   function clear(x0,y0,x1,y1){ if(typeof gridRayHit!=='function') return true; return !gridRayHit(x0,y0,x1,y1); }
   function broOwns(idx){ return B.actorOwns?B.actorOwns(bro, idx):(((bro._ownMask|0)&(1<<idx))!==0); }
@@ -568,16 +570,24 @@
     st.heat=1-Math.max(0, Math.min(1, hp));
     const seen=visibleFoe();
     st.target=seen||pickTarget();
+    if(SOLO){   // fight watchdog
+      const t=st.target; st.skip=st.skip||new Map();
+      if(t&&st.mode==='fight'){ if(st.ft!==t){ st.ft=t; st.ftT=FR(); st.ftHp=t.hp; } else if(t.hp<st.ftHp-0.5){ st.ftT=FR(); st.ftHp=t.hp; } else if(FR()-st.ftT>900){ st.skip.set(t,FR()+3600); st.ft=null; st.target=null; stats.gaveUp=(stats.gaveUp|0)+1; } }
+      else if(!t||st.mode!=='fight') st.ft=null;
+    }
     const broHurt=bro.hp<(bro.maxHp||100)*(st.heat>0.55?0.12:0.28);
     const armed=!SOLO||[0,1,2,3].some(broOwns);
-    const closeFoe=seen&&Math.hypot(eC(seen).x-bc.x,eC(seen).y-bc.y)<230;
-    const wantCrate=SOLO&&!armed&&!closeFoe&&nextCrate();    // no item yet: the crate comes before the fight
+    const closeFoe=seen&&Math.hypot(eC(seen).x-bc.x,eC(seen).y-bc.y)<((SOLO&&(st.mode==='help'||st.mode==='gather'||st.mode==='unlock'))?150:230);   // (once he is on a job, only a foe on top of him pulls him off it)
+    const sgNow=SOLO?soloGoal():null;
+    const wantCrate=SOLO&&!armed&&!closeFoe&&nextCrate();
+    const iso=B.isoPickup, wantIso=SOLO&&iso&&!iso.got&&!bro._hasIso&&!closeFoe&&(st.skip.get(iso)||0)<=FR();    // no item yet: the crate comes before the fight
     const nearHero=st.target&&Math.hypot(eC(st.target).x-pc.x, eC(st.target).y-pc.y)<240;
     let goalK=-1, mode='follow';
     if(water(bc.x,feetOf(bro)-50)&&!bro._hasIso){ mode='escape'; goalK=nearestDry(); }
     else if(st.heat>0.62&&nearHero){ mode='shield'; }
+    else if(wantIso){ mode='gather'; st.cur=iso; goalK=nodeBelow(iso.x,iso.y-6,260); if(goalK<0) goalK=nodeAt(iso.x,iso.y+10,3); if(goalK<0){ st.skip.set(iso,FR()+3600); mode='follow'; } }   // the Isolator first: water is where he dies
     else if(SOLO&&broHurt&&!closeFoe){ mode='recover'; goalK=formation(); }                  // low on HP: back off, regen
-    else if(seen&&!broHurt&&!wantCrate){ mode='fight'; }
+    else if(seen&&!broHurt&&!wantCrate&&(!SOLO||closeFoe||!sgNow)){ mode='fight'; }
     else{
       const box=nextCrate();
       if(box){
@@ -586,7 +596,7 @@
         if(box.open) mode='collect';
         else { mode='help'; st.help={w:d, until:FR()+900}; }
       }else if(SOLO){
-        const sg=soloGoal(); if(sg){ mode=sg.mode; goalK=sg.goalK; }
+        const sg=sgNow; if(sg){ mode=sg.mode; goalK=sg.goalK; }
       }else{
         const u=knowlUnlockGoal();
         if(u>=0){ mode='unlock'; goalK=u; }
@@ -801,6 +811,22 @@
     if((st.heat||0)>0.55&&st.ph!=='fly'&&coverHero()) return;
     if((st.mode==='fight'||st.mode==='shield')&&st.ph!=='fly'&&fight()) return;
     if(st.target&&st.ph!=='fly') ranged();
+    // solo: stuck on one spot with a plan to follow (a ledge the kerb hop cannot make): hop it like a player would, with a held jump and a double jump; after three tries that edge is dropped
+    if(SOLO&&st.path&&st.pi<st.path.length&&st.ph==='go'&&!st.beacon){
+      if(st.sx==null||Math.abs(bro.x-st.sx)>8||Math.abs(bro.y-st.sy)>40){ st.sx=bro.x; st.sy=bro.y; st.sT=FR(); st.un=null; }
+      else if(!st.un&&FR()-st.sT>90&&bro.og) st.un={t:0,n:st.unTry|0};
+      if(st.un){
+        const u=st.un, e=st.path[st.pi]; u.t++;
+        const dir=e?Math.sign(nodeX(e.to)-(bro.x+SW/2)):(st.holdDir||1);
+        if(dir>0) pad.d.right=true; else if(dir<0) pad.d.left=true;
+        if(u.t===1&&bro.og) pad.j.jump=true;
+        if(u.t<(u.n?30:18)) pad.d.jump=true;
+        if(u.t===(u.n?24:15)) pad.j.jump=true;
+        if(u.t>50){ st.un=null; st.sx=null; st.unTry=(st.unTry|0)+1; stats.unstick=(stats.unstick|0)+1;
+          if(st.unTry>=3){ st.unTry=0; const ed=e&&EC.get(e.from); if(ed){ const i=ed.indexOf(e); if(i>=0) ed.splice(i,1); } st.path=null; plan(); } }
+        return;
+      }
+    } else if(SOLO){ st.sx=null; st.un=null; }
     // the last few pixels to a seed or crystal: walk onto it itself (the cell centre of its node can be 20 px off), and hop for one above him
     if(SOLO&&st.mode==='gather'&&st.cur&&!st.cur.got&&bro.og&&st.ph!=='fly'){
       const k=st.cur, dx=k.x-(bro.x+SW/2), dy=(k.y)-(bro.y+FEET_OFF-40);
@@ -968,9 +994,9 @@
   { const _fg=window.drawFgLampGlow; window.drawFgLampGlow=function(){ const r=_fg?_fg.apply(this,arguments):undefined; try{ drawWorld(); }catch(e){} return r; }; }
   window.addEventListener('keydown',e=>{ if(e.code==='Digit9'&&e.shiftKey){ DBG=!DBG; try{ localStorage.setItem('mv2.aibro.dbg',DBG?'1':'0'); }catch(_e){} } });
 
-  window.MV_AIBRO={ _ver:()=>ver, prof:PROF, owns, live, step, stats, events, get bro(){ return bro; }, state:()=>({mode:st.mode, lives:st.lives, out:st.out, goal:st.goal, path:st.path?st.path.length:0, pi:st.pi, beacon:!!st.beacon, lostT:st.lostT|0}),
+  window.MV_AIBRO={ solo:SOLO, _ver:()=>ver, prof:PROF, owns, live, step, stats, events, get bro(){ return bro; }, state:()=>({mode:st.mode, lives:st.lives, out:st.out, goal:st.goal, path:st.path?st.path.length:0, pi:st.pi, beacon:!!st.beacon, lostT:st.lostT|0}),
     get dbg(){ return DBG; }, set dbg(v){ DBG=!!v; },
-    peek(){ const t=st.target, u=st.unlock; return { mode:st.mode, goal:st.goal, goalXY:st.goal>=0?[Math.round(nodeX(st.goal)),Math.round(nodeF(st.goal))]:null, bro:bro?[Math.round(bro.x),Math.round(bro.y),bro.og,Math.round(bro.hp)]:null, target:t?{x:Math.round(t.x),y:Math.round(t.y),w:t.w,h:t.h,kind:t.kind,hp:t.hp,boss:!!t._boss}:null, unlock:u?[Math.round(u.x),Math.round(u.y),u.kind]:null, path:st.path?st.path.length:null, edge:(st.path&&st.path[st.pi])?{k:st.path[st.pi].k,from:[Math.round(nodeX(st.path[st.pi].from)),Math.round(nodeF(st.path[st.pi].from))],to:[Math.round(nodeX(st.path[st.pi].to)),Math.round(nodeF(st.path[st.pi].to))]}:null, vx:bro?+bro.vx.toFixed(1):0, edgeT:st.edgeT, pi:st.pi, ph:st.ph, search:!!st.search, planFail:stats.planFail, gaveUp:stats.gaveUp|0, armed:[0,1,2,3].map(broOwns), item:bro?bro.item:null }; },
+    peek(){ const t=st.target, u=st.unlock; return { mode:st.mode, goal:st.goal, goalXY:st.goal>=0?[Math.round(nodeX(st.goal)),Math.round(nodeF(st.goal))]:null, bro:bro?[Math.round(bro.x),Math.round(bro.y),bro.og,Math.round(bro.hp)]:null, target:t?{x:Math.round(t.x),y:Math.round(t.y),w:t.w,h:t.h,kind:t.kind,hp:t.hp,boss:!!t._boss}:null, unlock:u?[Math.round(u.x),Math.round(u.y),u.kind]:null, path:st.path?st.path.length:null, edge:(st.path&&st.path[st.pi])?{k:st.path[st.pi].k,from:[Math.round(nodeX(st.path[st.pi].from)),Math.round(nodeF(st.path[st.pi].from))],to:[Math.round(nodeX(st.path[st.pi].to)),Math.round(nodeF(st.path[st.pi].to))]}:null, vx:bro?+bro.vx.toFixed(1):0, edgeT:st.edgeT, pi:st.pi, ph:st.ph, search:!!st.search, planFail:stats.planFail, gaveUp:stats.gaveUp|0, cur:st.cur?[st.cur.kind||'?',Math.round(st.cur.x),Math.round(st.cur.y),!!st.cur.got,!!st.cur._anchored]:null, skips:st.skip?st.skip.size:0, iso:bro?!!bro._hasIso:null, armed:[0,1,2,3].map(broOwns), item:bro?bro.item:null }; },
     nav:{ standable:(c,r)=>{ syncCache(); return standable(c,r); }, nodeAt:(x,f)=>{ syncCache(); return nodeAt(x,f,1); }, edges:k=>{ syncCache(); return edges(k); }, nodeX, nodeF,
       route(x0,f0,x1,f1,budget){ syncCache(); const a=nodeAt(x0,f0,2), b=nodeAt(x1,f1,3); if(a<0||b<0) return null; const s=new Search(a,b,nodeX(b),nodeF(b)); let n=0; while(!s.done&&n++<(budget||4000)) s.step(9999); return {found:!!s.found, exp:s.exp, path:s.path().map(e=>({k:e.k,x:nodeX(e.to),f:nodeF(e.to)}))}; } },
     // test hook: hit him like a foe shot would (P1's code path)

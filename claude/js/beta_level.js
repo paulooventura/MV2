@@ -2259,7 +2259,7 @@
       if(k.got||k._anchored||k._carried) continue;
       let who=null;
       if(knowlTouchesPlayer(k,p)) who=p;
-      else if(p2&&(!p2._aiBro||p2._b1Quest)&&knowlTouchesPlayer(k,p2)) who=p2;   // companion leaves gems; the solo sibling picks them up
+      else if(p2&&(!p2._aiBro||p2._b1Quest||(window.MV_AIBRO&&MV_AIBRO.solo))&&knowlTouchesPlayer(k,p2)) who=p2;   // companion leaves gems; the solo sibling picks them up; the SOLO brother (?aibro=solo) gathers them too, to open the arch alone
       if(who) collectDetachedKnowl(k, who);
     }
   }
