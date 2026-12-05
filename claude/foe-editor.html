@@ -1,0 +1,151 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>MV2 · Foe &amp; Item Editor</title>
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<style>
+:root{--sumi:#1b1612;--paper:#f3ead6;--card:#fbf5e9;--verm:#c8402c;--indigo:#2c3e6b;--celadon:#5f8f7a;--gold:#c9a24b;--mica:#8a7f70}
+*{box-sizing:border-box}
+body{margin:0;background:var(--paper);color:var(--sumi);font:13px/1.45 Georgia,'Times New Roman',serif}
+header{background:var(--sumi);color:#f3ead6;padding:12px 18px;display:flex;gap:14px;align-items:center;flex-wrap:wrap}
+header h1{margin:0;font-size:17px;letter-spacing:.06em}
+header .sub{font-size:11px;color:#bfae92}
+header a{color:#f3ead6;font-size:12px;margin-left:auto}
+main{max-width:1180px;margin:0 auto;padding:16px}
+h2{font-size:14px;letter-spacing:.1em;text-transform:uppercase;border-bottom:1.6px solid var(--sumi);padding-bottom:4px;margin:22px 0 10px}
+.note{font-size:12px;color:#4a433c;margin:0 0 10px}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(340px,1fr));gap:12px}
+.card{background:var(--card);border:1.6px solid var(--sumi);border-radius:3px;padding:12px}
+.card.dirty{border-color:var(--verm);box-shadow:3px 3px 0 var(--verm)}
+.card h3{margin:0 0 2px;font-size:15px}
+.card .meta{font-size:11px;color:var(--mica);margin-bottom:8px}
+.row{display:grid;grid-template-columns:90px 1fr 64px;gap:8px;align-items:center;margin:5px 0}
+.row label{font-size:11px;letter-spacing:.06em;text-transform:uppercase;color:#4a433c}
+.row input[type=range]{width:100%}
+.row input[type=number]{width:64px;padding:2px 4px;font:inherit;border:1px solid var(--sumi);background:#fff}
+.row .def{font-size:10px;color:var(--mica);grid-column:2 / 4}
+.prev{height:150px;border:1px dashed var(--mica);background:#efe4cb;margin:8px 0;position:relative;overflow:hidden}
+.prev canvas{width:100%;height:100%;display:block}
+.hits{font-size:11px;color:#4a433c;margin:6px 0 0;padding-left:16px}
+.hits li{margin:1px 0}
+button{font:inherit;border:1.6px solid var(--sumi);background:var(--card);padding:5px 12px;cursor:pointer;border-radius:2px}
+button:hover{background:#efe4cb}
+button.go{background:var(--verm);color:#fff;font-weight:bold}
+button.go:disabled{background:var(--mica);cursor:default}
+.bar{position:sticky;bottom:0;background:var(--sumi);color:#f3ead6;padding:10px 18px;display:flex;gap:12px;align-items:center;margin-top:22px}
+.bar #msg{font-size:12px;flex:1}
+table{border-collapse:collapse;width:100%;background:var(--card);border:1.6px solid var(--sumi)}
+th,td{padding:5px 8px;border-bottom:1px solid #d9ccb0;text-align:left;font-size:12px}
+th{font-size:10px;letter-spacing:.1em;text-transform:uppercase;color:var(--mica)}
+td input{width:70px;padding:2px 4px;font:inherit;border:1px solid var(--sumi)}
+td.sv{white-space:nowrap}
+.chg{color:var(--verm);font-weight:bold}
+</style>
+</head>
+<body>
+<header>
+  <h1>★ MV2 · FOE &amp; ITEM EDITOR</h1>
+  <span class="sub">energy · size · damage to our heroes · item weight</span>
+  <a href="mv2-hub.html">← Hub</a>
+</header>
+<main>
+  <h2>Foes</h2>
+  <p class="note">Change a number, press <b>Save foes</b>, and the next stage you start uses it (reload the game page). Energy and size apply when a foe is made; <b>Damage</b> is a percent of what that foe normally does to Mind and Venture (100 = as now, 0 = harmless, 200 = double). The box below each foe is drawn to scale next to a 32 px omni block and a hero.</p>
+  <div class="grid" id="foes"></div>
+
+  <h2>Items &amp; things — weight</h2>
+  <p class="note">How heavy each thing is (one unit ≈ a third of an omni cube). It sets how hard the magnet grips, how fast it flies when thrown, what it does when it hits and how Mind bounces. Each row saves by itself. These are the same weights the Art Board edits.</p>
+  <table id="wt"><thead><tr><th>Thing</th><th>Normal</th><th>Now</th><th></th></tr></thead><tbody></tbody></table>
+
+  <h2>Not editable here yet</h2>
+  <p class="note">Projectile speed, attack timing, hit boxes and the foes' own outlines. Hit boxes and outlines are on the <a href="art-board.html">Art Board</a>. Say which of the rest you want next.</p>
+</main>
+<div class="bar"><button class="go" id="save" disabled>Save foes</button><button id="revert">Undo changes</button><span id="msg">Loading…</span></div>
+
+<script src="js/foe_stats.js"></script>
+<script>
+const D=MV_FOESTATS.DEFAULTS, LIM=MV_FOESTATS.LIM;
+const HITS={
+ circle:['Blast when it pops: shove of 6–14 (closer = harder)','Its fragments: 12 each touch'],
+ tri:['Falling onto Mind: 8 plus its fall speed, heavier = more','Its fragments: 12 each touch'],
+ square:['Falling onto Mind: 8 plus its fall speed, heavier = more','Its fragments: 12 each touch'],
+ eye:['Laser beam: nearly the whole energy bar (max − 4)'],
+ cube:['(The cube is brought down by its 6 notch points; its energy only matters to the knife.)','Bubbles that touch Mind: 5','Shove when it rams: 6','Electric aura close by: 6','Electrified water zap: 22 / 18'],
+ boss:['Touching it: 16','Corona beams: 75 and 33','Bolts from its nodes: 12','Electric zap in water: 22 / 18']
+};
+const WT=[['omni','Omni block',3],['push','Push block',5],['pull','Pull block',5],['laser','Laser box',4],['seed','Seed',2.8],['crystal','Crystal',3.6],['circle','Circle (loose)',6],['square','Square (loose)',8],['flyer','Flyer',4],['object','Other object',3],['b_circle','Foe A circle',3],['b_tri','Foe B triangle',14],['b_square','Foe C square',19],['venture','Venture',7.6],['jack','Jack',1.5],['mind','Mind (all of him)',9.5]];
+let saved={}, cur={};   // saved = what is on disk, cur = what is on screen
+const $=s=>document.querySelector(s), msg=t=>{ $('#msg').textContent=t; };
+function val(k,f){ const c=cur[k]||{}; return c[f]!=null?c[f]:(f==='dmg'?100:D[k][f]); }
+function dirty(k){ return ['hp','w','h','dmg'].some(f=>val(k,f)!==(((saved[k]||{})[f]!=null)?saved[k][f]:(f==='dmg'?100:D[k][f]))); }
+function build(){
+  const g=$('#foes'); g.innerHTML='';
+  for(const k of Object.keys(D)){
+    const c=document.createElement('div'); c.className='card'; c.id='c-'+k;
+    c.innerHTML='<h3>'+D[k].name+'</h3><div class="meta">normal: energy '+D[k].hp+' · '+D[k].w+'×'+D[k].h+' px</div>'
+      +['hp','w','h','dmg'].map(f=>'<div class="row"><label>'+({hp:'Energy',w:'Width',h:'Height',dmg:'Damage %'})[f]+'</label><input type="range" data-k="'+k+'" data-f="'+f+'" min="'+LIM[f][0]+'" max="'+(f==='hp'?Math.max(400,D[k].hp*3):f==='dmg'?300:Math.max(200,D[k][f]*3))+'" value="'+val(k,f)+'"><input type="number" data-k="'+k+'" data-f="'+f+'" min="'+LIM[f][0]+'" max="'+LIM[f][1]+'" value="'+val(k,f)+'"></div>').join('')
+      +'<div class="prev"><canvas></canvas></div><ul class="hits">'+HITS[k].map(t=>'<li>'+t+'</li>').join('')+'</ul>'
+      +'<div style="margin-top:8px"><button data-reset="'+k+'">Back to normal</button></div>';
+    g.appendChild(c);
+  }
+  g.querySelectorAll('input').forEach(i=>i.addEventListener('input',e=>{
+    const k=i.dataset.k, f=i.dataset.f; let v=Number(i.value); if(!isFinite(v)) return;
+    v=Math.max(LIM[f][0],Math.min(LIM[f][1],Math.round(v)));
+    (cur[k]=cur[k]||{})[f]=v; sync(k);
+  }));
+  g.querySelectorAll('[data-reset]').forEach(b=>b.addEventListener('click',()=>{ cur[b.dataset.reset]={}; sync(b.dataset.reset); }));
+  Object.keys(D).forEach(sync);
+}
+function sync(k){
+  const c=$('#c-'+k); if(!c) return;
+  c.querySelectorAll('input').forEach(i=>{ const v=val(k,i.dataset.f); if(document.activeElement!==i||i.type==='range') i.value=v; if(i.type==='number'&&document.activeElement!==i) i.value=v; });
+  c.classList.toggle('dirty',dirty(k)); draw(k);
+  const n=Object.keys(D).filter(dirty).length; $('#save').disabled=!n; msg(n?n+' foe'+(n>1?'s':'')+' changed, not saved yet':'Nothing changed.');
+}
+function draw(k){
+  const cv=$('#c-'+k+' canvas'), r=cv.getBoundingClientRect(); cv.width=r.width*2; cv.height=r.height*2;
+  const x=cv.getContext('2d'); x.clearRect(0,0,cv.width,cv.height);
+  const w=val(k,'w'), h=val(k,'h'), nw=D[k].w, nh=D[k].h;
+  const sc=Math.min((cv.width*0.62)/Math.max(w,nw,100),(cv.height*0.82)/Math.max(h,nh,40)), gy=cv.height-14;
+  const ox=cv.width*0.62-w*sc/2;
+  x.strokeStyle='#8a7f70'; x.lineWidth=2; x.beginPath(); x.moveTo(0,gy); x.lineTo(cv.width,gy); x.stroke();
+  x.setLineDash([6,5]); x.strokeStyle='#8a7f70'; x.strokeRect(cv.width*0.62-nw*sc/2,gy-nh*sc,nw*sc,nh*sc); x.setLineDash([]);   // normal size
+  x.fillStyle='rgba(200,64,44,.28)'; x.strokeStyle='#c8402c'; x.lineWidth=3; x.fillRect(ox,gy-h*sc,w*sc,h*sc); x.strokeRect(ox,gy-h*sc,w*sc,h*sc);
+  x.fillStyle='#2c3e6b'; x.fillRect(14,gy-32*sc,32*sc,32*sc); x.fillStyle='#1b1612'; x.font=(11*2)+'px Georgia'; x.fillText('omni 32',14,gy-32*sc-6);   // 32 px block
+  x.fillStyle='#5f8f7a'; x.fillRect(14+32*sc+12,gy-40*sc,22*sc,40*sc); x.fillText('hero',14+32*sc+12,gy-40*sc-6);                              // rough hero size
+  x.fillStyle='#1b1612'; x.fillText(w+'×'+h,ox,gy-h*sc-8);
+}
+async function load(){
+  try{ const j=await (await fetch('assets/catalog/foe-stats.json?t='+Date.now())).json(); saved=MV_FOESTATS.clean(j.foes||{}); }catch(e){ saved={}; }
+  cur=JSON.parse(JSON.stringify(saved)); build();
+  await loadW();
+}
+$('#save').addEventListener('click',async()=>{
+  const out={}; for(const k of Object.keys(D)){ const o={}; for(const f of ['hp','w','h','dmg']){ const v=val(k,f), d=(f==='dmg'?100:D[k][f]); if(v!==d) o[f]=v; } if(Object.keys(o).length) out[k]=o; }
+  msg('Saving…');
+  try{ const r=await fetch('/api/foe-stats',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({foes:out})}); const j=await r.json();
+    if(j.ok){ saved=JSON.parse(JSON.stringify(out)); cur=JSON.parse(JSON.stringify(out)); Object.keys(D).forEach(sync); msg('Saved. '+j.msg+' Reload the game to see it.'); } else msg('Not saved: '+j.error);
+  }catch(e){ msg('Not saved: the tools server is not answering ('+e.message+')'); }
+});
+$('#revert').addEventListener('click',()=>{ cur=JSON.parse(JSON.stringify(saved)); build(); });
+
+// ── weights (same store as the Art Board) ──
+let W={};
+async function loadW(){
+  try{ W=await (await fetch('assets/catalog/weights.json?t='+Date.now())).json(); }catch(e){ W={}; }
+  const tb=$('#wt tbody'); tb.innerHTML='';
+  for(const [k,n,d] of WT){
+    const now=(W[k]&&W[k].w!=null)?W[k].w:d, tr=document.createElement('tr');
+    tr.innerHTML='<td>'+n+' <span style="color:#8a7f70">('+k+')</span></td><td>'+d+'</td><td><input type="number" step="0.1" min="0.1" max="200" value="'+now+'"></td><td class="sv"><button>Save</button> <button>Normal</button><span class="chg"></span></td>';
+    const inp=tr.querySelector('input'), [bs,br]=tr.querySelectorAll('button'), st=tr.querySelector('.chg');
+    const post=async b=>{ st.textContent=' …'; try{ const r=await fetch('/api/weight',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(b)}); const j=await r.json(); st.textContent=j.ok?' saved':' '+j.error; if(j.ok&&b.reset) inp.value=d; }catch(e){ st.textContent=' server not answering'; } };
+    bs.onclick=()=>post({key:k,w:Number(inp.value)}); br.onclick=()=>post({key:k,reset:true});
+    tb.appendChild(tr);
+  }
+}
+window.addEventListener('resize',()=>Object.keys(D).forEach(draw));
+load();
+</script>
+</body>
+</html>

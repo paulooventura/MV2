@@ -227,7 +227,7 @@
     if(e._ai==='circle') try{ sfxAt(c,'frag_fire'); }catch(_e){}
     // the blast itself shoves MIND
     const m=mindCenter(), d=Math.hypot(m.x-c.x,m.y-c.y)||1;
-    if(d<3*T&&_shutdownTimer<=0){ const k=1-d/(3*T); applyPlayerHit((m.x-c.x)/d*8*k,-4*k-1,Math.round(6+8*k)); }
+    if(d<3*T&&_shutdownTimer<=0){ const k=1-d/(3*T); applyPlayerHit((m.x-c.x)/d*8*k,-4*k-1,MV_FD(e._ai,Math.round(6+8*k))); }
     releaseRope(e);
     // Paulo (Oct 20): blowing up doesn't shut it down — it cools off for a
     // second (grey, steaming) and then carries on as before.
@@ -310,7 +310,7 @@
       if((f.hitCd||0)>0){ f.hitCd--; continue; }
       const h=playerCoreHB(p);
       if(!f.dud&&_shutdownTimer<=0&&(window.MV_SHAPES?MV_SHAPES.heroHitByCircle(p,f.x,f.y,5):ov(f.x-5,f.y-5,10,10,h.x,h.y,h.w,p.y+FEET_OFF-h.y))){   // hitshapes.js
-        applyPlayerHit((p.x+SW/2-f.x)*0.15,-3.2,12);
+        applyPlayerHit((p.x+SW/2-f.x)*0.15,-3.2,MV_FD(f.ai||'circle',12));
         if(circle) f.hitCd=18; else { B.frags.splice(i,1); continue; }
       }
       for(const e of ENEMS){
@@ -784,7 +784,7 @@
       const h=playerCoreHB(p);
       if(_shutdownTimer<=0&&(window.MV_SHAPES?MV_SHAPES.dropHits(e,ny,p):ov(e.x+6,ny+e.h-12,e.w-12,12,h.x,h.y,h.w,p.y+FEET_OFF-h.y))){   // hitshapes.js: its outline lands on his parts
         const m=B.weightOf?B.weightOf('enemy',e):6, massK=Math.max(0.35,Math.min(2.2,Math.sqrt(m/8)));
-        applyPlayerHit((p.x+SW/2-(e.x+e.w/2))*0.08,2,Math.max(1,Math.round((8+e.vy*1.1)*massK))); e.vy=-3;
+        applyPlayerHit((p.x+SW/2-(e.x+e.w/2))*0.08,2,MV_FD(e._ai,Math.max(1,Math.round((8+e.vy*1.1)*massK)))); e.vy=-3;
       }
       for(const o of ENEMS){ if(o===e||!o.alive||!o._betaEnemy) continue; if(window.MV_SHAPES?MV_SHAPES.dropHits(e,ny,o):ov(e.x+6,ny+e.h-12,e.w-12,12,o.x,o.y,o.w,o.h)){
         const m=B.weightOf?B.weightOf('enemy',e):6, massK=Math.max(0.35,Math.min(2.2,Math.sqrt(m/8)));

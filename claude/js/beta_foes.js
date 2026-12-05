@@ -96,8 +96,9 @@
   // hitshapes.js: a beam is a fat line against MIND's wheel, body, head and hands (half-width = old reach - his ~20 px radius)
   function segHit(x0,y0,x1,y1,thr){ if(window.MV_SHAPES&&p) return MV_SHAPES.heroHitBySeg(p,x0,y0,x1,y1,Math.max(3,thr-20)); const P=centre(); return segDist(P.x,P.y,x0,y0,x1,y1)<thr; }
   function segDist(px,py,x0,y0,x1,y1){ const dx=x1-x0, dy=y1-y0, L=dx*dx+dy*dy||1; const t=Math.max(0,Math.min(1,((px-x0)*dx+(py-y0)*dy)/L)); return Math.hypot(px-x0-dx*t,py-y0-dy*t); }
-  let hitCd=0;
+  let hitCd=0, curK='';   // curK = which foe's tick is running, so MV_FD can scale its damage (foe_stats.js)
   function hurtMind(kx,ky,dmg){
+    if(window.MV_FD&&curK&&!window._mvNoFD) dmg=MV_FD(curK,dmg);
     if(hitCd>0||(typeof _shutdownTimer!=='undefined'&&_shutdownTimer>0)||(p.inv>0)) return false;
     hitCd=40; if(typeof applyPlayerHit==='function') applyPlayerHit(kx,ky,dmg); return true;
   }
@@ -170,7 +171,7 @@
     Object.assign(e,{_ai:'boss', _betaEnemy:'boss', _foe:'boss', type:'b_boss', _boss:true, _noGrab:true, _iso:true,
       w:112, h:112, x:Math.round(cx-56), y:Math.round(cy-56), hp:360, mhp:360, og:false, _falling:false, vx:0, vy:0,
       rot:0, st:'rest', stT:0, pat:0, beams:null, bolts:[], awake:false, homeX:cx, homeY:cy});
-    return e;
+    return window.MV_FOESTATS?MV_FOESTATS.fit(e,'boss'):e;
   }
 
   // ── E: the eye ────────────────────────────────────────────────
@@ -237,6 +238,7 @@
     S('enemy_shut',0.45); S('laser',0.4);
   }
   function eyeTick(e){
+    curK='eye';
     depenetrate(e);                                       // T534: never stay buried in rock
     const gore=GORE(), c={x:e.x+e.w/2, y:e.y+e.h/2}, P=centre(), dx=P.x-c.x, dy=P.y-c.y, d=Math.hypot(dx,dy)||1;
     const sees=d<(gore?620:480)&&clearLine(c.x,c.y,P.x,P.y);
@@ -462,7 +464,7 @@
       }else if(b.stage===1){
         if(surf!=null) b.y=surf-1+Math.sin(b.t*0.12+b.ph)*1.1;
         else b.y+=Math.sin(b.t*0.1+b.ph)*0.2;
-        if(p&&(b.t%16)===0&&Math.hypot(p.x+SW/2-b.x,p.y+FEET_OFF-b.y-14)<28&&!B.hasIsolator){ try{ applyPlayerHit(b.x,b.y-6,5); }catch(er){} }
+        if(p&&(b.t%16)===0&&Math.hypot(p.x+SW/2-b.x,p.y+FEET_OFF-b.y-14)<28&&!B.hasIsolator){ try{ applyPlayerHit(b.x,b.y-6,MV_FD('cube',5)); }catch(er){} }
         if(--b.floatT<=0){ b.stage=2; b.vy=0.25; }
       }else if(b.stage===2){
         // spent: fall to the floor under it, in small steps so it cannot pass through
@@ -483,7 +485,7 @@
           if(Math.abs(fx-b.x)<16&&fy>=b.y-16&&fy<=b.y+8){
             b.hurtCd=36;
             const shove=Math.sign(fx-b.x)||(p.fc?-1:1);
-            try{ applyPlayerHit(shove*2.4,-2.4,6); }catch(er){}
+            try{ applyPlayerHit(shove*2.4,-2.4,MV_FD('cube',6)); }catch(er){}
           }
         }
         if(--b.floorT<=0){ F_PEL.splice(i,1); continue; }
@@ -515,6 +517,7 @@
   }
 
   function cubeTick(e){
+    curK='cube';
     // the drawn hexagon's radius (0.56*w) is wider than its box — pad the test
     // so the PIXELS, not just the box, stay clear of rock (and it can't cling to a wall)
     depenetrate(e,Math.max(0,e.w*0.07+Math.min(10,(e._lift||0)*0.5)));
@@ -554,7 +557,7 @@
     if(close&&wetF&&e.alive){
       const d2=Math.hypot(P.x-c.x,P.y-c.y), R=e.w*0.56;
       if(d2<R*2.4){
-        if(!B.hasIsolator&&typeof applyPlayerHit==='function'&&(fr&31)===0&&clearLine(c.x,c.y,P.x,P.y)) applyPlayerHit(P.x,P.y-8,6);
+        if(!B.hasIsolator&&typeof applyPlayerHit==='function'&&(fr&31)===0&&clearLine(c.x,c.y,P.x,P.y)) applyPlayerHit(P.x,P.y-8,MV_FD('cube',6));
         if((fr&63)===0&&B.boilAt) B.boilAt(c.x,c.y,0.2);
       }
       if(e._pelletT==null) e._pelletT=fr;
@@ -646,6 +649,7 @@
   }
   B.bossRest=bossRest;
   function bossTick(e){
+    curK='boss';
     if(!e.alive){ bossRest(e); return; }
     const c={x:e.x+e.w/2, y:e.y+e.h/2}, P=centre(), dx=P.x-c.x, d=Math.hypot(dx,P.y-c.y);
     const near=d<620, rage=bossRage(e);
@@ -718,6 +722,7 @@
   // T539: bolts are their own system - they keep flying and expire even when the boss
   // is asleep or dead. On a wall they ricochet a couple of times, then die like frags.
   function bossBoltTick(e){
+    curK='boss';
     if(!e||!e.bolts||!e.bolts.length) return;
     const P=centre();
     for(let i=e.bolts.length-1;i>=0;i--){
