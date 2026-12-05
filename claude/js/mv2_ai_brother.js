@@ -47,6 +47,9 @@
   const B=window.MV_BETA; if(!B) return;
   const Q=String(location.search||'');
   const OFF=/[?&]aibro=0/.test(Q);
+  // Paulo, 2026-12-05: "Full solo clear". He clears the stage on his own: arms himself from the crates, fights, frees and gathers the seeds and crystals (they open the arch), and hunts the boss. Opt-in for now: ?aibro=solo.
+  // OFF by default until scripts/probe-aibro-solo.mjs passes on every stage (build 5xx: it does not yet). Turn it on with ?aibro=solo or localStorage mv2.aibro.solo=1.
+  const SOLO=/[?&]aibro=solo/.test(Q)||(()=>{ try{ return localStorage.getItem('mv2.aibro.solo')==='1'; }catch(e){ return false; } })();
   let DBG=/[?&]aibro=dbg/.test(Q)||(()=>{ try{ return localStorage.getItem('mv2.aibro.dbg')==='1'; }catch(e){ return false; } })();
   const HW=17, BH=86, LIVES=3;
   const stats={spawns:0, reboots:0, rejoins:0, pops:0, deaths:0, hits:0, dmg:0, kills:0, knowls:0, unlocks:0, items:0, punches:0, shots:0, jumps:0, dodges:0, plans:0, planFail:0, maxExp:0, edgeSims:0, giveWay:0, helps:0, shields:0, bySrc:{}, deathBy:{}};
@@ -384,6 +387,7 @@
     const bc=ctr(bro); let best=null, bd=1e9;
     for(const d of ITEM_DROPS){
       if(!d||d.got||broOwns(d.item)) continue;
+      if(st.skip&&(st.skip.get(d)||0)>FR()) continue;   // a crate he could not get to: leave it for a while
       const loose=B.crateLoose?B.crateLoose(d):[];
       const dist=Math.hypot((d.x+(d.w||16)/2)-bc.x, (d.y+(d.h||16))-feetOf(bro));
       if(dist<bd){ bd=dist; best={d:d, open:loose.length>0}; }
@@ -489,7 +493,7 @@
     B.detachKnowl(k, away*0.28, -0.9);
     k._hintFr=FR(); st.hint=k; stats.unlocks++;
     st.unlock=null;
-    const back=nodeAt((bro.x+SW/2)-away*T()*1.35, feetOf(bro), 2);
+    const back=SOLO?-1:nodeAt((bro.x+SW/2)-away*T()*1.35, feetOf(bro), 2);
     if(back>=0){ st.goal=back; st.mode='follow'; plan(); }
     return true;
   }
@@ -565,11 +569,15 @@
     const seen=visibleFoe();
     st.target=seen||pickTarget();
     const broHurt=bro.hp<(bro.maxHp||100)*(st.heat>0.55?0.12:0.28);
+    const armed=!SOLO||[0,1,2,3].some(broOwns);
+    const closeFoe=seen&&Math.hypot(eC(seen).x-bc.x,eC(seen).y-bc.y)<230;
+    const wantCrate=SOLO&&!armed&&!closeFoe&&nextCrate();    // no item yet: the crate comes before the fight
     const nearHero=st.target&&Math.hypot(eC(st.target).x-pc.x, eC(st.target).y-pc.y)<240;
     let goalK=-1, mode='follow';
     if(water(bc.x,feetOf(bro)-50)&&!bro._hasIso){ mode='escape'; goalK=nearestDry(); }
     else if(st.heat>0.62&&nearHero){ mode='shield'; }
-    else if(seen&&!broHurt){ mode='fight'; }
+    else if(SOLO&&broHurt&&!closeFoe){ mode='recover'; goalK=formation(); }                  // low on HP: back off, regen
+    else if(seen&&!broHurt&&!wantCrate){ mode='fight'; }
     else{
       const box=nextCrate();
       if(box){
@@ -577,6 +585,8 @@
         goalK=nodeBelow(d.x+(d.w||16)/2, d.y+(d.h||16), 200);
         if(box.open) mode='collect';
         else { mode='help'; st.help={w:d, until:FR()+900}; }
+      }else if(SOLO){
+        const sg=soloGoal(); if(sg){ mode=sg.mode; goalK=sg.goalK; }
       }else{
         const u=knowlUnlockGoal();
         if(u>=0){ mode='unlock'; goalK=u; }
@@ -595,6 +605,7 @@
       if(goalK<0) goalK=nodeAt(c.x+side*80, st.target.y+st.target.h, 3);
     }
     if(goalK<0) goalK=formation();
+    if(SOLO) watchdog(mode,goalK);
     const gap=pc.x-bc.x;
     if(Math.abs(gap)<90&&Math.abs(pc.y-bc.y)<50&&Math.abs(p.vx||0)>3&&Math.sign(p.vx)===-Math.sign(gap||1)&&mode!=='fight'&&mode!=='shield'){ const k=nodeAt(bc.x+Math.sign(p.vx)*150,feetOf(bro),2); if(k>=0){ goalK=k; mode='giveway'; if(st.mode!=='giveway') stats.giveWay++; } }
     if(mode!=='help') st.help=null;
@@ -603,6 +614,45 @@
     if(goalK>=0&&goalK!==st.goal){ const old=st.goal; st.goal=goalK; if(old==null||old<0||Math.abs(KC(old)-KC(goalK))>1||KR(old)!==KR(goalK)) plan(); }
     if(dP<st.bestD-48){ st.bestD=dP; st.lostT=0; } else st.lostT=(st.lostT||0)+10;
     if(dP<500){ st.bestD=dP; st.lostT=0; }
+  }
+  // ── solo: what to do next when nothing is attacking him ──────────────────
+  // seeds and crystals first (they open the arch), then the boss, then the arch itself
+  function soloGoal(){
+    const bc=ctr(bro); st.skip=st.skip||new Map();
+    const list=knowls(); let best=null, bd=1e9;
+    if(list) for(const k of list){
+      if(!k||k.got||k._carried||(st.skip.get(k)||0)>FR()) continue;
+      if(k.kind==='echo'&&!(B.echoNeed>0)) continue;
+      const d=Math.hypot(k.x-bc.x,k.y-feetOf(bro))+(k._anchored?60:0); if(d<bd){ bd=d; best=k; }
+    }
+    if(best){
+      st.cur=best;
+      if(best._anchored){
+        const side=Math.sign(bc.x-best.x)||1, spot=nodeAt(best.x+side*(T()*0.9), best.y+24, 2);
+        if(spot<0){ st.skip.set(best,FR()+3600); return null; }
+        st.unlock=best; return {mode:'unlock', goalK:spot};
+      }
+      const k=nodeBelow(best.x,best.y-6,260); if(k<0){ st.skip.set(best,FR()+1800); return null; }
+      return {mode:'gather', goalK:k};
+    }
+    // the boss (1.3): go and find it
+    if(B.need&&B.need.boss&&!B.bossDown){
+      let bs=null, bsd=1e9; if(typeof ENEMS!=='undefined') for(const e of ENEMS){ if(!e||!e.alive||!e._boss) continue; const c=eC(e), d=Math.hypot(c.x-bc.x,c.y-bc.y); if(d<bsd){ bsd=d; bs=e; } }
+      if(bs){ st.cur=bs; const c=eC(bs), side=Math.sign(bc.x-c.x)||1; let k=nodeBelow(c.x+side*(bs.w/2+220), bs.y, 360); if(k<0) k=nodeAt(c.x+side*200, bs.y+bs.h, 4); if(k>=0) return {mode:'hunt', goalK:k}; }
+    }
+    if(B.gate&&B.open) return {mode:'quest', goalK:nodeBelow(B.gate.x+B.gate.w*0.5, B.gate.y+B.gate.h, 280)};
+    return null;
+  }
+  // a goal that does not get closer for 20 s is dropped for a minute, so he tries the next thing instead of pacing at a wall
+  function watchdog(mode,goalK){
+    if(goalK==null||goalK<0||mode==='follow'||mode==='fight'||mode==='shield'||mode==='quest'){ st.gwK=null; return; }
+    const d=Math.hypot(nodeX(goalK)-(bro.x+SW/2), nodeF(goalK)-feetOf(bro));
+    if(st.gwK!==goalK){ st.gwK=goalK; st.gwBest=d; st.gwT=FR(); return; }
+    if(d<st.gwBest-60){ st.gwBest=d; st.gwT=FR(); return; }
+    if(FR()-st.gwT>720){
+      st.skip=st.skip||new Map(); if(st.cur) st.skip.set(st.cur,FR()+3600); if(st.help&&st.help.w) st.skip.set(st.help.w,FR()+3600);
+      st.gwK=null; st.goal=-1; st.path=null; st.search=null; stats.gaveUp=(stats.gaveUp|0)+1;
+    }
   }
   function nearestDry(){ const t=T(), c0=Math.floor((bro.x+SW/2)/t), r0=Math.round(feetOf(bro)/t);
     for(let rad=1;rad<20;rad++) for(let dc=-rad;dc<=rad;dc++) for(let dr=-rad;dr<=rad;dr++){ if(Math.max(Math.abs(dc),Math.abs(dr))!==rad) continue; if(standable(c0+dc,r0+dr)) return K(c0+dc,r0+dr); } return -1; }
@@ -619,12 +669,14 @@
   }
 
   // ── execution: the pad replays the plan ──────────────────────────────
-  function steerTo(tx,soft){
+  function steerTo(tx,soft,tight){
     const dx=tx-(bro.x+SW/2), adx=Math.abs(dx);
     // Close enough, and already slow: stand. A tight velocity chase shimmies left and right.
-    if(adx<16&&Math.abs(bro.vx||0)<1.35){ st.flipN=0; return adx; }
+    // `tight` (the take-off spot of a jump): an 8 px dead zone, and a small steady push to get into it, so the stop 15 px short of the edge (and a jump that never starts) cannot happen.
+    if(adx<(tight&&SOLO?8:16)&&Math.abs(bro.vx||0)<(tight&&SOLO?1.1:1.35)){ st.flipN=0; return adx; }
     const gain=soft||adx<72?0.07:0.15;
-    const want=Math.max(-VMAX(),Math.min(VMAX(),dx*gain));
+    let want=Math.max(-VMAX(),Math.min(VMAX(),dx*gain));
+    if(tight&&SOLO&&adx>=8&&Math.abs(want)<1.8) want=Math.sign(dx)*1.8;
     let dir=0;
     if(bro.vx<want-1.05) dir=1; else if(bro.vx>want+1.05) dir=-1;
     if(dir&&st.holdDir&&dir!==st.holdDir){
@@ -638,17 +690,18 @@
   function runPath(){
     const P=st.path; if(!P||st.pi>=P.length){ return false; }
     const e=P[st.pi]; st.edgeT=(st.edgeT||0)+1;
-    if(st.edgeT>300){ const ed=EC.get(e.from); if(ed){ const i=ed.indexOf(e); if(i>=0) ed.splice(i,1); } st.path=null; plan(); return false; }   // that edge didn't work out here: drop it, plan again
+    if(SOLO&&bro.og&&st.ph==='go'&&st.edgeT>20&&Math.abs(feetOf(bro)-nodeF(e.from))>46&&Math.abs(feetOf(bro)-nodeF(e.to))>46){ st.path=null; plan(); return false; }   // he is not where the plan thinks he is (a fall, a shove): plan again from here
+    if(st.edgeT>(SOLO?160:300)){ const ed=EC.get(e.from); if(ed){ const i=ed.indexOf(e); if(i>=0) ed.splice(i,1); } st.path=null; plan(); return false; }   // that edge didn't work out here: drop it, plan again
     if(e.k==='w'){
       if(!bro.og&&st.ph!=='fly'){ return true; }
-      const d=steerTo(nodeX(e.to)); if(Math.abs(nodeX(e.to)-nodeX(e.from))>0&&d<12){ st.pi++; st.edgeT=0; }
+      const d=steerTo(nodeX(e.to)); if(Math.abs(nodeX(e.to)-nodeX(e.from))>0&&d<(SOLO?17:12)){ st.pi++; st.edgeT=0; }   // (17: steerTo stands still inside 16 px, so a tighter test could never be met)
       if(pad.d.right||pad.d.left){ if(e.to!==e.from&&KR(e.to)<KR(e.from)&&d<40) {} }
       return true;
     }
     if(st.ph==='go'){
       if(!bro.og) return true;
-      const d=steerTo(nodeX(e.from),true);
-      if(d<5&&Math.abs(bro.vx)<0.8){ st.ph='fly'; st.ff=0; st.ss={djF:-1,og:true,vy:0}; stats.jumps++; }
+      const d=steerTo(nodeX(e.from),true,true);
+      if(d<(SOLO?9:5)&&Math.abs(bro.vx)<(SOLO?1.1:0.8)){ st.ph='fly'; st.ff=0; st.aired=false; st.ss={djF:-1,og:true,vy:0}; stats.jumps++; }
       else return true;
     }
     if(st.ph==='fly'){
@@ -656,7 +709,9 @@
       const I=scriptInput(e.s,st.ff,st.ss); st.ff++;
       if(I.dir>0) pad.d.right=true; else if(I.dir<0) pad.d.left=true;
       if(I.press) pad.j.jump=true; if(I.up) pad.d.jump=true;
-      if(st.ff>4&&bro.og){ const at=nodeAt(bro.x+SW/2,feetOf(bro),1); st.pi++; st.ph='go'; st.edgeT=0; if(at!==e.to){ plan(); } }
+      if(!bro.og) st.aired=true;
+      // a walk-off edge needs time to reach the lip; a jump that never leaves the ground is given up on after 12 frames
+      if(st.ff>4&&bro.og&&(!SOLO||st.aired||st.ff>(e.s&&e.s.hold>0?12:90))){ const at=nodeAt(bro.x+SW/2,feetOf(bro),1); st.pi++; st.ph='go'; st.edgeT=0; if(at!==e.to){ plan(); } }
       return true;
     }
     return false;
@@ -670,7 +725,7 @@
     const hasTrs=bro.item===0||broOwns(0);
     const ranged=big||hasTrs&&(bro.itemStamina==null||bro.itemStamina>8)&&clear(bc.x,bc.y,c.x,c.y);
     const keep=big?e.w/2+200:170;
-    const side=Math.sign(-dx)||1, stand=c.x+side*(ranged?Math.max(keep,Math.min(keep+60,Math.abs(dx))):e.w/2+AIM_LEN+8);
+    const side=Math.sign(-dx)||1, stand=c.x+side*(ranged?Math.max(keep,Math.min(keep+60,Math.abs(dx))):e.w/2+AIM_LEN+(SOLO?-4:8));   // (-4: steerTo stops within 16 px, so he has to aim to arrive a little inside punch reach)
     // only on flat ground on its own floor: kerbs, ledges and walls between go to the planner
     const t=T(), r=Math.round(feetOf(bro)/t), k=nodeAt(stand,feetOf(bro),0); if(k<0||KR(k)!==r) return false;
     for(let x=Math.min(bc.x,stand);x<=Math.max(bc.x,stand);x+=t/2){ const cc=Math.floor(x/t); if(!isFloor(cell(cc,r))||isSolid(cell(cc,r-1))||isSolid(cell(cc,r-2))||isSolid(cell(cc,r-3))) return false; }
@@ -683,10 +738,11 @@
       st.noKerb=true; return true;
     }
     st.noKerb=true;
-    const ax=Math.sign(dx), ay=Math.abs(dy)>Math.abs(dx)*0.6?Math.sign(dy):0;
-    const fx=bc.x+(ax/(Math.hypot(ax,ay)||1))*AIM_LEN, fy=bro.y+20+(ay/(Math.hypot(ax,ay)||1))*AIM_LEN;
+    const ax=Math.sign(dx); let ay=Math.abs(dy)>Math.abs(dx)*0.6?Math.sign(dy):0;
     const hb=typeof _enemyItemHB==='function'?_enemyItemHB(e):e;
-    const reach=fx>hb.x-14&&fx<hb.x+hb.w+14&&fy>hb.y-14&&fy<hb.y+hb.h+14;
+    const aimHit=(a)=>{ const n=Math.hypot(ax,a)||1, fx=bc.x+(ax/n)*AIM_LEN, fy=bro.y+20+(a/n)*AIM_LEN; return fx>hb.x-14&&fx<hb.x+hb.w+14&&fy>hb.y-14&&fy<hb.y+hb.h+14; };
+    let reach=aimHit(ay);
+    if(!reach&&SOLO) for(const a2 of [1,-1,0]) if(a2!==ay&&aimHit(a2)){ ay=a2; reach=true; break; }   // a short foe at his feet: punch down at it (or up at one above)
     const punchEvery=Math.max(8, 16-Math.round((st.heat||0)*8));
     if(reach&&(FR()-(st.lastPunch||-99))>=punchEvery){ pad.j.punch=true; st.lastPunch=FR(); stats.punches++;
       pad.d.right=ax>0; pad.d.left=ax<0; pad.d.up=ay<0; pad.d.down=ay>0; }
@@ -745,6 +801,15 @@
     if((st.heat||0)>0.55&&st.ph!=='fly'&&coverHero()) return;
     if((st.mode==='fight'||st.mode==='shield')&&st.ph!=='fly'&&fight()) return;
     if(st.target&&st.ph!=='fly') ranged();
+    // the last few pixels to a seed or crystal: walk onto it itself (the cell centre of its node can be 20 px off), and hop for one above him
+    if(SOLO&&st.mode==='gather'&&st.cur&&!st.cur.got&&bro.og&&st.ph!=='fly'){
+      const k=st.cur, dx=k.x-(bro.x+SW/2), dy=(k.y)-(bro.y+FEET_OFF-40);
+      if(Math.abs(dx)<110&&Math.abs(dy)<90){
+        if(Math.abs(dx)>5){ const want=Math.sign(dx)*Math.min(3,Math.max(1.6,Math.abs(dx)*0.06)); if(Math.abs(bro.vx||0)<Math.abs(want)||Math.sign(bro.vx||0)!==Math.sign(dx)){ if(dx>0) pad.d.right=true; else pad.d.left=true; } }
+        if(dy<-30&&Math.abs(dx)<40) { pad.j.jump=true; pad.d.jump=true; }
+        st.noKerb=false; kerb(); return;
+      }
+    }
     const going=runPath();
     if(st.mode==='unlock') freeKnowl();
     if(st.mode==='qknowl') takeQuestKnowl();
@@ -905,6 +970,7 @@
 
   window.MV_AIBRO={ _ver:()=>ver, prof:PROF, owns, live, step, stats, events, get bro(){ return bro; }, state:()=>({mode:st.mode, lives:st.lives, out:st.out, goal:st.goal, path:st.path?st.path.length:0, pi:st.pi, beacon:!!st.beacon, lostT:st.lostT|0}),
     get dbg(){ return DBG; }, set dbg(v){ DBG=!!v; },
+    peek(){ const t=st.target, u=st.unlock; return { mode:st.mode, goal:st.goal, goalXY:st.goal>=0?[Math.round(nodeX(st.goal)),Math.round(nodeF(st.goal))]:null, bro:bro?[Math.round(bro.x),Math.round(bro.y),bro.og,Math.round(bro.hp)]:null, target:t?{x:Math.round(t.x),y:Math.round(t.y),w:t.w,h:t.h,kind:t.kind,hp:t.hp,boss:!!t._boss}:null, unlock:u?[Math.round(u.x),Math.round(u.y),u.kind]:null, path:st.path?st.path.length:null, edge:(st.path&&st.path[st.pi])?{k:st.path[st.pi].k,from:[Math.round(nodeX(st.path[st.pi].from)),Math.round(nodeF(st.path[st.pi].from))],to:[Math.round(nodeX(st.path[st.pi].to)),Math.round(nodeF(st.path[st.pi].to))]}:null, vx:bro?+bro.vx.toFixed(1):0, edgeT:st.edgeT, pi:st.pi, ph:st.ph, search:!!st.search, planFail:stats.planFail, gaveUp:stats.gaveUp|0, armed:[0,1,2,3].map(broOwns), item:bro?bro.item:null }; },
     nav:{ standable:(c,r)=>{ syncCache(); return standable(c,r); }, nodeAt:(x,f)=>{ syncCache(); return nodeAt(x,f,1); }, edges:k=>{ syncCache(); return edges(k); }, nodeX, nodeF,
       route(x0,f0,x1,f1,budget){ syncCache(); const a=nodeAt(x0,f0,2), b=nodeAt(x1,f1,3); if(a<0||b<0) return null; const s=new Search(a,b,nodeX(b),nodeF(b)); let n=0; while(!s.done&&n++<(budget||4000)) s.step(9999); return {found:!!s.found, exp:s.exp, path:s.path().map(e=>({k:e.k,x:nodeX(e.to),f:nodeF(e.to)}))}; } },
     // test hook: hit him like a foe shot would (P1's code path)
