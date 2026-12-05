@@ -837,6 +837,9 @@
       const legacy=[]; try{ for(const v of [typeof _gameAudioEl!=='undefined'?_gameAudioEl:null, typeof _storyAudioEl!=='undefined'?_storyAudioEl:null, typeof _openingAudioEl!=='undefined'?_openingAudioEl:null]) if(v) legacy.push(v); if(typeof _mp3Pool!=='undefined'&&_mp3Pool) for(const k in _mp3Pool) if(_mp3Pool[k]&&legacy.indexOf(_mp3Pool[k])<0) legacy.push(_mp3Pool[k]); }catch(e){}
       if(inStage){
         const keep=current&&els[current];
+        if(keep&&keep.paused&&vol()>0&&!keep.muted){
+          try{ const pr=keep.play(); if(pr&&pr.catch) pr.catch(()=>{}); }catch(e){}
+        }
         for(const k in els){ const a=els[k]; if(!a||a===keep||(duoOn&&a._mix!=null)) continue; if(live(a)){ try{ a.pause(); }catch(e){} guardN++; } }
         if(keep) for(const a of legacy) if(a!==keep&&live(a)){ try{ a.pause(); }catch(e){} guardN++; }
         const L=window.MV_LIFT; if(liftBed&&live(liftBed)&&!(L&&Math.abs(L.pull||0)>=0.02&&!L.inside)){ liftBed.volume=0; liftBed.muted=true; guardN++; }

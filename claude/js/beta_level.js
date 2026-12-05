@@ -133,6 +133,7 @@
       rope:!!(_mapRopePickup&&_mapRopePickup.got),
       iso:!!(B.isoPickup&&B.isoPickup.got), isoRe:B.isoPickup?(B.isoPickup.re||0):0,
       met:!!(B.laitu&&B.laitu.met), opened:!!(B.laitu&&B.laitu.opened),
+      chill:!!B.houseChill, quest:!!B.b1Quest,
       cleared:!!B.cleared, stats:Object.assign({},B.stats)
     };
   }
@@ -148,6 +149,8 @@
       if(B.isoPickup&&sv.iso&&sv.isoRe>0){ B.isoPickup.got=true; B.isoPickup.re=sv.isoRe; }
       if(B.laitu&&sv.met) B.laitu.met=true;
       if(B.laitu&&sv.opened){ B.laitu.opened=true; B.laitu.met=true; }
+      if(sv.quest) B.b1Quest=true;
+      else if(sv.chill){ B.houseChill=true; try{ if(window.MV_SIBLING) MV_SIBLING.on=false; }catch(e){} }
       B.cleared=sv.cleared; B.stats=Object.assign(B.stats,sv.stats);
       if(gateReady()) B.open=true;
       if(B.tier>0&&B.echoNeed>0&&!B.open){                // the town has changed since you left
@@ -165,10 +168,10 @@
     if(sv||opts.atGate){ _zoneCardT=Math.min(_zoneCardT,120); if(typeof _uiToastFr!=='undefined') _uiToastFr=0; }
     // A new story on 1.1: wake in the hallway under the living room, just right of its left door.
     if(!opts.atGate&&B.stageId==='1.1'&&B.storySlot!=null&&B.laitu&&!B.laitu.opened&&p){
-      const feet=38*T, cx=14*T+16;
-      p.x=cx-(typeof SW!=='undefined'?SW:48)/2; p.y=feet-(typeof FEET_OFF!=='undefined'?FEET_OFF:70); p.vx=0; p.vy=0; p.og=true; p.fc=true;
+      const cx=24*T+16, feet=openFloor(cx);
+      p.x=cx-(typeof SW!=='undefined'?SW:48)/2; p.y=feet-(typeof FEET_OFF!=='undefined'?FEET_OFF:88); p.vx=0; p.vy=0; p.og=true; p.fc=true;
       B.safe={x:p.x,y:p.y};
-      B.laitu.x=cx+86; B.laitu.feet=feet; B.laitu.face=-1; B.laitu.moving=false; B.laitu.stepT=0;
+      B.laitu.x=cx+86; B.laitu.feet=openFloor(B.laitu.x); B.laitu.face=-1; B.laitu.moving=false; B.laitu.stepT=0;
       if(typeof _snapCameraToPlayer==='function') try{ _snapCameraToPlayer(p); }catch(e){}
     }
   }
@@ -2496,6 +2499,7 @@
       B.talking=L.talkT>0;
       if(window.MV_BETA_AUDIO&&MV_BETA_AUDIO.talk) MV_BETA_AUDIO.talk(B.talking);
     }else if(!L||!L.route) B.talking=false;
+    if(L) plantLaitu(L);
     b1PunchWatch();
   };
 
@@ -3369,6 +3373,29 @@
   const INTRO_NO=[
     "OK, SORRY TO HEAR THAT. I HOPE YOU CAN GATHER COURAGE TO HELP YOUR FAMILY!",
     "I'LL BE AT MY HOUSE IF YOU CHANGE YOUR MIND. I MIGHT BE ABLE TO HELP!"];
+  function bodyInGround(x, feet){
+    if(typeof gridWorldSolid!=='function') return false;
+    for(let dy=18; dy<=96; dy+=14) if(gridWorldSolid(x, feet-dy)) return true;
+    return false;
+  }
+  function openFloor(x){
+    const from=34*T+8;
+    const y=typeof gridFloorBelow==='function'?gridFloorBelow(x, from, 8*T):null;
+    return y!=null?y:38*T;
+  }
+  function plantLaitu(L){
+    if(!L) return;
+    let feet=L.feet;
+    if(bodyInGround(L.x, feet)){
+      const up=typeof gridStandY==='function'?gridStandY(L.x, feet-80, {maxUp:40, maxDrop:200}):null;
+      if(up!=null&&!bodyInGround(L.x, up)) feet=up;
+      else feet=openFloor(L.x);
+    }
+    if(bodyInGround(L.x, feet)){
+      for(let up=8; up<=280; up+=8){ if(!bodyInGround(L.x, feet-up)){ feet=feet-up; break; } }
+    }
+    L.feet=feet;
+  }
   function laituGoHome(L){
     // Hallway floor (row 38), up through the hole into the living room, out our door, up the hill, into his.
     L.route=[
@@ -3399,9 +3426,10 @@
       return;
     }
     if(typeof gridStandY==='function'){
-      const gy=gridStandY(L.x, L.feet+6, {maxUp:28, maxDrop:36});
-      if(gy!=null) L.feet+=(gy-L.feet)*0.45;
+      const gy=gridStandY(L.x, L.feet, {maxUp:16, maxDrop:8});
+      if(gy!=null&&!bodyInGround(L.x, gy)) L.feet+=(gy-L.feet)*0.45;
     }
+    plantLaitu(L);
     if(ad<8&&Math.abs(L.feet-job.y)<48){
       if(job.close&&D&&D.nudge) D.nudge(job.close,false);
       if(job.done){ L.route=null; L.moving=false; L.x=job.x; L.pause=40; L.mn=Math.min(L.mn,L.x-70); L.mx=Math.max(L.mx,L.x+70); B.talking=false;
@@ -3444,7 +3472,11 @@
       }else{
         I.line++; I.ch=0;
         if(I.line>=I.lines.length){
-          B.intro=null; B.talking=false; laituGoHome(L);
+          B.intro=null; B.talking=false;
+          if(!B.b1Quest&&!(typeof _playerCount!=='undefined'&&_playerCount===2)&&!(window.MV_SIBLING&&MV_SIBLING.on)){
+            B.houseChill=true;
+          }
+          laituGoHome(L);
           try{ if(window.MV_BETA_AUDIO&&MV_BETA_AUDIO.talk) MV_BETA_AUDIO.talk(false); }catch(e){}
           return false;
         }

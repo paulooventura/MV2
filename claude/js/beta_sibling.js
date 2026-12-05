@@ -1184,7 +1184,9 @@
     try{ swapTick(); }catch(e){}
     const r=_upd.apply(this,arguments);
     try{
-      if(!B.on||!labOk()){ S=null; npc=null; return r; }
+      if(!B.on){ S=null; npc=null; return r; }
+      if(B.houseChill&&!(typeof _playerCount!=='undefined'&&_playerCount===2)){ S=null; if(active2()) npcTick(); return r; }
+      if(!labOk()){ S=null; npc=null; return r; }
       if(!on){ S=null; if(B.b1Quest){ npc=null; return r; } if(active2()) npcTick(); return r; }
       npc=null;
       if(!active()) return r;
@@ -1212,7 +1214,7 @@
   const _hud=window.drawLdtkLabHud;
   window.drawLdtkLabHud=function(){
     const r=_hud.apply(this,arguments);
-    const who=S&&active()?S:(npc&&!on&&active2()?npc.s:null);
+    const who=S&&active()?S:(npc&&active2()&&(B.houseChill||!on)?npc.s:null);
     if(!who||offScreen(who.x,who.y,160)) return r;   // (perf) off camera: nothing to draw
     try{
       // the bolts

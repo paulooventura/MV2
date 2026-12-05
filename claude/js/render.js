@@ -1484,7 +1484,7 @@ function grooveClock(){
 }
 // One intensity curve for every dancer: calm tracks stay restrained, GORE metal
 // and boss tracks get noticeably exaggerated. GORE gets the biggest push.
-function _grooveAmp(gc,gore){ return (0.55+0.9*gc.energy)*(gore?1.25:1); }
+function _grooveAmp(gc,gore){ return (5.2+8.5*Math.max(0,Math.min(1,gc.energy)))*(gore?1.35:1); }
 // Reduced motion: the SAME audio clock, but a much smaller movement budget.
 // (The world-cadence pulse already holds steady with this same _cadReduce flag.)
 function _grooveMotionScale(){ return _cadReduce?0.22:1; }
@@ -1685,7 +1685,7 @@ function drawCharacter(){
   // drives pupilX/pupilY + the arm aim, NOT these transforms — so the two coexist.
   // While that deliberate routine plays we just ease the bounce down so its poses
   // stay legible (the head/hat/arm/wheel motion keeps the same beat-lock).
-  let groove=Math.max(0,Math.min(1,(p._idleT-120)/45));
+  let groove=Math.max(0,Math.min(1,(p._idleT-30)/20));
   if(p._idling) groove*=0.6;
   let gDX=0, gDY=0, gHead=0, gHeadX=0, gArmX=0, gArmY=0, gWheel=0;
   if(groove>0){

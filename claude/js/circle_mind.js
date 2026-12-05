@@ -44,7 +44,7 @@
   }
   // Foe A's own voice. A rubber ball: short, round, and not the other foes' cries.
   function ballAc(){
-    try{ const a=typeof ga==='function'?ga():null; return a&&a.state==='running'?a:null; }catch(err){ return null; }
+    try{ const a=typeof ga==='function'?ga():null; if(!a||a.state==='closed') return null; if(a.state!=='running'){ try{ a.resume(); }catch(err){} } return a; }catch(err){ return null; }
   }
   function ballBus(a,e,g0){
     const g=a.createGain();
@@ -75,18 +75,18 @@
     if((e._bv[kind]||0)>now) return;
     e._bv[kind]=now+gap;
     const p=power||1;
-    if(kind==='hit') ballNote(e,640,210,0.14,0.22,'triangle');
-    else if(kind==='laugh'){ ballNote(e,620,760,0.08,0.16,'sine'); ballNote(e,880,1040,0.09,0.14,'sine'); }
-    else if(kind==='scare') ballNote(e,420,980,0.11,0.18,'sine');
-    else if(kind==='see') ballNote(e,360,640,0.16,0.16,'sine');
-    else if(kind==='phase') ballNote(e,p>2?240:340,p>2?140:220,0.2,0.2,'triangle');
-    else if(kind==='bonk') ballNote(e,180,90,0.1,0.24,'sine');
-    else if(kind==='bounce') ballNote(e,160+Math.min(220,p*16),90,0.05,0.16,'sine');
-    else if(kind==='knock') ballNote(e,150,70,0.09,0.2,'triangle');
-    else if(kind==='fall') ballNote(e,720,140,0.48,0.18,'sine');
-    else if(kind==='down') ballNote(e,480,80,0.36,0.22,'triangle');
-    else if(kind==='shot') ballNote(e,920,380,0.07,0.14,'square');
-    else if(kind==='live') ballNote(e,260,720,0.22,0.2,'sine');
+    if(kind==='hit') ballNote(e,640,210,0.14,0.36,'triangle');
+    else if(kind==='laugh'){ ballNote(e,620,760,0.08,0.28,'sine'); ballNote(e,880,1040,0.09,0.24,'sine'); }
+    else if(kind==='scare') ballNote(e,420,980,0.11,0.30,'sine');
+    else if(kind==='see') ballNote(e,360,640,0.16,0.26,'sine');
+    else if(kind==='phase') ballNote(e,p>2?240:340,p>2?140:220,0.2,0.32,'triangle');
+    else if(kind==='bonk') ballNote(e,180,90,0.1,0.38,'sine');
+    else if(kind==='bounce') ballNote(e,160+Math.min(220,p*16),90,0.05,0.26,'sine');
+    else if(kind==='knock') ballNote(e,150,70,0.09,0.32,'triangle');
+    else if(kind==='fall') ballNote(e,720,140,0.48,0.30,'sine');
+    else if(kind==='down') ballNote(e,480,80,0.36,0.36,'triangle');
+    else if(kind==='shot') ballNote(e,920,380,0.07,0.24,'square');
+    else if(kind==='live') ballNote(e,260,720,0.22,0.32,'sine');
   }
   function adoptCircle(e){
     if(!e||e._ai==='circle') return;

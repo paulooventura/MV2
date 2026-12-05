@@ -1615,23 +1615,23 @@
     const b=VOICE[e._ai||e._foe]||VOICE.circle, m=foeMood();
     return {f:b.f*(m==='gore'?0.82:m==='cute'?1.22:1), type:m==='gore'?'sawtooth':m==='cute'?'sine':b.type, mood:m};
   }
-  function foeAc(){ try{ const a=typeof ga==='function'?ga():null; return a&&a.state==='running'?a:null; }catch(_e){ return null; } }
+  function foeAc(){ try{ const a=typeof ga==='function'?ga():null; if(!a||a.state==='closed') return null; if(a.state!=='running'){ try{ a.resume(); }catch(_e){} } return a; }catch(_e){ return null; } }
   function foeOut(a,e,g0){ const g=a.createGain(); let k=1; try{ const m=mindCenter(), c=center(e), d=Math.hypot(m.x-c.x,m.y-c.y); k=Math.max(0.15,1-d/900); }catch(_e){}
     g.gain.value=g0*k*((typeof OPT!=='undefined'&&OPT.sfxVol!=null)?OPT.sfxVol:1); g.connect(a.destination); return g; }
   function cry(e){
-    const a=foeAc(); if(!a) return; const v=foeVoice(e), t=a.currentTime, o=a.createOscillator(), g=a.createGain(), out=foeOut(a,e,0.22);
+    const a=foeAc(); if(!a) return; const v=foeVoice(e), t=a.currentTime, o=a.createOscillator(), g=a.createGain(), out=foeOut(a,e,0.36);
     o.type=v.type; o.frequency.setValueAtTime(v.f*1.4,t); o.frequency.exponentialRampToValueAtTime(v.f*0.7,t+0.16);
     if(v.type==='sawtooth'){ const lfo=a.createOscillator(), lg=a.createGain(); lfo.frequency.value=38; lg.gain.value=v.f*0.3; lfo.connect(lg); lg.connect(o.frequency); lfo.start(t); lfo.stop(t+0.2); }
     g.gain.setValueAtTime(0.0001,t); g.gain.exponentialRampToValueAtTime(1,t+0.01); g.gain.exponentialRampToValueAtTime(0.0001,t+0.2);
     o.connect(g); g.connect(out); o.start(t); o.stop(t+0.22);
   }
   function gloatSfx(e){
-    const a=foeAc(); if(!a) return; const v=foeVoice(e), t=a.currentTime, out=foeOut(a,e,0.16);
+    const a=foeAc(); if(!a) return; const v=foeVoice(e), t=a.currentTime, out=foeOut(a,e,0.28);
     [[1,0],[1.5,0.09]].forEach(([m,dt])=>{ const o=a.createOscillator(), g=a.createGain(); o.type=v.type==='square'?'square':'triangle'; o.frequency.value=v.f*m*(v.f<400?2:1);
       g.gain.setValueAtTime(0.0001,t+dt); g.gain.exponentialRampToValueAtTime(1,t+dt+0.01); g.gain.exponentialRampToValueAtTime(0.0001,t+dt+0.12); o.connect(g); g.connect(out); o.start(t+dt); o.stop(t+dt+0.14); });
   }
   function fallSfx(e){
-    const a=foeAc(); if(!a) return; const v=foeVoice(e), t=a.currentTime, out=foeOut(a,e,0.2);
+    const a=foeAc(); if(!a) return; const v=foeVoice(e), t=a.currentTime, out=foeOut(a,e,0.32);
     const o=a.createOscillator(), g=a.createGain(), vib=a.createOscillator(), vg=a.createGain(); o.type='sine';
     o.frequency.setValueAtTime(Math.max(600,v.f*1.6),t); o.frequency.exponentialRampToValueAtTime(110,t+1.3);   // the slide whistle down
     vib.frequency.value=7; vg.gain.value=22; vib.connect(vg); vg.connect(o.frequency);
