@@ -130,7 +130,7 @@
     }
     try{ if(hero()&&hero().shots) hero().shots.forEach(kick); }catch(err){}
     if(typeof ESHOTS!=='undefined') ESHOTS.forEach(kick);
-    for(let i=0;i<PELS.length;i++){ const s=PELS[i]; if(s.mode==='fly') kick(s); }
+    for(let i=0;i<PELS.length;i++) kick(PELS[i]);
   }
   function doPush(e){
     const h=hero(); if(!h) return;
@@ -145,7 +145,7 @@
     const dir=h&&h.x>=c.x?1:-1;
     const a=dir>0?-Math.PI/4:Math.PI+Math.PI/4;
     const sp=6.6;
-    PELS.push({x:c.x+Math.cos(a)*e.w*0.4, y:c.y+Math.sin(a)*e.w*0.2, vx:Math.cos(a)*sp, vy:Math.sin(a)*sp, mode:'fly', t:0, owner:e, flame:0, ash:0});
+    PELS.push({x:c.x+Math.cos(a)*e.w*0.4, y:c.y+Math.sin(a)*e.w*0.2, vx:Math.cos(a)*sp, vy:Math.sin(a)*sp, t:0, owner:e, heat:1, ground:0, rest:0, cool:{}});
   }
   function burn(who){
     if(!who||(who._flameT||0)>0) return;
@@ -169,34 +169,142 @@
     }
     who._flameT--;
   }
+  const PEL_R=6;
   function solidAt(x,y){ return typeof gridWorldSolid==='function'&&gridWorldSolid(x,y); }
+  // A pellet is a solid ball for its whole life. A hit knocks it off the shape
+  // it met; it keeps falling, cools, sits on the floor, then goes out.
+  function bodyNormal(s, part, sh){
+    if(part&&part.k==='c'){
+      const nx=s.x-part.x, ny=s.y-part.y, d=Math.hypot(nx,ny)||0.001;
+      return {nx:nx/d, ny:ny/d, pen:Math.max(0.8,(part.r||0)+PEL_R-d)};
+    }
+    if(part&&part.v){
+      const v=part.v;
+      let best=1e12, px=s.x, py=s.y;
+      for(let i=0,j=v.length-1;i<v.length;j=i++){
+        const ax=v[j][0], ay=v[j][1], bx=v[i][0], by=v[i][1];
+        const dx=bx-ax, dy=by-ay, L2=dx*dx+dy*dy||1;
+        let t=((s.x-ax)*dx+(s.y-ay)*dy)/L2;
+        if(t<0) t=0; else if(t>1) t=1;
+        const qx=ax+dx*t, qy=ay+dy*t, ddx=s.x-qx, ddy=s.y-qy, d2=ddx*ddx+ddy*ddy;
+        if(d2<best){ best=d2; px=qx; py=qy; }
+      }
+      const d=Math.sqrt(best)||0.001;
+      let nx=(s.x-px)/d, ny=(s.y-py)/d;
+      const inside=window.MV_SHAPES&&MV_SHAPES.hitPoint&&MV_SHAPES.hitPoint([part],s.x,s.y);
+      if(inside){ nx=-nx; ny=-ny; }
+      return {nx, ny, pen:inside?d+PEL_R:Math.max(0.8,PEL_R-d)};
+    }
+    const b=sh&&window.MV_SHAPES?MV_SHAPES.bounds(sh):null;
+    const cx=b?b.x+b.w/2:s.x-(s.vx||1), cy=b?b.y+b.h/2:s.y-(s.vy||1);
+    const nx=s.x-cx, ny=s.y-cy, d=Math.hypot(nx,ny)||1;
+    return {nx:nx/d, ny:ny/d, pen:PEL_R};
+  }
+  function bounceOff(s, part, sh){
+    const n=bodyNormal(s, part, sh);
+    s.x+=n.nx*(n.pen+0.6); s.y+=n.ny*(n.pen+0.6);
+    const vn=s.vx*n.nx+s.vy*n.ny;
+    if(vn<0){ s.vx-=1.62*vn*n.nx; s.vy-=1.62*vn*n.ny; }
+    s.struck=1; s.ground=0; s.rest=0;
+  }
+  function shapeHit(sh, s){
+    const S=window.MV_SHAPES;
+    if(!S||!sh) return null;
+    return S.hit(sh,[{k:'c',x:s.x,y:s.y,r:PEL_R}]);
+  }
+  function scorch(s, id, who){
+    s.cool=s.cool||{};
+    if((s.cool[id]||0)>0) return;
+    s.cool[id]=18;
+    burn(who);
+  }
+  function strike(s){
+    if(s.t<8) return;
+    const S=window.MV_SHAPES;
+    const h=hero();
+    if(h&&isFinite(h.x)&&h.x>-9000){
+      const sh=S&&S.of?S.of(h):null;
+      const hit=shapeHit(sh,s);
+      if(hit){ bounceOff(s,hit.a,sh); scorch(s,'h',h); return; }
+      if(!sh&&Math.hypot(s.x-(h.x+16),s.y-(h.y+30))<20){
+        bounceOff(s,{k:'c',x:h.x+16,y:h.y+30,r:16},null); scorch(s,'h',h); return;
+      }
+    }
+    if(typeof p2!=='undefined'&&p2&&!p2._netPuppet&&isFinite(p2.x)){
+      const sh=S&&S.of?S.of(p2):null;
+      const hit=shapeHit(sh,s);
+      if(hit){ bounceOff(s,hit.a,sh); scorch(s,'p2',p2); return; }
+      if(!sh&&Math.hypot(s.x-(p2.x+16),s.y-(p2.y+30))<20){
+        bounceOff(s,{k:'c',x:p2.x+16,y:p2.y+30,r:16},null); scorch(s,'p2',p2); return;
+      }
+    }
+    if(typeof ENEMS!=='undefined'){
+      for(let k=0;k<ENEMS.length;k++){
+        const e=ENEMS[k]; if(!e||(e===s.owner&&s.t<14)) continue;
+        const sh=S&&S.of?S.of(e):null;
+        const hit=shapeHit(sh,s);
+        if(hit){ bounceOff(s,hit.a,sh); scorch(s,'e'+k,e); return; }
+        const rad=e===s.owner?e.w*0.42:e.w*0.55;
+        if(!sh&&Math.hypot(s.x-(e.x+e.w/2),s.y-(e.y+e.h/2))<rad){
+          bounceOff(s,{k:'c',x:e.x+e.w/2,y:e.y+e.h/2,r:rad},null); scorch(s,'e'+k,e); return;
+        }
+      }
+    }
+    if(typeof BWALLS!=='undefined'){
+      for(let b=0;b<BWALLS.length;b++){
+        const w=BWALLS[b]; if(!w||w.hp<=0) continue;
+        const key=S&&S.bwKey?S.bwKey(w):null;
+        const rect={x:w.x,y:w.y,w:w.w,h:w.h};
+        const sh=S&&key&&S.objShape?S.objShape(key,rect):[{k:'p',v:[[w.x,w.y],[w.x+w.w,w.y],[w.x+w.w,w.y+w.h],[w.x,w.y+w.h]]}];
+        const hit=shapeHit(sh,s);
+        if(hit){ bounceOff(s,hit.a,sh); scorch(s,'w'+b,w); return; }
+      }
+    }
+  }
+  function movePellet(s){
+    const dist=Math.hypot(s.vx||0,s.vy||0);
+    const n=Math.max(1,Math.ceil(dist/6));
+    const sx=(s.vx||0)/n, sy=(s.vy||0)/n;
+    s.ground=0;
+    for(let k=0;k<n;k++){
+      const nx=s.x+sx;
+      if(sx&&(solidAt(nx+Math.sign(sx)*PEL_R,s.y)||solidAt(nx,s.y))){ s.vx=-(s.vx||0)*0.62; break; }
+      s.x=nx;
+      const ny=s.y+sy, down=sy>=0, lead=ny+(down?PEL_R:-PEL_R);
+      if(solidAt(s.x,lead)||solidAt(s.x,ny)){
+        if(down){
+          let g=0; while(solidAt(s.x,s.y+PEL_R)&&g++<20) s.y-=1;
+          const impact=s.vy||0;
+          s.vy=impact>1.35?-impact*0.5:0;
+          s.vx=(s.vx||0)*0.9;
+          s.ground=1;
+        }else s.vy=Math.abs(s.vy||0)*0.35;
+        break;
+      }
+      s.y=ny;
+    }
+    if(solidAt(s.x,s.y)){
+      let g=0; while(solidAt(s.x,s.y)&&g++<24) s.y-=2;
+      if((s.vy||0)>0) s.vy=0;
+      s.ground=1;
+    }
+    if(s.ground&&Math.abs(s.vx||0)<0.18) s.vx=0;
+  }
   function pelletTick(){
     for(let i=PELS.length-1;i>=0;i--){
       const s=PELS[i];
-      if(s.mode==='ash'){ if(--s.ash<=0) PELS.splice(i,1); continue; }
-      if(s.mode==='flame'){ if(--s.flame<=0){ s.mode='ash'; s.ash=600; } continue; }
-      s.t++; s.vy=(s.vy||0)+0.22; s.x+=s.vx; s.y+=s.vy;
-      if(s.t>100){ s.mode='ash'; s.ash=600; s.vx*=0.2; s.vy*=0.2; continue; }
-      if(s.t<8) continue;
-      let hit=false;
-      const h=hero();
-      if(h&&Math.hypot(s.x-(h.x+16), s.y-(h.y+30))<20){ burn(h); hit=true; }
-      if(!hit&&typeof p2!=='undefined'&&p2&&!p2._netPuppet&&Math.hypot(s.x-(p2.x+16),s.y-(p2.y+30))<20){ burn(p2); hit=true; }
-      if(!hit&&typeof ENEMS!=='undefined'){
-        for(let k=0;k<ENEMS.length;k++){
-          const e=ENEMS[k]; if(!e) continue;
-          const rad=e===s.owner?e.w*0.42:e.w*0.55;
-          if(Math.hypot(s.x-(e.x+e.w/2),s.y-(e.y+e.h/2))<rad){ burn(e); hit=true; break; }
-        }
-      }
-      if(!hit&&typeof BWALLS!=='undefined'){
-        for(let b=0;b<BWALLS.length;b++){
-          const w=BWALLS[b]; if(!w||w.hp<=0) continue;
-          if(s.x>w.x&&s.x<w.x+w.w&&s.y>w.y&&s.y<w.y+w.h){ burn(w); hit=true; break; }
-        }
-      }
-      if(!hit&&solidAt(s.x,s.y)) hit=true;
-      if(hit){ s.mode='flame'; s.flame=180; s.vx=0; s.vy=0; }
+      s.t=(s.t||0)+1;
+      if(s.heat==null) s.heat=1;
+      s.heat=Math.max(0,s.heat-((s.struck||s.ground)?0.008:0.003));
+      if(s.cool) for(const id in s.cool){ s.cool[id]--; if(s.cool[id]<=0) delete s.cool[id]; }
+      if(s.y>8000||s.t>900){ PELS.splice(i,1); continue; }
+      s.vy=(s.vy||0)+0.22;
+      movePellet(s);
+      strike(s);
+      if(s.ground&&s.heat<=0&&Math.abs(s.vx||0)<0.4&&Math.abs(s.vy||0)<0.4){
+        s.rest=(s.rest||0)+1;
+        if(s.rest>140) PELS.splice(i,1);
+      }else s.rest=0;
     }
   }
   function fieldPellets(){
@@ -205,10 +313,11 @@
     if(!pull&&!push) return;
     const sign=push?1:-1, ox=h.x+20, oy=h.y+28;
     for(let i=0;i<PELS.length;i++){
-      const s=PELS[i]; if(s.mode!=='fly') continue;
+      const s=PELS[i];
       const dx=s.x-ox, dy=s.y-oy, d=Math.hypot(dx,dy)||1;
       if(d>170) continue;
       s.vx+=sign*(dx/d)*0.85; s.vy+=sign*(dy/d)*0.85;
+      s.rest=0;
     }
   }
   function prep(e){
@@ -370,15 +479,18 @@
     if(typeof ctx==='undefined'||typeof sx!=='function') return;
     for(let i=0;i<PELS.length;i++){
       const s=PELS[i], x=sx(s.x), y=sy(s.y);
-      const hot=s.mode==='flame'||(s.mode==='fly'&&s.t<80);
-      const r=sw(s.mode==='ash'?3:hot?6:5);
+      const heat=s.heat==null?1:s.heat;
+      const fade=(s.rest||0)>60?Math.max(0,1-((s.rest||0)-60)/80):1;
+      const r=sw(6);
       const lit=(window.MV_LIGHT&&MV_LIGHT.sample)?MV_LIGHT.sample(x,y):{x:-0.3,y:-0.7,lum:0.8};
       const gr=ctx.createRadialGradient(x+lit.x*r*0.45,y+lit.y*r*0.45,r*0.1,x,y,r);
-      if(s.mode==='ash'){ gr.addColorStop(0,'#c8c8cc'); gr.addColorStop(1,'#3a3a40'); }
-      else if(hot){ gr.addColorStop(0,'#fff6d0'); gr.addColorStop(0.45,'#ff7a18'); gr.addColorStop(1,'#6a1408'); }
+      if(heat<=0.08){ gr.addColorStop(0,'#d0d0d4'); gr.addColorStop(1,'#3a3a40'); }
+      else if(heat>0.45){ gr.addColorStop(0,'#fff6d0'); gr.addColorStop(0.45,'#ff7a18'); gr.addColorStop(1,'#6a1408'); }
       else { gr.addColorStop(0,'#ffe0a0'); gr.addColorStop(0.5,'#c45a12'); gr.addColorStop(1,'#3a140c'); }
+      ctx.save(); ctx.globalAlpha=fade;
       ctx.fillStyle=gr; ctx.beginPath(); ctx.arc(x,y,r,0,Math.PI*2); ctx.fill();
-      if(hot&&window.MV_LIGHT) MV_LIGHT.extra.push({x:x,y:y,f:0.9,R:sw(78),warm:1});
+      ctx.restore();
+      if(heat>0.2&&window.MV_LIGHT) MV_LIGHT.extra.push({x:x,y:y,f:0.9*heat,R:sw(78),warm:1});
     }
     const h=hero();
     if(h&&h._flameT>0){
