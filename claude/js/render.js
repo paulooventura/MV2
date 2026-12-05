@@ -374,9 +374,9 @@ function drawBody(bx,by,facing,ca2=0,status=null){
   ctx.fillStyle='#000'; ctx.fillRect(tx0-1,ty0-1,tw+2,th+2);
   ctx.fillStyle=gore?'#1a0608':'#0a1a10'; ctx.fillRect(tx0,ty0,tw,th);
   if(liq>0){
-    const halo=ctx.createRadialGradient(tx0+tw/2,ly+liq/2,1,tx0+tw/2,ly+liq/2,14+liq*0.4);
-    halo.addColorStop(0,gore?'rgba(180,0,16,0.42)':'rgba(80,255,130,0.28)'); halo.addColorStop(1,gore?'rgba(180,0,16,0)':'rgba(80,255,130,0)');
-    if(!low||gore){ ctx.fillStyle=halo; ctx.fillRect(tx0-14,ly-10,tw+28,liq+20); }
+    const halo=ctx.createRadialGradient(tx0+tw/2,ly+liq/2,1,tx0+tw/2,ly+liq/2,Math.max(tw*0.6,liq*0.5));
+    halo.addColorStop(0,gore?'rgba(180,0,16,0.55)':'rgba(80,255,130,0.45)'); halo.addColorStop(1,gore?'rgba(180,0,16,0)':'rgba(80,255,130,0)');
+    if(!low||gore){ ctx.save(); ctx.beginPath(); ctx.rect(tx0,ly,tw,liq); ctx.clip(); ctx.fillStyle=halo; ctx.fillRect(tx0,ly,tw,liq); ctx.restore(); }
     const lg=ctx.createLinearGradient(0,ly,0,ly+liq);
     lg.addColorStop(0,gore?'#ff3a44': '#d8ff9a'); lg.addColorStop(0.2,lc); lg.addColorStop(1,gore?'#3a0008':(low?'#7a1010':'#0e9a3a'));
     ctx.fillStyle=lg; ctx.fillRect(tx0,ly,tw,liq);
@@ -669,9 +669,10 @@ function drawHead(cx,cy,pupilX,pupilY,ca2=0,hero='mind',peek=0,charge=null,hatTX
         if(parts.length>=3) gl[0]='rgba('+parts.map((c,i)=>Math.round([70,230,120][i]*boot+c*(1-boot))).join(',')+','; }
       gl[1]=toG(gl[1]); gl[2]=toG(gl[2]); gl[3]=toG(gl[3]);
     }
-    const halo=ctx.createRadialGradient(cx,drawY,R*0.6,cx,drawY,R+9);
-    halo.addColorStop(0,gl[0]+(hostile?0.0:0.30)+')'); halo.addColorStop(1,gl[0]+'0)');
-    ctx.fillStyle=halo; ctx.beginPath(); ctx.ellipse(cx,drawY,R+9,R+10,0,0,Math.PI*2); ctx.fill();
+    const halo=ctx.createRadialGradient(cx,drawY,R*0.25,cx,drawY,R);
+    halo.addColorStop(0,gl[0]+(hostile?0.0:0.55)+')'); halo.addColorStop(1,gl[0]+'0)');
+    ctx.save(); ctx.beginPath(); ctx.ellipse(cx,drawY,R,R+2,0,0,Math.PI*2); ctx.clip();
+    ctx.fillStyle=halo; ctx.fillRect(cx-R-1,drawY-R-3,R*2+2,(R+2)*2+2); ctx.restore();
     ctx.beginPath();ctx.ellipse(cx,drawY,R+1.5,R+3.5,0,0,Math.PI*2);ctx.fillStyle=hostile?'rgba(4,14,8,0.85)':'rgba(6,4,14,0.85)';ctx.fill();   // dark outline
     const bg=ctx.createRadialGradient(cx-R*0.3,drawY-R*0.35,1,cx,drawY+1,R+2);
     bg.addColorStop(0,gl[1]); bg.addColorStop(0.55,gl[2]); bg.addColorStop(1,gl[3]);

@@ -734,15 +734,13 @@
     // The canopy fills the open cave, row by row, and the tree's own light
     // brightens that cave. It still does not paint across the floor above.
     clipChamber(cb);
-    ctx.globalCompositeOperation='lighter';
-    glow(bx,by-TREE.CY+40,480,0.26,'rgba(170,255,220,');
     ctx.globalCompositeOperation='source-over';
     ctx.drawImage(treeImg, X(bx-TREE.W/2), Y(by-TREE.H), S(TREE.W), S(TREE.H));
     for(let i=0;i<10;i++){
       const a=hash(i,81)*Math.PI*2, rr=Math.sqrt(hash(i,82));
       const x=bx+Math.cos(a)*rr*260, y=by-TREE.CY+Math.sin(a)*rr*110;
       if(y<cb.y+4) continue;
-      glow(x,y,11,0.18,'rgba(150,255,220,');
+      glow(x,y,6,0.22,'rgba(150,255,220,');
     }
     for(let i=0;i<24;i++){
       const t=((fr*0.004+hash(i,41))%1), x=bx+(hash(i,42)-0.5)*460+Math.sin(t*10+i)*14, y=by-10-t*560;
@@ -982,12 +980,9 @@
     if(!inView(x-60,y-140,120,160)) return;
     const pulse=0.75+0.25*Math.sin(ph);
     const tumble=!!(k._fly||Math.abs(k.spin||0)>0.02||Math.abs(k.rot||0)>0.05);
-    // beam of light so seeds can be spotted from afar (skip while tumbling — reads as stuck float)
+    // the seed's light stays inside the seed
     if(!tumble){
-      const gg=ctx.createLinearGradient(0,Y(y-150),0,Y(y));
-      gg.addColorStop(0,'rgba(120,255,200,0)'); gg.addColorStop(1,'rgba(120,255,200,'+(0.22*pulse)+')');
-      ctx.fillStyle=gg; ctx.fillRect(X(x-7),Y(y-150),S(14),S(150));
-      glow(x,y,46,0.45*pulse,'rgba(110,255,200,');
+      glow(x,y+2,8,0.35*pulse,'rgba(110,255,200,');
     }else{
       // T631: soft contact shadow only — no floaty aura (that read as paper).
       ctx.fillStyle='rgba(0,0,0,0.34)'; ctx.beginPath();
@@ -1057,7 +1052,7 @@
     const hw=S(13), hh=S(24), X0=X(x), Y0=Y(cy);
     const tumble=!!(k._fly||Math.abs(k.spin||0)>0.02||Math.abs(k.rot||0)>0.05);
     // T631: no floaty glow while tumbling — contact shadow + hard gem only.
-    if(!tumble) glow(x,cy,echo?60:54,0.34+0.08*Math.sin(fr*0.05),echo?'rgba(255,140,220,':'rgba(90,255,170,');
+    if(!tumble) glow(x,cy,12,0.28+0.06*Math.sin(fr*0.05),echo?'rgba(255,140,220,':'rgba(90,255,170,');
     else { ctx.fillStyle='rgba(0,0,0,0.32)'; ctx.beginPath(); ctx.ellipse(X0,Y(k.y+13),S(11),S(2.6),0,0,Math.PI*2); ctx.fill(); }
     if(restsMoved(k,k.y+13)){ ctx.fillStyle='rgba(0,0,0,0.28)'; ctx.beginPath(); ctx.ellipse(X0,Y(k.y+13),S(12),S(2.5),0,0,Math.PI*2); ctx.fill(); }
     const O=[[0,-hh],[hw,-hh/2],[hw,hh/2],[0,hh],[-hw,hh/2],[-hw,-hh/2]];           // the outline

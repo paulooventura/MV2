@@ -217,7 +217,7 @@
     ctx.beginPath(); ctx.rect(0, 0, W, horizon); ctx.clip();
     ctx.globalAlpha=b.alpha;
     ctx.globalCompositeOperation='lighter';
-    const bloom=ctx.createRadialGradient(x, y, R*0.2, x, y, R*(4+2*b.rise));
+    const bloom=ctx.createRadialGradient(x, y, R*0.45, x, y, R*1.2);
     const bloomA=b.bloom!=null?b.bloom:(0.1+0.14*b.rise);
     bloom.addColorStop(0, glow+bloomA.toFixed(3)+')');
     bloom.addColorStop(1, glow+'0)');
@@ -252,13 +252,13 @@
   }
   function publishLights(sun, moon){
     const lights=[];
-    const add=(b, warm, reach, power)=>{
+    const add=(b, warm, reach, power, body)=>{
       if(b.alpha<0.08) return;
       const y=Math.min(b.y, (b._horizon||b.y)-8);
-      lights.push({x:b.x, y:y, f:b.alpha*(power+0.55*b.rise), R:reach, warm:warm?1:0});
+      lights.push({x:b.x, y:y, f:b.alpha*(power+0.55*b.rise), R:reach, body:body, warm:warm?1:0});
     };
-    add(sun, 1, Math.hypot(W,H)*(0.46+0.10*sun.rise), 0.9);
-    add(moon, 1, Math.hypot(W,H)*(0.7+0.2*moon.rise), 1.2+0.3*moon.rise);
+    add(sun, 1, Math.hypot(W,H)*(0.46+0.10*sun.rise), 0.9, 26*PXS/1.5);
+    add(moon, 1, Math.hypot(W,H)*(0.55+0.12*moon.rise), 1.05+0.2*moon.rise, 26*PXS/1.5*0.92);
     if(window.MV_SKY){ window.MV_SKY.mood=sun._mood; window.MV_SKY.lights=lights; }
     if(window.MV_LIGHT) MV_LIGHT.celestial=lights;
   }
@@ -312,7 +312,7 @@
     haze(horizon+10,50,0.04,th);
     tile(L.town,cx*0.3,horizon-L.town.height*PXS+70,PXS);
     paintBody(sunB, Rbody, '#fff1c4', '#e8a050', 'rgba(255,214,140,', false, horizon);
-    moonB.bloom=0.42+0.4*moonB.rise;
+    moonB.bloom=0.16+0.06*moonB.rise;
     paintBody(moonB, Rbody*0.92, '#ffe56a', '#e0a020', 'rgba(255,210,60,', true, horizon);
     ctx.fillStyle=th.town; ctx.fillRect(0,horizon+70,W,Math.max(0,H-horizon-70));
     { const mg=ctx.createLinearGradient(0,horizon+10,0,horizon+90); mg.addColorStop(0,th.glow+'0)'); mg.addColorStop(0.6,th.glow+'0.04)'); mg.addColorStop(1,th.glow+'0)');
