@@ -166,13 +166,14 @@
       _zoneCardT=0;
     }
     if(sv||opts.atGate){ _zoneCardT=Math.min(_zoneCardT,120); if(typeof _uiToastFr!=='undefined') _uiToastFr=0; }
-    // A new story on 1.1: wake in the hallway under the living room, just right of its left door.
-    if(!opts.atGate&&B.stageId==='1.1'&&B.storySlot!=null&&B.laitu&&!B.laitu.opened&&p){
-      const cx=24*T+16, feet=openFloor(cx);
-      p.x=cx-(typeof SW!=='undefined'?SW:48)/2; p.y=feet-(typeof FEET_OFF!=='undefined'?FEET_OFF:88); p.vx=0; p.vy=0; p.og=true; p.fc=true;
-      B.safe={x:p.x,y:p.y};
-      B.laitu.x=cx+86; B.laitu.feet=openFloor(B.laitu.x); B.laitu.face=-1; B.laitu.moving=false; B.laitu.stepT=0;
-      if(typeof _snapCameraToPlayer==='function') try{ _snapCameraToPlayer(p); }catch(e){}
+    // A new story on 1.1 starts in Mind's living room. Laitu stays at his house.
+    if(!opts.atGate&&B.stageId==='1.1'&&B.storySlot!=null&&!(B.laitu&&B.laitu.opened)&&p){
+      const at=livingRoomSpot();
+      if(at){
+        p.x=at.x; p.y=at.y; p.vx=0; p.vy=0; p.og=true; p.fc=true;
+        B.safe={x:p.x,y:p.y}; _spawnX=p.x; _spawnY=p.y;
+        if(typeof _snapCameraToPlayer==='function') try{ _snapCameraToPlayer(p); }catch(e){}
+      }
     }
   }
   function travel(to, how){
@@ -3354,8 +3355,7 @@
     }
   }
   // -- Laitu's wake-up (Paulo, Dec 5) -------------------------------------------------------
-  // A new story file: shut down in the hallway under the living room, right of its left door.
-  // Laitu is already beside you. You cannot move until he finishes and starts for home.
+  // A new story starts in the living room. Laitu stays on his plateau; the talk begins when you reach him.
   function sibName(){ return (p&&p.hero==='venture')?'MIND':'VENTURE'; }
   function introLines(){
     return [
@@ -3378,6 +3378,22 @@
     if(typeof gridWorldSolid!=='function') return false;
     for(let dy=18; dy<=96; dy+=14) if(gridWorldSolid(x, feet-dy)) return true;
     return false;
+  }
+  function livingRoomSpot(){
+    const home=(B.rooms||[]).find(r=>r.style==='home');
+    if(!home) return null;
+    const F=home.y+home.h, sw=(typeof SW!=='undefined'?SW:48), feetOff=(typeof FEET_OFF!=='undefined'?FEET_OFF:88);
+    if(typeof gridFloorBelow==='function'){
+      for(let i=0;i<7;i++){
+        const x=home.x+home.w*(0.50+i*0.045);
+        const feet=gridFloorBelow(x, F-8, T*2);
+        if(feet==null||Math.abs(feet-F)>T) continue;
+        if(typeof gridWorldSolid==='function'&&gridWorldSolid(x, feet-40)) continue;
+        return {x:x-sw/2, y:feet-feetOff};
+      }
+    }
+    const x=home.x+home.w*0.58;
+    return {x:x-sw/2, y:F-feetOff};
   }
   function openFloor(x){
     const from=34*T+8;
@@ -3442,7 +3458,8 @@
     let I=B.intro;
     if(!I){
       const L=B.laitu;
-      if(!(B.stageId==='1.1'&&B.storySlot!=null&&L&&!L.opened&&p&&!B.loading&&B._introLevel!==B.level&&!B.trans&&_shutdownTimer<=0)) return false;
+      const near=L&&p&&Math.abs((p.x+SW/2)-L.x)<140&&Math.abs((p.y+FEET_OFF)-L.feet)<110;
+      if(!(B.stageId==='1.1'&&B.storySlot!=null&&L&&!L.opened&&near&&p&&!B.loading&&B._introLevel!==B.level&&!B.trans&&_shutdownTimer<=0)) return false;
       B._introLevel=B.level;
       B.intro=I={phase:'wake',t:0,line:0,ch:0,wait:0,sel:0,lines:introLines()}; B.talking=true;
       if(window.MV_BETA_AUDIO&&MV_BETA_AUDIO.talk) MV_BETA_AUDIO.talk(true);
@@ -3485,7 +3502,8 @@
           if(!B.b1Quest&&!(typeof _playerCount!=='undefined'&&_playerCount===2)&&!(window.MV_SIBLING&&MV_SIBLING.on)){
             B.houseChill=true;
           }
-          laituGoHome(L);
+          if(L&&L.x>=L.mn-40){ L.opened=true; L.met=true; L.route=null; }
+          else laituGoHome(L);
           try{ if(window.MV_BETA_AUDIO&&MV_BETA_AUDIO.talk) MV_BETA_AUDIO.talk(false); }catch(e){}
           return false;
         }

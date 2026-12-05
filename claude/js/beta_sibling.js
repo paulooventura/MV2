@@ -820,8 +820,16 @@
   let npc=null;
   function npcSpawn(){
     const home=(B.rooms||[]).find(r=>r.style==='home'); if(!home||typeof gridWorldSolid!=='function') return null;
-    // the upper floor of the house (the bedroom): the first floor down from the room's top
-    const floorAt=x=>{ for(let y=home.y+40;y<home.y+home.h+40;y+=4){ if(gridWorldSolid(x,y)) return y; } return null; };
+    // Solo: the brother you did not choose stands in the bedroom (the loft floor).
+    const loftY=(home.loft||0)*T;
+    const floorAt=x=>{
+      if(loftY>home.y+T&&typeof gridFloorBelow==='function'){
+        const f=gridFloorBelow(x, Math.max(home.y+8, loftY-T), T*2);
+        if(f!=null&&Math.abs(f-loftY)<=T*1.5) return f;
+      }
+      for(let y=home.y+40;y<home.y+home.h+40;y+=4){ if(gridWorldSolid(x,y)) return y; }
+      return null;
+    };
     const mid=home.x+home.w*0.55, fy=floorAt(mid); if(fy==null) return null;
     let x0=mid, x1=mid;
     while(x0>home.x+40&&floorAt(x0-8)===fy&&!gridWorldSolid(x0-8,fy-40)) x0-=8;
