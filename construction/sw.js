@@ -6,6 +6,6 @@ self.addEventListener('activate', function (e) {
     await Promise.all(keys.map(function (k) { return caches.delete(k); }));
     await self.registration.unregister();
     var list = await self.clients.matchAll({ type: 'window' });
-    list.forEach(function (c) { c.navigate(c.url); });
+    list.forEach(function (c) { if (c.url.indexOf('/test/') !== -1) return; c.navigate(c.url); });
   })());
 });

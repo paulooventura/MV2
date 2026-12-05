@@ -23,11 +23,23 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      # Paulo (Dec 4 2026): while the UNDER-CONSTRUCTION file exists, publish only construction/.
+      # Paulo (Dec 4 2026): while UNDER-CONSTRUCTION exists, the front door is the
+      # construction page. Paulo (Dec 5 2026): /test still serves the game.
       - name: Choose what to publish
         id: site
         run: |
-          if [ -f UNDER-CONSTRUCTION ]; then echo "path=construction" >> "$GITHUB_OUTPUT"; else echo "path=." >> "$GITHUB_OUTPUT"; fi
+          if [ -f UNDER-CONSTRUCTION ]; then
+            git lfs pull --include "claude/**"
+            rm -rf _publish
+            mkdir -p _publish/test
+            cp -a .nojekyll construction/index.html construction/404.html construction/robots.txt construction/sw.js _publish/
+            tar --exclude-vcs --exclude=_publish --exclude=node_modules --exclude=test-results --exclude=construction -cf - . | tar -C _publish/test -xf -
+            cp -a index.html _publish/test/play.html
+            cp -a construction/test-door.html _publish/test/index.html
+            echo "path=_publish" >> "$GITHUB_OUTPUT"
+          else
+            echo "path=." >> "$GITHUB_OUTPUT"
+          fi
 
       # Only claude/** ships to the web; pulling all LFS would burn the 1 GB/month free quota.
       - name: Real sound files (LFS), game folder only
