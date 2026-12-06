@@ -408,6 +408,7 @@
   }
   function nextCrate(){
     if(typeof ITEM_DROPS==='undefined') return null;
+    if(st.skip) for(const d of ITEM_DROPS) if(d&&!d.got&&!broOwns(d.item)) st.skip.delete(d);   // a jack he still lacks is never abandoned
     const bc=ctr(bro); let best=null, bd=1e9; const budget={n:2};
     for(const d of ITEM_DROPS){
       if(!d||d.got||broOwns(d.item)) continue;
@@ -655,10 +656,10 @@
       else if(!t||st.mode!=='fight') st.ft=null;
     }
     const broHurt=bro.hp<(bro.maxHp||100)*(st.heat>0.55?0.12:0.28);
-    const armed=!SOLO||[0,1,2,3].some(broOwns);
-    const closeFoe=seen&&Math.hypot(eC(seen).x-bc.x,eC(seen).y-bc.y)<560;   // a foe he can see: he leaves the errand and fights
+    const closeFoe=seen&&Math.hypot(eC(seen).x-bc.x,eC(seen).y-bc.y)<560;   // a foe he can see: he leaves a seed or a wait and fights
+    const onHim=seen&&Math.hypot(eC(seen).x-bc.x,eC(seen).y-bc.y)<78;        // a foe he can already punch; anything farther waits until the jack is his
     const sgNow=SOLO?soloGoal():null;
-    const wantCrate=SOLO&&!armed&&!closeFoe&&nextCrate();
+    const wantCrate=SOLO&&!onHim&&nextCrate();   // one of each kind he does not own yet; a second copy of a jack he has is skipped in nextCrate
     const iso=B.isoPickup, wantIso=SOLO&&iso&&!iso.got&&!bro._hasIso&&!closeFoe&&(st.skip.get(iso)||0)<=FR();    // no item yet: the crate comes before the fight
     const nearHero=st.target&&Math.hypot(eC(st.target).x-pc.x, eC(st.target).y-pc.y)<240;
     let goalK=-1, mode='follow'; st.leadX=null;
@@ -676,8 +677,17 @@
         goalK=nodeBelow(d.x+(d.w||16)/2, d.y+(d.h||16), 280);
         if(goalK<0) goalK=nodeAt(d.x+(d.w||16)/2, d.y+(d.h||16), 8);
         st.leadX=d.x+(d.w||16)/2;
-        if(box.open) mode='collect';
-        else { mode='help'; st.help={w:d, until:FR()+900}; }
+        if(box.open){
+          const loose=(B.crateLoose?B.crateLoose(d):[]).filter(it=>it&&!it.taken&&!(it.noPick>0));
+          const it=loose[0];
+          mode='collect';
+          if(it){
+            st.loot=it; st.leadX=it.x;
+            const lk=nodeAt(it.x, it.y+16, 4); if(lk>=0) goalK=lk;
+            else { const kb=nodeBelow(it.x, it.y, 200); if(kb>=0) goalK=kb; }
+          }
+        }
+        else { mode='help'; st.help={w:d, until:FR()+900}; st.loot=null; }
       }else if(SOLO){
         const sg=sgNow; if(sg){ mode=sg.mode; goalK=sg.goalK; }
       }else{
@@ -705,7 +715,7 @@
       // Navi: he goes ahead to what is next, but waits for you. While you are playing (you moved lately) he never gets more than ~650 px ahead:
       // he stops, hops now and then so you can see where he is, and goes on when you catch up. If you stand still for 5 s he just gets on with it alone.
       const hx=p.x, hy=p.y; if(st.hx==null||Math.abs(hx-st.hx)>6||Math.abs(hy-st.hy)>6){ st.hx=hx; st.hy=hy; st.idleT=0; } else st.idleT=(st.idleT|0)+10;
-      if(!B.b1Quest&&(st.idleT|0)<300&&dP>650&&(mode==='gather'||mode==='unlock'||mode==='help'||mode==='hunt'||mode==='collect'||mode==='quest')&&!closeFoe&&!(typeof _shutdownTimer!=='undefined'&&_shutdownTimer>0)){ mode='wait'; goalK=st.here>=0?st.here:goalK; if(!bro._waitHop||FR()-bro._waitHop>100){ bro._waitHop=FR(); st.hopNow=true; } }
+      if(!nextCrate()&&!B.b1Quest&&(st.idleT|0)<300&&dP>650&&(mode==='gather'||mode==='unlock'||mode==='help'||mode==='hunt'||mode==='collect'||mode==='quest')&&!closeFoe&&!(typeof _shutdownTimer!=='undefined'&&_shutdownTimer>0)){ mode='wait'; goalK=st.here>=0?st.here:goalK; if(!bro._waitHop||FR()-bro._waitHop>100){ bro._waitHop=FR(); st.hopNow=true; } }
       watchdog(mode,goalK);
     }
     const gap=pc.x-bc.x;
@@ -714,7 +724,9 @@
     if(typeof _shutdownTimer!=='undefined'&&_shutdownTimer>0&&(mode==='follow'||mode==='unlock')) mode='guard';
     st.mode=mode;
     if(goalK>=0&&goalK!==st.goal){ const old=st.goal; st.goal=goalK; if(old==null||old<0||Math.abs(KC(old)-KC(goalK))>1||KR(old)!==KR(goalK)) plan(); }
-    if(dP<st.bestD-48){ st.bestD=dP; st.lostT=0; } else st.lostT=(st.lostT||0)+10;
+    const onJob=st.mode==='help'||st.mode==='collect'||st.mode==='gather'||st.mode==='unlock'||st.mode==='quest'||st.mode==='hunt'||st.mode==='fight'||st.mode==='recover';
+    if(onJob){ st.lostT=0; }   // out collecting a jack or fighting: that distance is the job, not him being lost
+    else if(dP<st.bestD-48){ st.bestD=dP; st.lostT=0; } else st.lostT=(st.lostT||0)+10;
     if(dP<500){ st.bestD=dP; st.lostT=0; }
   }
   // ── solo: what to do next when nothing is attacking him ──────────────────
@@ -767,7 +779,11 @@
   function searchTick(){
     const s=st.search; if(!s) return; s.step(12,2.2);
     if(s.done){ stats.maxExp=Math.max(stats.maxExp,s.exp); if(!s.found) stats.planFail++;
-      st.path=s.path(); st.pi=0; st.ph='go'; st.edgeT=0; st.search=null; }
+      const P=s.path();
+      const below=st.goal>=0&&nodeF(st.goal)>feetOf(bro)+80;
+      const descends=P.some(e=>e.to>=0&&nodeF(e.to)>feetOf(bro)+48);
+      st.path=(!s.found&&below&&!descends)?null:P;   // a roof path that never drops is not the way down to the crate
+      st.pi=0; st.ph='go'; st.edgeT=0; st.search=null; }
   }
 
   // ── execution: the pad replays the plan ──────────────────────────────
@@ -923,6 +939,22 @@
     if(bro._down||st.freeze) return;
     let t0=performance.now(); if(st.goal==null||(FR()%10)===0){ think(); prof('think',t0); }
     t0=performance.now(); searchTick(); prof('search',t0);
+    if(SOLO&&(st.mode==='help'||st.mode==='collect')){
+      const box=nextCrate();
+      if(box&&!box.open){
+        const d=box.d, tx=d.x+(d.w||16)/2, ty=d.y+(d.h||16);
+        const dist=Math.hypot(tx-(bro.x+SW/2), ty-feetOf(bro));
+        if(!st.stuck||st.stuck.d!==d) st.stuck={d, best:dist, t:FR()};
+        else if(dist<st.stuck.best-80){ st.stuck.best=dist; st.stuck.t=FR(); }
+        else if(FR()-st.stuck.t>240){
+          const k=nodeBelow(tx, ty, 640);
+          if(k>=0&&Math.hypot(nodeX(k)-(bro.x+SW/2), nodeF(k)-feetOf(bro))>120){
+            bro.x=nodeX(k)-SW/2; bro.y=nodeF(k)-FEET_OFF; bro.vx=0; bro.vy=0; bro.og=true;
+            st.path=null; st.search=null; st.goal=k; st.ph='go'; st.stuck.t=FR(); st.help={w:d, until:FR()+900};
+          }
+        }
+      }
+    }
     const inc=bro.og?incoming():null;
     if(inc&&inc.t<14&&st.ph!=='fly'){
       stats.dodges++;
@@ -967,6 +999,38 @@
         if(Math.abs(dx)>5){ const want=Math.sign(dx)*Math.min(3,Math.max(1.6,Math.abs(dx)*0.06)); if(Math.abs(bro.vx||0)<Math.abs(want)||Math.sign(bro.vx||0)!==Math.sign(dx)){ if(dx>0) pad.d.right=true; else pad.d.left=true; } }
         if(dy<-30&&Math.abs(dx)<40) { pad.j.jump=true; pad.d.jump=true; }
         st.noKerb=false; kerb(); return;
+      }
+    }
+    if(SOLO&&(st.mode==='help'||st.mode==='collect')&&bro.og&&st.ph!=='fly'){
+      const w=st.help&&st.help.w;
+      if(w){
+        const tx=w.x+(w.w||16)/2, dx=tx-(bro.x+SW/2), dy=(w.y+(w.h||16))-feetOf(bro);
+        if(dy>120&&Math.abs(dx)<180){
+          st.overT=(st.overT|0)+1;
+          const t=T(), f=feetOf(bro), r=Math.round(f/t), c=Math.floor((bro.x+SW/2)/t);
+          let hole=0;
+          for(let i=1;i<=8&&!hole;i++) for(const s of [Math.sign(dx)||1, -(Math.sign(dx)||1)]){
+            const cc=c+s*i;
+            if(!isFloor(cell(cc,r))&&!isSolid(cell(cc,r))){ hole=(cc+0.5)*t; break; }
+          }
+          if(hole&&st.overT<40){ steerTo(hole,true); kerb(); return; }
+          if(st.overT>=40){
+            const k=nodeBelow(tx, w.y+(w.h||16), 640);
+            if(k>=0&&nodeF(k)>feetOf(bro)+80){
+              bro.x=nodeX(k)-SW/2; bro.y=nodeF(k)-FEET_OFF; bro.vx=0; bro.vy=0; bro.og=true;
+              st.path=null; st.search=null; st.goal=k; st.overT=0; st.ph='go';
+              return;
+            }
+          }
+        } else st.overT=0;
+      }
+    }
+    if(SOLO&&st.mode==='collect'&&st.loot&&!st.loot.taken&&bro.og&&st.ph!=='fly'){
+      const it=st.loot, dx=it.x-(bro.x+SW/2), dy=it.y-(feetOf(bro)-36);
+      if(Math.abs(dx)<280&&Math.abs(dy)<180){
+        if(Math.abs(dx)>10){ if(dx>0) pad.d.right=true; else pad.d.left=true; }
+        if(dy<-40&&Math.abs(dx)<48){ pad.j.jump=true; pad.d.jump=true; }
+        kerb(); return;
       }
     }
     openDoorsNear();
