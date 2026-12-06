@@ -384,7 +384,7 @@
           { const ck={x:cx, y:y+T/2, ox:cx, oy:y+T/2, px:0, py:0, vx:0, vy:0, got:false,
             bob:Math.random()*Math.PI*2, kind:'crystal'}; primeKnowl(ck); KDROP.push(ck); } break;
         case 'Rca':
-          _mapRopePickup={x, y, w:T, h:T, got:false};
+          _mapRopePickup={x, y, w:T, h:T, got:false, item:1};
           B.crateCells.add(g.c+','+g.r); break;
         case 'Item': {
           // Always spawn stage item crates — including online co-op (Build 427).
@@ -2303,25 +2303,20 @@
     if(!who||_shutdownTimer>0) return;
     const core=playerCoreHB(who), feet=who.y+FEET_OFF;
     const bx=core.x-4, by=core.y, bw=core.w+8, bh=feet+6-core.y;
-    for(const d of ITEM_DROPS){
-      if(d.got) continue;
+    // RCA lives on _mapRopePickup, not in ITEM_DROPS. One overlap used to set the whole crate got,
+    // so both fallen jacks vanished into the hero. One claim, then stop. The spare stays.
+    const drops=B.worldCrates?B.worldCrates():(typeof ITEM_DROPS!=='undefined'?ITEM_DROPS:[]);
+    for(const d of drops){
+      if(!d||d.got) continue;
+      if(typeof _mapRopePickup!=='undefined'&&d===_mapRopePickup&&d.item==null) d.item=1;
       const loose=B.crateLoose?B.crateLoose(d):(d._box&&d._box.item&&!d._box.item.taken?[d._box.item]:[]);
       if(!loose.length) continue;                                          // still boxed
       for(const it of loose){
         if((it.noPick|0)>0) continue;
         const R={x:it.x-18,y:it.y-14,w:36,h:28};
         if(window.MV_SHAPES?!MV_SHAPES.heroHitByRect(who,R.x,R.y,R.w,R.h):!ov(bx,by,bw,bh,R.x,R.y,R.w,R.h)) continue;   // hitshapes.js
-        if(claimCrateJack(d,it,who)) return;
+        if(claimCrateJack(d,it,who)) return;                               // one jack this touch
       }
-    }
-    if(who!==p) return;
-    const r=_mapRopePickup;
-    const rR=r&&B.crateRect?B.crateRect(r):r;
-    if(r&&rR&&!r.got&&!_ropePickupAnim&&!_itemUnlocked(1)&&ov(bx,by,bw,bh,rR.x,rR.y,rR.w,rR.h)){
-      B._itemWho=p;
-      r.got=true; _grantPlayerItem(1);                    // (no cable drawn back to where it lay — Paulo, Oct 21)
-      for(let pi=0;pi<14;pi++){ const ang=Math.random()*Math.PI*2, sp=2+Math.random()*4;
-        PFXS.push({x:r.x+r.w*0.5,y:r.y+r.h*0.5,vx:Math.cos(ang)*sp,vy:Math.sin(ang)*sp-2,life:20+Math.random()*12|0,maxLife:32,r:2.5+Math.random()*3,col:'#ff8866'}); }
     }
   }
   function cratePickups(){

@@ -23,7 +23,9 @@
     const out=[];
     if(typeof ITEM_DROPS!=='undefined') for(const d of ITEM_DROPS) if(!d.got) out.push({o:d, idx:d.item, enh:!!d.enhanced, cx:d.x+d.w/2, bottom:d.y+d.h});
     const r=typeof _mapRopePickup!=='undefined'?_mapRopePickup:null;
-    if(r&&!r.got&&!(typeof _itemUnlocked==='function'&&_itemUnlocked(1))) out.push({o:r, idx:1, enh:false, cx:r.x+r.w/2, bottom:r.y+r.h});
+    // The spare RCA stays on the ground after the hero takes one. Hiding this crate the moment
+    // the hero unlocks it was swallowing the brother's jack (Paulo, Dec 6).
+    if(r&&!r.got) out.push({o:r, idx:1, enh:false, cx:r.x+r.w/2, bottom:r.y+r.h});
     const iso=B.isoPickup; if(iso&&!iso.got) out.push({o:iso, idx:4, enh:false, cx:iso.x, bottom:iso.y});
     return out;
   }
@@ -33,6 +35,14 @@
   }
   const rectOf=c=>({x:c.cx-CR.W/2, y:c.bottom-CR.H, w:CR.W, h:CR.H});
   B.crateList=list;
+  // ITEM_DROPS plus the RCA crate. The rope pickup is not an ITEM_DROP, but it breaks into the same loose jacks.
+  B.worldCrates=function(){
+    const out=[];
+    if(typeof ITEM_DROPS!=='undefined') for(const d of ITEM_DROPS) if(d&&!d.got) out.push(d);
+    const r=typeof _mapRopePickup!=='undefined'?_mapRopePickup:null;
+    if(r&&!r.got){ if(r.item==null) r.item=1; if(out.indexOf(r)<0) out.push(r); }
+    return out;
+  };
 
   // Paulo, Dec 4 (build 503): who already HAS an item never takes another from a crate, and a crate gives one
   // jack to each player who does not have it yet (online: 5 players, 2 have it -> 3 jacks).

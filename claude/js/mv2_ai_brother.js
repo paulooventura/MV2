@@ -396,11 +396,16 @@
           for(const e of P){ if(e.to<0) continue; const x=nodeX(e.to), y=nodeF(e.to); for(const f of fs){ const c=eC(f); if(Math.abs(c.x-x)<110&&Math.abs(c.y-y)<110){ r.cost+=500; break; } } } } } else { r.found=true; r.cost=dist*3; r.t=FR()-800; } }
     cc.set(d,r); return r;
   }
+  function worldCrates(){
+    if(B.worldCrates) return B.worldCrates();
+    return (typeof ITEM_DROPS!=='undefined')?ITEM_DROPS:[];
+  }
   function nextCrate(){
-    if(typeof ITEM_DROPS==='undefined') return null;
-    if(st.skip) for(const d of ITEM_DROPS) if(d&&!d.got&&!broOwns(d.item)) st.skip.delete(d);   // a jack he still lacks is never abandoned
+    const drops=worldCrates();
+    if(!drops.length) return null;
+    if(st.skip) for(const d of drops) if(d&&!d.got&&!broOwns(d.item)) st.skip.delete(d);   // a jack he still lacks is never abandoned
     const bc=ctr(bro); let best=null, bd=1e9; const budget={n:2};
-    for(const d of ITEM_DROPS){
+    for(const d of drops){
       if(!d||d.got||broOwns(d.item)) continue;
       if(st.skip&&(st.skip.get(d)||0)>FR()) continue;   // a crate he could not get to: leave it for a while
       if(p&&Math.hypot((d.x+(d.w||16)/2)-(p.x+SW/2),(d.y+(d.h||16))-(p.y+FEET_OFF))>900) continue;   // stay with the hero; the far crates wait until he walks up to them
@@ -464,7 +469,7 @@
   function knowlGoal(){
     const bc=ctr(bro); let best=null, bd=1e9;
     st.skip=st.skip||new Map();
-    if(typeof ITEM_DROPS!=='undefined') for(const dd of ITEM_DROPS){ if(!dd||dd.got) continue; const loose=B.crateLoose?B.crateLoose(dd):[];
+    for(const dd of worldCrates()){ if(!dd||dd.got||broOwns(dd.item)) continue; const loose=B.crateLoose?B.crateLoose(dd):[];
       for(const it of loose){ if(!it||it.taken||(st.skip.get(it)||0)>FR()) continue; const d=Math.hypot(it.x-bc.x,it.y-bc.y); if(d>360) continue; if(d<bd){ bd=d; best=it; } } }
     const iso=B.isoPickup; if(iso&&!bro._hasIso&&!iso.got&&(st.skip.get(iso)||0)<=FR()){ const d=Math.hypot(iso.x-bc.x,iso.y-bc.y); if(d<560&&d<bd+200){ bd=d; best=iso; } }
     if(!best) return -1;
@@ -534,9 +539,10 @@
     return nodeBelow(best.x, best.y+10, 220);
   }
   function questCrate(){
-    if(typeof ITEM_DROPS==='undefined') return null;
+    const drops=worldCrates();
+    if(!drops.length) return null;
     let best=null, bd=1e9;
-    for(const d of ITEM_DROPS){
+    for(const d of drops){
       if(!d||d.got) continue;
       const loose=B.crateLoose?B.crateLoose(d):[];
       if(loose.length) continue;                                  // already open: walking onto it claims it
