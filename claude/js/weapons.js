@@ -1558,11 +1558,12 @@ function updateCoopPlayer2(){
   // P2 owns its item now: cycling never touches the shared global ITEM / P1.
   if(_bindJ2('use')) p2.item=((p2.item<0?-1:p2.item)+1)%4;   // item SELECT (cycle) — P2 only
   const _p2SwapJ=_bindJ2('swap'), _p2SwapHeld=!!_bindDown2('swap');
+  const _p2Ready=idx=>(p2._aiBro&&window.MV_BETA&&MV_BETA.actorOwns)?MV_BETA.actorOwns(p2,idx):_itemUnlocked(idx);
   if(_p2SwapJ){
     if(p2.item===0){withPlayerContext(p2,()=>fireItem(false));if(p2.shots&&p2.shots.length){p.shots.push(...p2.shots);p2.shots.length=0;}}
     else if(p2.item===1) withPlayerContext(p2,()=>fireItem(false));  // RCA hook via the REAL fireItem (p2 body + p2.item)
   }
-  if(p2.item===2&&_itemUnlocked(2)){
+  if(p2.item===2&&_p2Ready(2)){
     // XLR's state machine lives in main.js for P1 — we don't own that file, so
     // mirror it here for P2, then run the REAL updateXLR() on p2 through
     // withPlayerContext (P2's item becomes ITEM). That gives P2 the genuine
@@ -1576,7 +1577,7 @@ function updateCoopPlayer2(){
     if(p2.xlrOn&&!wasOn){ try{sfx('xlr');}catch(e){} p2.flashF=9; }
     p2.xlrHeld=p2.xlrOn?(p2.xlrHeld||0)+1:0;
     withPlayerContext(p2,()=>updateXLR());
-  }else if(p2.item===3&&_itemUnlocked(3)){
+  }else if(p2.item===3&&_p2Ready(3)){
     // MEG state mirror for P2. Keep the inline pull below (it already runs on
     // p2's own state); do NOT call updateMAG — that drives P1's global magnet.
     const _enhM=typeof _itemEnhanced!=='undefined'&&!!_itemEnhanced[3];
@@ -1589,7 +1590,7 @@ function updateCoopPlayer2(){
   }else{
     p2.xlrOn=false; p2.magOn=false; p2.xlrHeld=0; p2.magHeld=0;
   }
-  if(p2.item===3&&_p2SwapHeld&&_itemUnlocked(3)){
+  if(p2.item===3&&_p2SwapHeld&&_p2Ready(3)){
     const ca={x:p2.x+SW/2,y:p2.y+FEET_OFF-STAND_H*0.5}, range=190;
     for(const e of ENEMS){ if(!_enemyBodyPresent(e))continue; const hb=_enemyItemHB(e),dx=ca.x-(hb.x+hb.w/2),dy=ca.y-(hb.y+hb.h/2),dist=Math.hypot(dx,dy)||1; if(dist>range)continue; const str=Math.pow(1-dist/range,1.3)*2.2; _applyItemForceToEnemy(e,dx/dist*str,dy/dist*str); }
     for(const c of CRATES){ const dx=ca.x-(c.x+c.w/2),dy=ca.y-(c.y+c.h/2),dist=Math.hypot(dx,dy)||1; if(dist>range)continue; const str=Math.pow(1-dist/range,1.2)*1.9; c.vx+=dx/dist*str;c.vy+=dy/dist*str; }
@@ -1612,6 +1613,14 @@ function updateCoopPlayer2(){
       if(window.MV_LIFT&&typeof MV_LIFT.fist==='function'&&MV_LIFT.fist(fistCX,fistCY,fistR)) hitAny=true;
       if(!hitAny&&window.MV_DOORS&&typeof MV_DOORS.fist==='function'&&MV_DOORS.fist(fistCX,fistCY,fistR,false)) hitAny=true;
     }catch(e){}
+    // Item crates and anchored seeds / crystals (the same hooks render.js runs for P1). Without these a P2 punch -- and so the AI brother's -- never broke a crate or shook a gem loose (Paulo, Dec 6: "it should look for item crates and collect his items").
+    try{
+      const _ang2=Math.atan2(_ay2,_ax2), _shX=p2.x+SW/2, _shY=p2.y+FEET_OFF-STAND_H*0.45;
+      withPlayerContext(p2,()=>{
+        if(!hitAny&&typeof _punchCrates==='function'&&_punchCrates(fistCX,fistCY,fistR,_ang2,false,_shX,_shY)) hitAny=true;
+        if(!hitAny&&window.MV_BETA&&MV_BETA.on&&typeof MV_BETA.punchKnowl==='function'&&MV_BETA.punchKnowl(fistCX,fistCY,fistR,_ang2,false)) hitAny=true;
+      });
+    }catch(e){ console.warn('p2 punch crates',e); }
     for(const e of ENEMS){
       if(!_enemyPunchable(e)) continue;
       const _ph=_enemyPunchHB(e,{x:e.x,y:e.y,w:e.w,h:e.h});

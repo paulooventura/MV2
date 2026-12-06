@@ -851,6 +851,7 @@
     if(on) return;
     if(typeof _playerCount!=='undefined'&&_playerCount===2) return;
     if(window.MV_NET&&MV_NET.isLinked&&MV_NET.isLinked()) return;
+    if(B.brotherWork||B.b1Quest) return;
     npc=npcSpawn();
   };
   B.tickHouseBrother=function(){
@@ -1212,6 +1213,7 @@
     const r=_upd.apply(this,arguments);
     try{
       if(!B.on){ S=null; npc=null; return r; }
+      if(window.MV_AIBRO&&MV_AIBRO.owns()){ S=null; npc=null; return r; }
       if(B.houseChill&&!(typeof _playerCount!=='undefined'&&_playerCount===2)){ S=null; if(active2()) npcTick(); return r; }
       if(!labOk()){ S=null; npc=null; return r; }
       if(!on){ S=null; if(B.b1Quest){ npc=null; return r; } if(active2()) npcTick(); return r; }

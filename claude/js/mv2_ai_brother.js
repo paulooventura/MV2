@@ -48,8 +48,8 @@
   const Q=String(location.search||'');
   const OFF=/[?&]aibro=0/.test(Q);
   // Paulo, 2026-12-05: "Full solo clear". He clears the stage on his own: arms himself from the crates, fights, frees and gathers the seeds and crystals (they open the arch), and hunts the boss. Opt-in for now: ?aibro=solo.
-  // OFF by default until scripts/probe-aibro-solo.mjs passes on every stage (build 5xx: it does not yet). Turn it on with ?aibro=solo or localStorage mv2.aibro.solo=1.
-  const SOLO=/[?&]aibro=solo/.test(Q)||(()=>{ try{ return localStorage.getItem('mv2.aibro.solo')==='1'; }catch(e){ return false; } })();
+  // ON by default (Paulo, Dec 6: the brother just stood next to him and did nothing). ?aibro=follow, or localStorage mv2.aibro.solo=0, brings back the old stay-near-you brother.
+  const SOLO=!/[?&]aibro=follow/.test(Q)&&(()=>{ try{ return localStorage.getItem('mv2.aibro.solo')!=='0'; }catch(e){ return true; } })();
   let DBG=/[?&]aibro=dbg/.test(Q)||(()=>{ try{ return localStorage.getItem('mv2.aibro.dbg')==='1'; }catch(e){ return false; } })();
   const HW=17, BH=86, LIVES=3;
   const stats={spawns:0, reboots:0, rejoins:0, pops:0, deaths:0, hits:0, dmg:0, kills:0, knowls:0, unlocks:0, items:0, punches:0, shots:0, jumps:0, dodges:0, plans:0, planFail:0, maxExp:0, edgeSims:0, giveWay:0, helps:0, shields:0, bySrc:{}, deathBy:{}};
@@ -60,7 +60,8 @@
   // ── when the brother is ours ────────────────────────────────────────
   function solo(){ return typeof _playerCount!=='undefined'&&_playerCount===1; }
   function netOn(){ try{ return !!(window.MV_NET&&((MV_NET.isLinked&&MV_NET.isLinked())||(MV_NET.isActive&&MV_NET.isActive()))); }catch(e){ return false; } }
-  function owns(){ return !OFF&&solo()&&!netOn()&&B.on&&((!!window.MV_SIBLING&&!!MV_SIBLING.on)||!!B.b1Quest); }
+  function helps(){ return (!!window.MV_SIBLING&&!!MV_SIBLING.on)||!!B.b1Quest||!!B.brotherWork; }
+  function owns(){ return !OFF&&solo()&&!netOn()&&B.on&&helps(); }
   function live(){ return owns()&&!!B.level&&typeof p!=='undefined'&&!!p&&_gameState==='game'&&!B.trans&&!B.results&&!(typeof _paused!=='undefined'&&_paused); }
   const FR=()=>typeof fr==='number'?fr:0;
   const ctr=b=>({x:b.x+SW/2, y:b.y+FEET_OFF-45});
@@ -252,7 +253,7 @@
   function otherHero(){ return p.hero==='venture'?'mind':'venture'; }
   function fresh(x,y){
     const b=mkP(); b._aiBro=true; b._aiCompanion=false; b.hero=otherHero();
-    b.item=st.item; b.xlrOn=false; b.magOn=false; b.x=x; b.y=y; b.vx=0; b.vy=0; b.og=false; b.hp=b.maxHp; b.fc=!!p.fc;
+    b.item=st.item; b.xlrOn=false; b.magOn=false; b.x=x; b.y=y; b.vx=0; b.vy=0; b.og=true; b.hp=b.maxHp; b.fc=!!p.fc;
     if(typeof _syncLivesFromHp==='function') _syncLivesFromHp(b);
     b._shutT=0; b._down=false; b._hasIso=st.iso&&st.isoStage===B.stageId; b.safe=wetBody(x+SW/2,y+FEET_OFF)?null:{x,y}; b._cd={};
     return b;
@@ -276,7 +277,7 @@
   function spawnStage(){
     syncCache();
     let at=null;
-    if(B.b1Quest) at=bedroomAt();                                   // said no to Laitu: the other sibling starts upstairs
+    if(B.b1Quest||(B.brotherWork&&!(window.MV_SIBLING&&MV_SIBLING.on))) at=bedroomAt();   // solo: he is upstairs until he comes down to work
     if(!at){
       const npc=window.MV_SIBLING&&MV_SIBLING.npc?MV_SIBLING.npc():null;
       if(npc&&npc.x!=null&&Math.hypot(npc.x-p.x,npc.y-p.y)<700) at={x:npc.x,y:npc.y};   // BROTHER JOINS: he is the one you just punched at home
@@ -289,6 +290,13 @@
     if(!owns()||bro||p2) return;
     if(!(window.MV_GRID&&MV_GRID.ready)||typeof p==='undefined'||!p) return;
     spawnStage();
+  }
+  B.bringBrotherDown=function(){
+    if(!bro||!p) return;
+    if(feetOf(bro)>feetOf(p)-70) return;
+    const at=placeNear(p.x+SW/2,p.y+FEET_OFF,1)||{x:p.x+56,y:p.y};
+    bro.x=at.x; bro.y=at.y; bro.vx=0; bro.vy=0; bro.og=true;
+    st.cameDown=true; st.path=null; st.goal=null; st.search=null; st.mode='follow';
   };
   function reboot(){
     const pit=!!bro._pitFall; bro._pitFall=false;
@@ -406,7 +414,7 @@
       if(st.skip&&(st.skip.get(d)||0)>FR()) continue;   // a crate he could not get to: leave it for a while
       const loose=B.crateLoose?B.crateLoose(d):[];
       let dist=Math.hypot((d.x+(d.w||16)/2)-bc.x, (d.y+(d.h||16))-feetOf(bro));
-      if(SOLO){ const r=crateCost(d,dist,budget); if(!r.found) continue; dist=r.cost; }
+      if(SOLO){ const r=crateCost(d,dist,budget); dist=r.found?r.cost:dist+800; }
       if(dist<bd){ bd=dist; best={d:d, open:loose.length>0}; }
     }
     return best;
@@ -576,9 +584,65 @@
     B.detachKnowl(k, -Math.sign(dx||1)*0.2, -0.4);
   }
 
+  function upstairs(){
+    const home=(B.rooms||[]).find(r=>r.style==='home');
+    if(!home||!bro) return false;
+    const f=feetOf(bro);
+    return bro.x>home.x-8&&bro.x<home.x+home.w+8&&f<home.y+home.h*0.62;
+  }
+  function leaveUpperFloor(){
+    if(!upstairs()) return -1;
+    const home=(B.rooms||[]).find(r=>r.style==='home');
+    const t=T(), f=feetOf(bro), r=Math.round(f/t);
+    const c0=Math.floor(home.x/t)+1, c1=Math.floor((home.x+home.w)/t)-1;
+    for(let c=c0;c<=c1;c++){
+      if(isFloor(cell(c,r))||isSolid(cell(c,r))) continue;
+      const edge=standable(c-1,r)?c-1:(standable(c+1,r)?c+1:-1);
+      if(edge>=0) return K(edge,r);
+    }
+    return nodeAt(30*t+t/2, f, 8);
+  }
+  // A job past the front wall, with the home door still shut, used to route him off the loft.
+  // Open that door and, if he is still upstairs, set him down by the hero so he walks out.
+  function houseExit(goalK){
+    const home=(B.rooms||[]).find(r=>r.style==='home');
+    if(!home||!bro||!p) return -1;
+    const D=window.MV_DOORS; if(!D||!D.nudge||!D.doors) return -1;
+    const door=D.doors.find(d=>d.id==='home'); if(!door) return -1;
+    const f=feetOf(bro);
+    const inside=bro.x>home.x-24&&bro.x<home.x+home.w+40&&f>home.y-8&&f<home.y+home.h+24;
+    if(!inside) return -1;
+    let tx=st.leadX;
+    if(tx==null&&goalK>=0) tx=nodeX(goalK);
+    if(tx==null&&st.cur&&st.cur.x!=null) tx=st.cur.x;
+    if(tx==null) return -1;
+    if(tx>=home.x-16&&tx<=home.x+home.w+16) return -1;
+    const pass=D.passable?D.passable('home'):(door.st==='open'||door.st==='smashed');
+    if(!pass) D.nudge('home', true);
+    const high=f<feetOf(p)-70;
+    if(high&&(st.exitDropFr==null||FR()-st.exitDropFr>180)){
+      const at=placeNear(p.x+SW/2,p.y+FEET_OFF,1)||{x:p.x+56,y:p.y};
+      bro.x=at.x; bro.y=at.y; bro.vx=0; bro.vy=0; bro.og=true;
+      st.path=null; st.search=null; st.goal=null; st.exitDropFr=FR();
+    }
+    if(pass&&f>=feetOf(p)-70) return -1;
+    const t=T(), dx=door.c*t-t, fy=(door.r1+1)*t;
+    let k=nodeAt(dx,fy,4);
+    if(k<0) k=nodeAt(p.x+SW/2,feetOf(p),3);
+    return k;
+  }
+  function openDoorsNear(){
+    const D=window.MV_DOORS; if(!D||!D.nudge||!D.doors||!bro) return;
+    const x=bro.x+SW/2, f=feetOf(bro);
+    for(const d of D.doors){
+      if(!d||d.st==='open'||d.st==='smashed'||d.st==='opening') continue;
+      const dx=Math.abs(d.c*T()+T()/2-x), dy=Math.abs(((d.r0+d.r1+1)/2)*T()-f);
+      if(dx<84&&dy<96) D.nudge(d.id, true);
+    }
+  }
   // ── the brain ────────────────────────────────────────────────────────
   function think(){
-    if(bro&&bro._b1Quest){ thinkQuest(); return; }
+    if(bro&&bro._b1Quest&&!SOLO){ thinkQuest(); return; }
     const bc=ctr(bro), pc=ctr(p), dP=Math.hypot(pc.x-bc.x,pc.y-bc.y);
     st.here=nodeAt(bro.x+SW/2, feetOf(bro), 2);   // the map cell under its feet
     const hp=p.hp/(p.maxHp||100);
@@ -592,13 +656,15 @@
     }
     const broHurt=bro.hp<(bro.maxHp||100)*(st.heat>0.55?0.12:0.28);
     const armed=!SOLO||[0,1,2,3].some(broOwns);
-    const closeFoe=seen&&Math.hypot(eC(seen).x-bc.x,eC(seen).y-bc.y)<((SOLO&&(st.mode==='help'||st.mode==='gather'||st.mode==='unlock'))?150:230);   // (once he is on a job, only a foe on top of him pulls him off it)
+    const closeFoe=seen&&Math.hypot(eC(seen).x-bc.x,eC(seen).y-bc.y)<560;   // a foe he can see: he leaves the errand and fights
     const sgNow=SOLO?soloGoal():null;
     const wantCrate=SOLO&&!armed&&!closeFoe&&nextCrate();
     const iso=B.isoPickup, wantIso=SOLO&&iso&&!iso.got&&!bro._hasIso&&!closeFoe&&(st.skip.get(iso)||0)<=FR();    // no item yet: the crate comes before the fight
     const nearHero=st.target&&Math.hypot(eC(st.target).x-pc.x, eC(st.target).y-pc.y)<240;
-    let goalK=-1, mode='follow';
-    if(water(bc.x,feetOf(bro)-50)&&!bro._hasIso){ mode='escape'; goalK=nearestDry(); }
+    let goalK=-1, mode='follow'; st.leadX=null;
+    const down=!st.cameDown?leaveUpperFloor():-1;
+    if(down>=0){ mode='quest'; goalK=down; }
+    else if(water(bc.x,feetOf(bro)-50)&&!bro._hasIso){ mode='escape'; goalK=nearestDry(); }
     else if(st.heat>0.62&&nearHero){ mode='shield'; }
     else if(wantIso){ mode='gather'; st.cur=iso; goalK=nodeBelow(iso.x,iso.y-6,260); if(goalK<0) goalK=nodeAt(iso.x,iso.y+10,3); if(goalK<0){ st.skip.set(iso,FR()+3600); mode='follow'; } }   // the Isolator first: water is where he dies
     else if(SOLO&&broHurt){ mode='recover'; goalK=-1; if(seen){ const c=eC(seen), sgn=Math.sign(bc.x-c.x)||1; for(const dd of [460,360,260]){ goalK=nodeAt(bc.x+sgn*dd,feetOf(bro),4); if(goalK>=0) break; } } }   // low on HP: walk away from the foe and let him regenerate                  // low on HP: back off, regen
@@ -607,7 +673,9 @@
       const box=nextCrate();
       if(box){
         const d=box.d;
-        goalK=nodeBelow(d.x+(d.w||16)/2, d.y+(d.h||16), 200);
+        goalK=nodeBelow(d.x+(d.w||16)/2, d.y+(d.h||16), 280);
+        if(goalK<0) goalK=nodeAt(d.x+(d.w||16)/2, d.y+(d.h||16), 8);
+        st.leadX=d.x+(d.w||16)/2;
         if(box.open) mode='collect';
         else { mode='help'; st.help={w:d, until:FR()+900}; }
       }else if(SOLO){
@@ -629,8 +697,17 @@
       goalK=nodeBelow(c.x+side*(st.target.w/2+close), st.target.y, 260);
       if(goalK<0) goalK=nodeAt(c.x+side*80, st.target.y+st.target.h, 3);
     }
-    if(goalK<0) goalK=formation();
-    if(SOLO) watchdog(mode,goalK);
+    if(goalK<0&&(mode==='follow'||mode==='guard')) goalK=formation();
+    if(goalK<0&&st.leadX!=null){ st.goal=-1; st.path=null; st.search=null; }
+    const exitK=houseExit(goalK);
+    if(exitK>=0){ goalK=exitK; mode='quest'; }
+    if(SOLO){
+      // Navi: he goes ahead to what is next, but waits for you. While you are playing (you moved lately) he never gets more than ~650 px ahead:
+      // he stops, hops now and then so you can see where he is, and goes on when you catch up. If you stand still for 5 s he just gets on with it alone.
+      const hx=p.x, hy=p.y; if(st.hx==null||Math.abs(hx-st.hx)>6||Math.abs(hy-st.hy)>6){ st.hx=hx; st.hy=hy; st.idleT=0; } else st.idleT=(st.idleT|0)+10;
+      if(!B.b1Quest&&(st.idleT|0)<300&&dP>650&&(mode==='gather'||mode==='unlock'||mode==='help'||mode==='hunt'||mode==='collect'||mode==='quest')&&!closeFoe&&!(typeof _shutdownTimer!=='undefined'&&_shutdownTimer>0)){ mode='wait'; goalK=st.here>=0?st.here:goalK; if(!bro._waitHop||FR()-bro._waitHop>100){ bro._waitHop=FR(); st.hopNow=true; } }
+      watchdog(mode,goalK);
+    }
     const gap=pc.x-bc.x;
     if(Math.abs(gap)<90&&Math.abs(pc.y-bc.y)<50&&Math.abs(p.vx||0)>3&&Math.sign(p.vx)===-Math.sign(gap||1)&&mode!=='fight'&&mode!=='shield'){ const k=nodeAt(bc.x+Math.sign(p.vx)*150,feetOf(bro),2); if(k>=0){ goalK=k; mode='giveway'; if(st.mode!=='giveway') stats.giveWay++; } }
     if(mode!=='help') st.help=null;
@@ -745,6 +822,13 @@
     const e=st.target; if(!e) return false;
     const bc=ctr(bro), c=eC(e), dx=c.x-bc.x, dy=c.y-bc.y;
     if(Math.abs(dx)>230||Math.abs(dy)>90||!bro.og) return false;
+    if(SOLO&&bro._hurtFr&&FR()-bro._hurtFr<18){
+      const away=Math.sign(bc.x-c.x)||1;
+      if(away>0) pad.d.right=true; else pad.d.left=true;
+      if(FR()-bro._hurtFr<6) pad.j.jump=true;
+      if(st._dodgeFr!==bro._hurtFr){ st._dodgeFr=bro._hurtFr; stats.dodges++; }
+      return true;
+    }
     // a skilled friend shoots from range when it has the TRS, and only closes in to punch what reaches it
     const big=!!e._boss||(e.w||0)>90;                                      // a boss / a big body: never in its reach
     const hasTrs=bro.item===0||broOwns(0);
@@ -848,6 +932,14 @@
     }
     if(st.mode==='escape'&&st.goal!=null&&st.goal>=0){ steerTo(nodeX(st.goal)); if(nodeF(st.goal)<feetOf(bro)-8){ if(bro.og) pad.j.jump=true; pad.d.jump=true; } return; }
     if((st.heat||0)>0.55&&st.ph!=='fly'&&coverHero()) return;
+    if(SOLO&&(st.mode==='fight'||st.mode==='shield'||st.mode==='recover')){
+      const idx=bro.item|0;
+      if((idx===2||idx===3)&&broOwns(idx)){
+        const s=bro.itemStamina==null?100:bro.itemStamina;
+        if(s>24||(st.itemOn&&s>10)){ pad.d.swap=true; st.itemOn=true; }   // a burst of XLR / MAG, then the bar refills
+        else st.itemOn=false;
+      }
+    }
     if((st.mode==='fight'||st.mode==='shield')&&st.ph!=='fly'&&fight()) return;
     if(SOLO&&st.mode==='fight'&&st.ph!=='fly'&&brawl()) return;
     if(SOLO&&st.mode==='recover'&&st.target&&!bro.og&&airPunch()) return;
@@ -877,11 +969,13 @@
         st.noKerb=false; kerb(); return;
       }
     }
+    openDoorsNear();
+    if(st.mode==='wait'){ if(st.hopNow&&bro.og){ st.hopNow=false; pad.j.jump=true; pad.d.jump=true; } return; }   // waiting for you to catch up
     const going=runPath();
     if(st.mode==='unlock') freeKnowl();
     if(st.mode==='qknowl') takeQuestKnowl();
     if(!going&&bro.og){
-      const gx=st.goal>=0&&st.goal!=null?nodeX(st.goal):bro.x+SW/2; steerTo(gx,true);
+      const gx=st.leadX!=null?st.leadX:(st.goal>=0&&st.goal!=null?nodeX(st.goal):bro.x+SW/2); steerTo(gx,true);
       if(st.mode==='help') helpPunch();
     }
     if(st.mode==='help') helpPunch();
@@ -929,6 +1023,9 @@
     offscreenPop();
     if(st.beacon){ if(beaconTick()) return; }
     const x0=bro.x, y0=bro.y;
+    if(!bro.xlrOn&&!bro.magOn&&bro.item>=0&&(bro.itemStamina||0)<100){
+      bro.itemStamina=Math.min(100,(bro.itemStamina||0)+(bro.hero==='venture'?2.1:1.5));
+    }
     if(bro._down){
       bro.crouchAmt=Math.min(1,(bro.crouchAmt||0)+0.12);
       if(bro._shutT>0) bro._shutT--;
@@ -973,6 +1070,7 @@
     if(bro&&p2!==bro){ bro=null; }                      // the stage rebuilt p2 (a new level, a retry)
     if(!bro&&!p2&&!st.out&&MV_GRID&&MV_GRID.ready) spawnStage();
     else if(!bro&&p2&&p2._aiBro){ bro=p2; }
+    if(bro&&p&&!B.intro&&!B.b1Talk&&!st.cameDown&&feetOf(bro)<feetOf(p)-70){ st.cameDown=true; B.bringBrotherDown(); }
   }
   const _uk=window.updateKnowls;
   window.updateKnowls=function(){ const r=_uk?_uk.apply(this,arguments):undefined; try{ upkeep(); }catch(e){ console.warn('aibro',e); } return r; };

@@ -1352,7 +1352,8 @@ function _hookBodyAlong(x1,y1,x2,y2){
 // ── Fire item ─────────────────────────────────────────────────
 const TRS_SWEEP_FR=26;                                     // frames after a TRS shot during which the aim sweeps instead of snapping
 function fireItem(charged=false){
-  if(ITEM<0||(!_itemUnlocked(ITEM)&&!p._aiCompanion)) return;
+  if(ITEM<0) return;
+  if(!_itemUnlocked(ITEM)&&!p._aiCompanion&&!(p._aiBro&&window.MV_BETA&&MV_BETA.actorOwns&&MV_BETA.actorOwns(p,ITEM))) return;
   // The shot leaves along the arm, which is mid-arc if the stick just rolled.
   let ax=p.aimDX||(p.fc?1:-1), ay=p.aimDY||0;
   const _al=Math.hypot(ax,ay)||1; ax/=_al; ay/=_al;

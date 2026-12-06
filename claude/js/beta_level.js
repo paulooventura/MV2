@@ -180,6 +180,9 @@
           p2.x=p.x+56; p2.y=p.y; p2.vx=0; p2.vy=0; p2.og=true; p2.fc=true;
         }
         if(typeof _snapCameraToPlayer==='function') try{ _snapCameraToPlayer(p); }catch(e){}
+        const withYou=!!(window.MV_SIBLING&&MV_SIBLING.on)||(typeof _playerCount!=='undefined'&&_playerCount===2);
+        const linked=!!(window.MV_NET&&MV_NET.isLinked&&MV_NET.isLinked());
+        if(!withYou&&!linked) B.brotherWork=true;
         try{ if(B.armSoloBrother) B.armSoloBrother(); }catch(e){}
         try{ if(B.armCompanion) B.armCompanion(); }catch(e){}
       }
@@ -3508,9 +3511,10 @@
         I.line++; I.ch=0;
         if(I.line>=I.lines.length){
           B.intro=null; B.talking=false;
-          if(!B.b1Quest&&!(typeof _playerCount!=='undefined'&&_playerCount===2)&&!(window.MV_SIBLING&&MV_SIBLING.on)){
-            B.houseChill=true;
+          if(!(typeof _playerCount!=='undefined'&&_playerCount===2)&&!(window.MV_SIBLING&&MV_SIBLING.on)){
+            B.brotherWork=true; B.houseChill=false;
           }
+          try{ if(B.bringBrotherDown) B.bringBrotherDown(); }catch(e){}
           if(L&&L.x>=L.mn-40){ L.opened=true; L.met=true; L.route=null; }
           else laituGoHome(L);
           try{ if(window.MV_BETA_AUDIO&&MV_BETA_AUDIO.talk) MV_BETA_AUDIO.talk(false); }catch(e){}
@@ -3676,6 +3680,7 @@
   function brotherDuringTalk(){
     if(typeof fr==='number') fr++;
     try{
+      if(B.armCompanion) B.armCompanion();
       if(p2&&p2._aiBro&&window.MV_AIBRO&&MV_AIBRO.step) MV_AIBRO.step();
       else if(B.tickHouseBrother) B.tickHouseBrother();
     }catch(e){}
