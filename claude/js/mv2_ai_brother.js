@@ -403,6 +403,7 @@
     for(const d of ITEM_DROPS){
       if(!d||d.got||broOwns(d.item)) continue;
       if(st.skip&&(st.skip.get(d)||0)>FR()) continue;   // a crate he could not get to: leave it for a while
+      if(p&&Math.hypot((d.x+(d.w||16)/2)-(p.x+SW/2),(d.y+(d.h||16))-(p.y+FEET_OFF))>900) continue;   // stay with the hero; the far crates wait until he walks up to them
       const loose=B.crateLoose?B.crateLoose(d):[];
       let dist=Math.hypot((d.x+(d.w||16)/2)-bc.x, (d.y+(d.h||16))-feetOf(bro));
       if(SOLO){ const r=crateCost(d,dist,budget); dist=r.found?r.cost:dist+800; }
@@ -448,7 +449,7 @@
     const pr=Math.round(pf/t);
     for(let dc=-9;dc<=9;dc++) for(let dr=-5;dr<=3;dr++){ const c=Math.floor(px/t)+dc, r=pr+dr; if(!standable(c,r)) continue; const k=K(c,r);
       const x=nodeX(k), fy=nodeF(k), d=Math.abs(x-px), side=Math.sign(x-px)||1;
-      let s=0; if(d<84) s+=(84-d)*4; if(d>210) s+=(d-210)*1.2; s+=Math.abs(fy-pf)*0.5; if(fy<pf-36&&fy>pf-150) s-=24;       // a ledge of its own above you
+      let s=0; if(d<84) s+=(84-d)*4; if(d>210) s+=(d-210)*1.2; s+=Math.abs(fy-pf)*0.5; if(Math.abs(fy-pf)>70) s+=240;       // stay on the hero's floor unless a job pulls him off it
       if(moving&&side===Math.sign(p.vx)) s+=d<150?90:40;                         // trail a beat behind when you're on the move
       if(!moving&&threat&&side===threat) s-=35;                                  // cover the side the danger is on
       if(!moving&&!threat&&st.side&&side===st.side) s-=25;
@@ -647,19 +648,30 @@
     const iso=B.isoPickup, wantIso=SOLO&&iso&&!iso.got&&!bro._hasIso&&!closeFoe&&(st.skip.get(iso)||0)<=FR();    // no item yet: the crate comes before the fight
     const nearHero=st.target&&Math.hypot(eC(st.target).x-pc.x, eC(st.target).y-pc.y)<240;
     let goalK=-1, mode='follow'; st.leadX=null;
-    const down=!st.cameDown?leaveUpperFloor():-1;
-    if(down>=0){ mode='quest'; goalK=down; }
+    const up=feetOf(bro)<feetOf(p)-64;
+    const homeNow=(B.rooms||[]).find(r=>r.style==='home');
+    const inHouse=!!(homeNow&&bro.x>homeNow.x-48&&bro.x<homeNow.x+homeNow.w+48);
+    const peek=nextCrate();
+    const crateOnFloor=peek&&Math.abs((peek.d.y+(peek.d.h||16))-feetOf(bro))<220;
+    if(seen&&onHim&&!broHurt){ mode='fight'; }
+    else if(up&&inHouse&&!crateOnFloor){
+      // The jack on this floor is already his. Walk back down to the hero. Do not stand on the lip.
+      mode='quest'; goalK=nodeAt(p.x+SW/2, feetOf(p), 4);
+      st.leadX=p.x+SW/2;
+    }
     else if(water(bc.x,feetOf(bro)-50)&&!bro._hasIso){ mode='escape'; goalK=nearestDry(); }
     else if(st.heat>0.62&&nearHero){ mode='shield'; }
-    else if(wantIso){ mode='gather'; st.cur=iso; goalK=nodeBelow(iso.x,iso.y-6,260); if(goalK<0) goalK=nodeAt(iso.x,iso.y+10,3); if(goalK<0){ st.skip.set(iso,FR()+3600); mode='follow'; } }   // the Isolator first: water is where he dies
+    else if(wantIso&&!crateOnFloor){ mode='gather'; st.cur=iso; goalK=nodeBelow(iso.x,iso.y-6,260); if(goalK<0) goalK=nodeAt(iso.x,iso.y+10,3); if(goalK<0){ st.skip.set(iso,FR()+3600); mode='follow'; } }   // the Isolator first: water is where he dies
     else if(SOLO&&broHurt){ mode='recover'; goalK=-1; if(seen){ const c=eC(seen), sgn=Math.sign(bc.x-c.x)||1; for(const dd of [460,360,260]){ goalK=nodeAt(bc.x+sgn*dd,feetOf(bro),4); if(goalK>=0) break; } } }   // low on HP: walk away from the foe and let him regenerate                  // low on HP: back off, regen
     else if(seen&&!broHurt&&!wantCrate&&(!SOLO||closeFoe||!sgNow)){ mode='fight'; }
     else{
       const box=nextCrate();
       if(box){
         const d=box.d;
-        goalK=nodeBelow(d.x+(d.w||16)/2, d.y+(d.h||16), 280);
-        if(goalK<0) goalK=nodeAt(d.x+(d.w||16)/2, d.y+(d.h||16), 8);
+        const cy=d.y+(d.h||16), cx=d.x+(d.w||16)/2;
+        if(Math.abs(cy-feetOf(bro))<220) goalK=nodeAt(cx, cy, 5);
+        if(goalK<0) goalK=nodeBelow(cx, cy, 280);
+        if(goalK<0) goalK=nodeAt(cx, cy, 8);
         st.leadX=d.x+(d.w||16)/2;
         if(box.open){
           const loose=(B.crateLoose?B.crateLoose(d):[]).filter(it=>it&&!it.taken&&!(it.noPick>0));
@@ -721,6 +733,7 @@
     if(list) for(const k of list){
       if(!k||k.got||k._carried||(st.skip.get(k)||0)>FR()) continue;
       if(k.kind==='echo'&&!(B.echoNeed>0)) continue;
+      if(p&&Math.hypot(k.x-(p.x+SW/2),k.y-(p.y+FEET_OFF))>900) continue;   // a seed across the stage waits until the hero is there
       const d=Math.hypot(k.x-bc.x,k.y-feetOf(bro))+(k._anchored?60:0); if(d<bd){ bd=d; best=k; }
     }
     if(best){
@@ -918,6 +931,18 @@
     }
     return false;
   }
+  function loftGap(){
+    const home=(B.rooms||[]).find(r=>r.style==='home'); if(!home) return 0;
+    const t=T(), f=feetOf(bro), r=Math.round(f/t);
+    const c0=Math.floor(home.x/t)+1, c1=Math.floor((home.x+home.w)/t)-1;
+    let hole=0, best=1e9;
+    for(let cc=c0;cc<=c1;cc++){
+      if(isFloor(cell(cc,r))||isSolid(cell(cc,r))) continue;
+      const x=(cc+0.5)*t, d=Math.abs(x-(bro.x+SW/2));
+      if(d<best){ best=d; hole=x; }
+    }
+    return hole;
+  }
   function drive(){
     padClear();
     if(bro._down||st.freeze) return;
@@ -992,6 +1017,16 @@
         if(Math.abs(dx)>10){ if(dx>0) pad.d.right=true; else pad.d.left=true; }
         if(dy<-40&&Math.abs(dx)<48){ pad.j.jump=true; pad.d.jump=true; }
         kerb(); return;
+      }
+    }
+    if(SOLO&&st.mode==='quest'&&feetOf(bro)<feetOf(p)-64&&bro.og&&st.ph!=='fly'){
+      const t=T(), c=Math.floor((bro.x+SW/2)/t), r=Math.round(feetOf(bro)/t);
+      if(cell(c,r)===2) pad.d.down=true;
+      const hole=loftGap();
+      if(hole){
+        const dir=Math.sign(hole-(bro.x+SW/2))|| -1;
+        if(dir>0) pad.d.right=true; else pad.d.left=true;
+        return;
       }
     }
     openDoorsNear();
