@@ -44,11 +44,16 @@
     return _itemUnlocked(idx);                                             // a local second player shares the unlock mask
   };
   B.crateActors=function(){
-    const out=[p];
-    if(p2&&p2!==p&&(p2._aiBro||p2._netPuppet||(typeof _playerCount!=='undefined'&&_playerCount===2&&!p2._aiCompanion))) out.push(p2);
+    // The hero stays in the count even while a punch has swapped `p` onto the brother.
+    const out=[];
+    const add=a=>{ if(a&&out.indexOf(a)<0) out.push(a); };
+    if(B._hero&&!B._hero._aiBro) add(B._hero);
+    if(typeof p!=='undefined'&&p&&!p._aiBro) add(p);
+    if(typeof p2!=='undefined'&&p2&&(p2._aiBro||p2._netPuppet||(typeof _playerCount!=='undefined'&&_playerCount===2&&!p2._aiCompanion))) add(p2);
+    try{ if(window.MV_AIBRO&&MV_AIBRO.bro) add(MV_AIBRO.bro); }catch(e){}
     const ex=window.MV_NET&&MV_NET.extras?MV_NET.extras():[];
-    for(const e of ex) if(e&&!out.includes(e)) out.push(e);
-    return out.filter(Boolean);
+    for(const e of ex) add(e);
+    return out;
   };
   B.crateWanted=idx=>B.crateActors().filter(a=>!B.actorOwns(a,idx)).length;
 
@@ -248,7 +253,8 @@
   }
   function giveBack(c,b){
     // restore any lost (fallen) untaken jacks as a fresh dual pair
-    { const left=looseList(b).filter(q=>q&&!q.taken).length, n=Math.max(1,Math.min(8,Math.max(left,B.crateWanted(c.idx))));
+    { const n=Math.min(8,B.crateWanted(c.idx)|0);
+      if(!n){ for(const it of looseList(b)) if(it) it.taken=true; c.o.got=true; return; }
       b.items=[]; for(let k=0;k<n;k++) b.items.push(makeLoose(c,0,2,n===1?0:(k/(n-1))*2-1)); }
     b.items.forEach(it=>{ it.vy=-2; it.noPick=20; });
     b.item=b.items[0];

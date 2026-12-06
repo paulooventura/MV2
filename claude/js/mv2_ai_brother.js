@@ -36,7 +36,8 @@
 //  break the block you are punching, its own Isolator, giving way, guarding you
 //  while you are down. Debug overlay: ?aibro=dbg or Shift+9. Old ghost: ?aibro=0.
 //
-//  Paulo, 2026-12-05: off the screen for 3 seconds, it pops back in beside you.
+//  Paulo, 2026-12-06: he is on screen the moment the hero is. He never teleports
+//  around the stage. Off the visible screen for 10 seconds, he appears beside you.
 //  Its walk does not shimmy left and right. It knows the map cell it stands on.
 //  It frees seeds and crystals and leaves them as a hint. The lower your HP, the
 //  harder it fights and the more it steps in to shield you. Shutdown, lives and
@@ -265,39 +266,28 @@
     for(let i=1;i<10;i++) for(const s of [side,-side]){ const k=nodeAt(px+s*i*t,pf,2); if(k>=0&&Math.abs(nodeX(k)-(p.x+SW/2))>40&&!wetBody(nodeX(k),nodeF(k))) return {x:nodeX(k)-SW/2, y:nodeF(k)-FEET_OFF}; }
     return null;
   }
-  function bedroomAt(){
-    const home=(B.rooms||[]).find(r=>r.style==='home');
-    if(!home||typeof gridWorldSolid!=='function') return null;
-    const x=home.x+home.w*0.42;
-    for(let y=home.y+36;y<home.y+home.h;y+=4){
-      if(gridWorldSolid(x,y)&&!gridWorldSolid(x,y-36)) return {x:x-SW/2, y:y-FEET_OFF};
-    }
-    return null;
+  function besideHero(){
+    const side=p.fc?-1:1;
+    const near=placeNear(p.x+SW/2,p.y+FEET_OFF,side);
+    if(near&&Math.abs((near.y+FEET_OFF)-(p.y+FEET_OFF))<28) return near;
+    return {x:p.x+side*56, y:p.y};
   }
   function spawnStage(){
-    syncCache();
-    let at=null;
-    if(B.b1Quest||(B.brotherWork&&!(window.MV_SIBLING&&MV_SIBLING.on))) at=bedroomAt();   // solo: he is upstairs until he comes down to work
-    if(!at){
-      const npc=window.MV_SIBLING&&MV_SIBLING.npc?MV_SIBLING.npc():null;
-      if(npc&&npc.x!=null&&Math.hypot(npc.x-p.x,npc.y-p.y)<700) at={x:npc.x,y:npc.y};   // BROTHER JOINS: he is the one you just punched at home
-      else at=placeNear(p.x+SW/2,p.y+FEET_OFF,p.fc?-1:1)||{x:p.x-(p.fc?56:-56), y:p.y};   // stage start: you both come in together
-    }
+    const gridOk=!!(window.MV_GRID&&MV_GRID.ready);
+    if(gridOk) syncCache();
+    // Beside the hero, on his floor, in the same moment he is placed. Solo and
+    // with. The grid can still be finishing; his spot does not wait for it.
+    const at=gridOk?besideHero():{x:p.x+(p.fc?-56:56), y:p.y};
     bro=fresh(at.x,at.y); if(B.b1Quest) bro._b1Quest=true; p2=bro; stats.spawns++; warp('spawn',at.x,at.y);
     st.stage=B.stageId+'|'+B.level; st.path=null; st.search=null; st.goal=null; st.beacon=null; st.lost=0; st.bestD=1e9;
   }
   B.armCompanion=function(){
+    if(bro&&p2!==bro) bro=null;
     if(!owns()||bro||p2) return;
-    if(!(window.MV_GRID&&MV_GRID.ready)||typeof p==='undefined'||!p) return;
+    if(typeof p==='undefined'||!p) return;
     spawnStage();
   }
-  B.bringBrotherDown=function(){
-    if(!bro||!p) return;
-    if(feetOf(bro)>feetOf(p)-70) return;
-    const at=placeNear(p.x+SW/2,p.y+FEET_OFF,1)||{x:p.x+56,y:p.y};
-    bro.x=at.x; bro.y=at.y; bro.vx=0; bro.vy=0; bro.og=true;
-    st.cameDown=true; st.path=null; st.goal=null; st.search=null; st.mode='follow';
-  };
+  B.bringBrotherDown=function(){};
   function reboot(){
     const pit=!!bro._pitFall; bro._pitFall=false;
     const sf=bro.safe&&!wetBody(bro.safe.x+SW/2,bro.safe.y+FEET_OFF)?bro.safe:null;
@@ -620,13 +610,7 @@
     if(tx>=home.x-16&&tx<=home.x+home.w+16) return -1;
     const pass=D.passable?D.passable('home'):(door.st==='open'||door.st==='smashed');
     if(!pass) D.nudge('home', true);
-    const high=f<feetOf(p)-70;
-    if(high&&(st.exitDropFr==null||FR()-st.exitDropFr>180)){
-      const at=placeNear(p.x+SW/2,p.y+FEET_OFF,1)||{x:p.x+56,y:p.y};
-      bro.x=at.x; bro.y=at.y; bro.vx=0; bro.vy=0; bro.og=true;
-      st.path=null; st.search=null; st.goal=null; st.exitDropFr=FR();
-    }
-    if(pass&&f>=feetOf(p)-70) return -1;
+    if(pass) return -1;
     const t=T(), dx=door.c*t-t, fy=(door.r1+1)*t;
     let k=nodeAt(dx,fy,4);
     if(k<0) k=nodeAt(p.x+SW/2,feetOf(p),3);
@@ -939,22 +923,6 @@
     if(bro._down||st.freeze) return;
     let t0=performance.now(); if(st.goal==null||(FR()%10)===0){ think(); prof('think',t0); }
     t0=performance.now(); searchTick(); prof('search',t0);
-    if(SOLO&&(st.mode==='help'||st.mode==='collect')){
-      const box=nextCrate();
-      if(box&&!box.open){
-        const d=box.d, tx=d.x+(d.w||16)/2, ty=d.y+(d.h||16);
-        const dist=Math.hypot(tx-(bro.x+SW/2), ty-feetOf(bro));
-        if(!st.stuck||st.stuck.d!==d) st.stuck={d, best:dist, t:FR()};
-        else if(dist<st.stuck.best-80){ st.stuck.best=dist; st.stuck.t=FR(); }
-        else if(FR()-st.stuck.t>240){
-          const k=nodeBelow(tx, ty, 640);
-          if(k>=0&&Math.hypot(nodeX(k)-(bro.x+SW/2), nodeF(k)-feetOf(bro))>120){
-            bro.x=nodeX(k)-SW/2; bro.y=nodeF(k)-FEET_OFF; bro.vx=0; bro.vy=0; bro.og=true;
-            st.path=null; st.search=null; st.goal=k; st.ph='go'; st.stuck.t=FR(); st.help={w:d, until:FR()+900};
-          }
-        }
-      }
-    }
     const inc=bro.og?incoming():null;
     if(inc&&inc.t<14&&st.ph!=='fly'){
       stats.dodges++;
@@ -1013,15 +981,8 @@
             const cc=c+s*i;
             if(!isFloor(cell(cc,r))&&!isSolid(cell(cc,r))){ hole=(cc+0.5)*t; break; }
           }
-          if(hole&&st.overT<40){ steerTo(hole,true); kerb(); return; }
-          if(st.overT>=40){
-            const k=nodeBelow(tx, w.y+(w.h||16), 640);
-            if(k>=0&&nodeF(k)>feetOf(bro)+80){
-              bro.x=nodeX(k)-SW/2; bro.y=nodeF(k)-FEET_OFF; bro.vx=0; bro.vy=0; bro.og=true;
-              st.path=null; st.search=null; st.goal=k; st.overT=0; st.ph='go';
-              return;
-            }
-          }
+          if(hole){ steerTo(hole,true); kerb(); return; }
+          st.overT=0;
         } else st.overT=0;
       }
     }
@@ -1071,18 +1032,17 @@
     return x>camX-28&&x<camX+Wn+28&&y>camY-56&&y<camY+Hn+28;
   }
   function offscreenPop(){
-    if(!bro||bro._down||st.beacon||bro._b1Quest) return;
-    if(st.mode&&st.mode!=='follow'&&st.mode!=='guard'&&st.mode!=='giveway'){ st.offF=0; return; }
+    if(!bro||bro._down||st.beacon||B.intro||B.b1Talk) return;
     if(seen()){ st.offF=0; return; }
     st.offF=(st.offF||0)+1;
-    if(st.offF<180) return;   // 3 seconds off the screen
-    const at=placeNear(p.x+SW/2, p.y+FEET_OFF, p.fc?-1:1);
-    if(!at){ st.offF=150; return; }
+    if(st.offF<600) return;   // 10 seconds off the visible screen, then beside the hero
+    const at=besideHero();
     st.beacon={x:at.x, y:at.y, t:0, T:20, k:'pop'};
     st.offF=0; st.path=null; st.search=null;
   }
   function step(){
     if(!bro||p2!==bro) return;
+    if(B.intro||B.b1Talk){ padClear(); bro.vx=0; bro.vy=0; return; }
     syncCache();
     offscreenPop();
     if(st.beacon){ if(beaconTick()) return; }
@@ -1112,9 +1072,6 @@
     // its own Isolator from the crate (one each)
     const iso=B.isoPickup; if(iso&&!bro._hasIso&&Math.abs(bro.x+SW/2-iso.x)<64&&feetOf(bro)>iso.y-150&&feetOf(bro)<iso.y+40){ bro._hasIso=true; st.iso=true; st.isoStage=B.stageId; stats.items++; try{ sfx('menu'); }catch(e){} }
     if(B._itemWho===bro&&st._lastWho!==bro) stats.items++; st._lastWho=B._itemWho;
-    // last resort: it can't find its way back to you
-    if(!bro._down&&!st.beacon&&(st.lostT||0)>720&&Math.hypot(p.x-bro.x,p.y-bro.y)>900){
-      const at=placeNear(p.x+SW/2,p.y+FEET_OFF,p.fc?-1:1); if(at){ st.beacon={x:at.x,y:at.y,t:0,T:90,k:'rejoin'}; st.lostT=0; } else st.lostT=600; }
     st.dx=bro.x-x0; st.dy=bro.y-y0;
   }
 
@@ -1132,9 +1089,8 @@
     if(st.out&&st.outStage!==where){ st.out=false; st.lives=LIVES; }
     if(st.out) return;
     if(bro&&p2!==bro){ bro=null; }                      // the stage rebuilt p2 (a new level, a retry)
-    if(!bro&&!p2&&!st.out&&MV_GRID&&MV_GRID.ready) spawnStage();
+    if(!bro&&!p2&&!st.out) spawnStage();
     else if(!bro&&p2&&p2._aiBro){ bro=p2; }
-    if(bro&&p&&!B.intro&&!B.b1Talk&&!st.cameDown&&feetOf(bro)<feetOf(p)-70){ st.cameDown=true; B.bringBrotherDown(); }
   }
   const _uk=window.updateKnowls;
   window.updateKnowls=function(){ const r=_uk?_uk.apply(this,arguments):undefined; try{ upkeep(); }catch(e){ console.warn('aibro',e); } return r; };

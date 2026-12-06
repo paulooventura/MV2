@@ -3514,7 +3514,6 @@
           if(!(typeof _playerCount!=='undefined'&&_playerCount===2)&&!(window.MV_SIBLING&&MV_SIBLING.on)){
             B.brotherWork=true; B.houseChill=false;
           }
-          try{ if(B.bringBrotherDown) B.bringBrotherDown(); }catch(e){}
           if(L&&L.x>=L.mn-40){ L.opened=true; L.met=true; L.route=null; }
           else laituGoHome(L);
           try{ if(window.MV_BETA_AUDIO&&MV_BETA_AUDIO.talk) MV_BETA_AUDIO.talk(false); }catch(e){}
@@ -3686,6 +3685,7 @@
     }catch(e){}
   }
   window.update=function(){
+    if(typeof p!=='undefined'&&p&&!p._aiBro) B._hero=p;
     if(B.trans){ transTick(); return; }
     if(B.on&&_gameState==='game'&&!B.popup&&!B.results&&!B.contScreen&&!(typeof _paused!=='undefined'&&_paused)){
       if(B.b1Talk){ let held=true; try{ held=b1TalkTick(); }catch(e){ B.b1Talk=null; held=false; console.warn('b1 talk',e); } if(held){ brotherDuringTalk(); return; } }

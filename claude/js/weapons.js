@@ -1524,7 +1524,8 @@ function updateCoopPlayer2(){
   if(_adx2||_ady2){ const _l2=Math.hypot(_adx2,_ady2); p2.aimDX=p2.tAimDX=_adx2/_l2; p2.aimDY=p2.tAimDY=_ady2/_l2; }
   else { p2.aimDX=p2.fc?1:-1; p2.aimDY=0; p2.tAimDX=p2.aimDX; p2.tAimDY=0; }
   const run=!!K2['Sprint_gp2']||_bindDown2('sprint');  // LB on P2's pad (or a bound run key)
-  const ms=run?MOVE_RUN:MOVE_WALK*MOVE_PEAK, ac=run?MOVE_RUN_ACCEL:MOVE_ACCEL;
+  const HS=(p2._aiBro&&typeof _heroStats==='function')?_heroStats(p2):{top:1,accel:1};
+  const ms=(run?MOVE_RUN:MOVE_WALK*MOVE_PEAK)*HS.top, ac=(run?MOVE_RUN_ACCEL:MOVE_ACCEL)*HS.accel;
   if(lf) p2.vx=Math.max(p2.vx-ac,-ms);
   else if(rt) p2.vx=Math.min(p2.vx+ac,ms);
   else{ const gf=p2.og?MOVE_STOP:AIR_DRIFT; p2.vx*=gf; if(p2.og&&Math.abs(p2.vx)<0.22)p2.vx=0; else if(Math.abs(p2.vx)<0.12)p2.vx=0; }
@@ -1605,7 +1606,9 @@ function updateCoopPlayer2(){
     try{ sfx('punch'); }catch(e){}
     // Fist follows P2's real aim (all 8 directions), not a fixed horizontal chest jab.
     const _ax2=p2.aimDX||(p2.fc?1:-1), _ay2=p2.aimDY||0, _al2=Math.hypot(_ax2,_ay2)||1;
-    const fistCX=p2.x+SW/2+(_ax2/_al2)*AIM_LEN, fistCY=p2.y+20+(_ay2/_al2)*AIM_LEN, fistR=12;
+    const HP=(p2._aiBro&&typeof _heroPunch==='function')?_heroPunch(p2):null;
+    const reach=HP?HP.reach:AIM_LEN;
+    const fistCX=p2.x+SW/2+(_ax2/_al2)*reach, fistCY=p2.y+20+(_ay2/_al2)*reach, fistR=12;
     let hitAny=false;
     // P2's render pass is marked hit-done, so doors / trapdoors / crates / lifts must
     // be checked here (the same hooks render.js calls for P1 at line ~1173).
@@ -1626,7 +1629,7 @@ function updateCoopPlayer2(){
       const _ph=_enemyPunchHB(e,{x:e.x,y:e.y,w:e.w,h:e.h});
       if(ov(fistCX-fistR,fistCY-fistR,fistR*2,fistR*2,_ph.x,_ph.y,_ph.w,_ph.h)){
         if(_enemyRebootInterruptable(e)) _tryInterruptMindReboot(e);
-        else if(_enemyCombatActive(e)) _damageEnemy(e,ENM_DMG.punch,p2.x+SW/2,p2.y+FEET_OFF,1.05);
+        else if(_enemyCombatActive(e)) _damageEnemy(e,HP?HP.dmg:ENM_DMG.punch,p2.x+SW/2,p2.y+FEET_OFF,1.05);
         else _nudgeEnemyBody(e,(p2.fc?1:-1)*4,0);
         hitAny=true;
       }
