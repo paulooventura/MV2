@@ -1065,13 +1065,7 @@ function update(){
       try{
         for(let i=0;i<8;i++) PFXS.push({x:p.x+24,y:p.y+18,vx:(Math.random()-0.2)*1.6,vy:-1.4-Math.random()*2.2,life:26,maxLife:26,r:2.2,col:i%2?'#fff2a0':'#9be8ff'});
       }catch(e){}
-      try{
-        const Ac=window.AudioContext||window.webkitAudioContext;
-        if(Ac){ const a=p._wAc||(p._wAc=new Ac()); const t0=a.currentTime;
-          [740,1180].forEach((f,i)=>{ const o=a.createOscillator(), g=a.createGain(); o.type='sine'; o.frequency.value=f;
-            g.gain.setValueAtTime(0.0001,t0+i*0.11); g.gain.exponentialRampToValueAtTime(0.07,t0+i*0.11+0.02); g.gain.exponentialRampToValueAtTime(0.0001,t0+i*0.11+0.16);
-            o.connect(g); g.connect(a.destination); o.start(t0+i*0.11); o.stop(t0+i*0.11+0.18); }); }
-      }catch(e){}
+      try{ sfx('whistle'); }catch(e){}
     }
     if(p._wHold&&p.pCharging){ p.pCharging=false; p.pCharge=0; }
   }

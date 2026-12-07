@@ -182,25 +182,105 @@
       for(let i=0;i<14;i++){ const x=Math.floor(hash(i,97)*w), y=Math.round(hill(x)); g.fillStyle=col; g.fillRect(x-4,y-7,9,8); g.fillStyle=th.winDim; g.fillRect(x-1,y-5,2,2); }   // far cottages, one lamp each
     });
   }
-  // Nearest background, just behind the play: fences, porch lamps, bushes. Neighborhood only.
-  function yardTex(th){
-    const w=Math.ceil(1024/PXS)*2, h=72, wood=mixHex(th.town||'#3a4030','#6a5030',0.45), leaf=mixHex(th.far||'#2a4030','#1a3018',0.4), lamp='#e8c878';
+  // Hills between the far ridge and the middle distance.
+  function ridgeTex(th){
+    const w=Math.ceil(1024/PXS)*3, h=78, col=mixHex(th.far,th.pine,0.4), hi=mixHex(th.farHi,th.pine,0.25);
     return mk(w,h,(g)=>{
-      g.fillStyle=wood;
-      for(let x=0;x<w;x+=28){ g.fillRect(x,h-28,2,28); g.fillRect(x,h-26,22,2); g.fillRect(x+20,h-28,2,28); }
-      for(let i=0;i<Math.floor(w/40);i++){
-        const x=8+i*40, y=h-34;
-        g.fillStyle=leaf; g.fillRect(x,y,10,8); g.fillRect(x-2,y+3,14,6);
-        if(i%2===0){ g.fillStyle=lamp; g.fillRect(x+16,h-40,2,14); g.fillRect(x+14,h-42,6,3); }
+      const hill=x=>h*0.42+Math.sin(x*0.02+0.6)*11+Math.sin(x*0.055)*4;
+      for(let x=0;x<w;x++){ const y=Math.round(hill(x)); g.fillStyle=col; g.fillRect(x,y,1,h-y); if((x%9)===0){ g.fillStyle=hi; g.fillRect(x,y,1,2); } }
+      for(let i=0;i<Math.floor(w/16);i++){
+        const x=i*16+3, y=Math.round(hill(x)), ht=5+Math.floor(hash(i,44)*9);
+        g.fillStyle=th.pine;
+        for(let k=0;k<ht;k++){ const half=Math.max(0,2-(k>>2)); g.fillRect(x-half,y-ht+k,half*2+1,1); }
       }
+    });
+  }
+  // Low roofs between the hills and the town.
+  function rowTex(th){
+    const w=Math.ceil(1024/PXS)*2, h=58, wall=mixHex(th.town,th.far,0.4), roof=mixHex(th.roof,th.farHi,0.35);
+    return mk(w,h,(g)=>{
+      let x=2, i=0;
+      while(x<w){
+        const bw=th.city?8+Math.floor(hash(i,81)*12):12+Math.floor(hash(i,81)*14);
+        const bh=th.city?14+Math.floor(hash(i,82)*26):8+Math.floor(hash(i,82)*12);
+        g.fillStyle=wall; g.fillRect(x,h-bh,bw,bh);
+        g.fillStyle=roof; g.fillRect(x-1,h-bh-3,bw+2,3);
+        if(hash(i,85)>0.6){ g.fillStyle=hash(i,87)>0.8?th.win:th.winDim; g.fillRect(x+3,h-bh+4,2,2); }
+        x+=bw+(th.city?3:8)+Math.floor(hash(i,86)*10); i++;
+      }
+    });
+  }
+  // Nearest background, just behind the play. It matches the stage.
+  function yardTex(th, id){
+    const w=Math.ceil(1024/PXS)*2, h=100;
+    const wood=mixHex(th.town,'#6a5030',id==='1.3'?0.15:0.5);
+    const leaf=mixHex(th.pine,'#143018',0.35);
+    const lamp=id==='1.3'?'#ffb060':id==='1.2'?'#d4c4ff':'#e8c878';
+    return mk(w,h,(g)=>{
+      g.fillStyle=mixHex(th.town,th.pine,0.55); g.fillRect(0,h-6,w,6);
+      if(id==='1.3'){
+        g.fillStyle=th.pole;
+        for(let x=0;x<w;x+=34) g.fillRect(x,h-64,2,58);
+        for(let x=0;x<w;x++) g.fillRect(x,Math.round(h-58+Math.sin(x/34*Math.PI)*5),1,1);
+        for(let i=0;i<Math.floor(w/42);i++){
+          const x=8+i*42;
+          g.fillStyle=i%2?th.win:lamp; g.fillRect(x,h-36,10,3);
+          g.fillStyle=th.roof; g.fillRect(x+14,h-48,2,22); g.fillRect(x+14,h-48,8,2); g.fillRect(x+20,h-40,2,8);
+          g.fillStyle=leaf; g.fillRect(x+4,h-14,12,8);
+        }
+        return;
+      }
+      g.fillStyle=wood;
+      for(let x=0;x<w;x+=24){ g.fillRect(x,h-40,2,34); g.fillRect(x,h-36,20,2); g.fillRect(x+18,h-40,2,34); }
+      for(let i=0;i<Math.floor(w/34);i++){
+        const x=4+i*34;
+        g.fillStyle=leaf; g.fillRect(x,h-24,14,12); g.fillRect(x-2,h-18,18,8);
+        if(id!=='1.2'){ g.fillStyle=i%3?'#e07080':'#f0d060'; g.fillRect(x+3,h-26,2,2); g.fillRect(x+8,h-27,2,2); }
+        if(i%2===1){
+          g.fillStyle=lamp; g.fillRect(x+20,h-56,2,22); g.fillRect(x+16,h-58,10,4);
+          g.globalAlpha=0.4; g.fillRect(x+14,h-54,14,12); g.globalAlpha=1;
+        }
+      }
+      if(id==='1.2'){
+        g.fillStyle=th.pole;
+        for(let i=0;i<8;i++){ const x=16+i*40; g.fillRect(x,h-30,3,24); g.fillStyle=th.roof; g.fillRect(x-8,h-32,20,3); g.fillStyle=th.pole; }
+        return;
+      }
+      g.fillStyle=wood; g.fillRect(36,h-70,2,28); g.fillRect(118,h-70,2,28);
+      for(let x=38;x<118;x++) g.fillRect(x,Math.round(h-68+Math.sin((x-38)/80*Math.PI)*4),1,1);
+      g.fillStyle='#d8e8f0'; g.fillRect(52,h-66,7,9); g.fillStyle='#e8c8b0'; g.fillRect(74,h-64,6,8); g.fillStyle='#c8d0a0'; g.fillRect(92,h-65,5,7);
     });
   }
   function get(id){
     const th=THEMES[id]||THEMES.default;
-    if(!cache[id]) cache[id]={th, sky:skyTex(th), far:farTex(th), town:townTex(th), aurora:auroraTex(th), cloud:cloudTex(th), mid:midTex(th), yard:id==='1.1'?yardTex(th):null};
+    if(!cache[id]) cache[id]={th, sky:skyTex(th), far:farTex(th), town:townTex(th), aurora:auroraTex(th), cloud:cloudTex(th), mid:midTex(th), ridge:ridgeTex(th), row:rowTex(th), yard:yardTex(th,id)};
     return cache[id];
   }
   let shoot=null, flock=null;
+  // Lamps, laundry and window glints that move. The strips themselves stay still.
+  function lifeBits(cam, horizon, id){
+    const off=cam*0.56, y=horizon-16;
+    ctx.save();
+    for(let i=0;i<7;i++){
+      const x=((i*148-off)%(W+148)+W+148)%(W+148)-30;
+      const flick=0.35+0.65*Math.abs(Math.sin(fr*0.09+i*1.7));
+      ctx.globalAlpha=0.55*flick;
+      ctx.fillStyle=id==='1.3'?'#ffb060':id==='1.2'?'#d4c4ff':'#ffe090';
+      ctx.fillRect(x|0,y|0,3,3);
+      ctx.globalAlpha=0.18*flick;
+      ctx.fillRect((x-3)|0,(y-2)|0,9,7);
+    }
+    if(id==='1.1'){
+      ctx.globalAlpha=0.75; ctx.strokeStyle='#e4eef4'; ctx.lineWidth=1;
+      for(let i=0;i<3;i++){
+        const x=((i*260-off)%(W+180)+W+180)%(W+180)-10;
+        const s=Math.sin(fr*0.07+i)*4;
+        ctx.beginPath(); ctx.moveTo(x,y-26); ctx.quadraticCurveTo(x+16,y-18+s,x+32,y-24); ctx.stroke();
+        ctx.fillStyle=i%2?'#d8e8f0':'#e8c8b0'; ctx.fillRect(x+10,y-20+s,5,7);
+      }
+    }
+    ctx.restore();
+  }
   function haze(y,hgt,a,th){ const g=ctx.createLinearGradient(0,y-hgt,0,y+hgt); g.addColorStop(0,th.glow+'0)'); g.addColorStop(0.5,th.glow+a+')'); g.addColorStop(1,th.glow+'0)'); ctx.fillStyle=g; ctx.fillRect(0,y-hgt,W,hgt*2); }
   function tile(img,offX,y,scale){
     const w=img.width*scale, h=img.height*scale; let x=-(((offX%w)+w)%w);
@@ -308,6 +388,10 @@
     const sunB=trackBody(mood, 1, horizon, Rbody); sunB._horizon=horizon; sunB._mood=mood;
     const moonB=trackBody(mood, -1, horizon, Rbody*0.92); moonB._horizon=horizon;
     publishLights(sunB, moonB);
+    // Sun and moon sit in the sky, behind every building. Clouds may cross them.
+    paintBody(sunB, Rbody, '#fff1c4', '#e8a050', 'rgba(255,214,140,', false, horizon);
+    moonB.bloom=0.16+0.06*moonB.rise;
+    paintBody(moonB, Rbody*0.92, '#ffe56a', '#e0a020', 'rgba(255,210,60,', true, horizon);
     { ctx.save(); ctx.globalAlpha=0.62; tile(L.cloud,cx*0.05+fr*0.1,skyY+L.sky.height*PXS*(th.moon?th.moon.y:0.2)-30,PXS); ctx.restore(); }   // clouds drifting across the moon
     // Paulo, Nov 13: "add animation ... so that the world looks more alive": a flock (birds; bats on 1.3) crosses now and then
     if(!flock&&Math.random()<0.0035){ const dir=Math.random()<0.5?1:-1, n=3+(Math.random()*5|0); flock={dir, x:dir>0?-60:W+60, y:skyY+60+Math.random()*Math.min(220,Math.max(60,horizon-skyY-260)), v:1.3+Math.random()*1.1, birds:Array.from({length:n},(_,i)=>({dx:-i*18*dir+(Math.random()-0.5)*10, dy:(i%2?1:-1)*i*7+(Math.random()-0.5)*6, ph:Math.random()*6}))}; }
@@ -316,23 +400,23 @@
       for(const b of F.birds){ const bx=F.x+b.dx, by=F.y+b.dy, wf=Math.sin(fr*(th.city?0.5:0.3)+b.ph)*(th.city?7:5), s=th.city?6:7;
         ctx.beginPath(); ctx.moveTo(bx-s,by-wf); ctx.lineTo(bx,by); ctx.lineTo(bx+s,by-wf); ctx.stroke(); }
       ctx.restore(); if(F.x<-200||F.x>W+200) flock=null; }
+    if(window.MV_FIREWORKS) try{ MV_FIREWORKS.draw(); }catch(e){}              // behind the buildings
     // horizon glow, then far mountains, haze, the middle layer, haze, then the town and its mist
     const hg=ctx.createLinearGradient(0,horizon-140,0,horizon+20); hg.addColorStop(0,th.glow+'0)'); hg.addColorStop(1,th.glow+'0.07)');
     ctx.fillStyle=hg; ctx.fillRect(0,horizon-140,W,160);
     tile(L.far,cx*0.05,horizon-L.far.height*PXS+40,PXS);
-    haze(horizon-60,70,0.05,th);
-    tile(L.mid,cx*0.16,horizon-L.mid.height*PXS+56,PXS);
-    haze(horizon+10,50,0.04,th);
-    tile(L.town,cx*0.34,horizon-L.town.height*PXS+70,PXS);
-    if((B.stageId||'1.1')==='1.1'&&L.yard) tile(L.yard,cx*0.55,horizon-L.yard.height*PXS+86,PXS);
-    paintBody(sunB, Rbody, '#fff1c4', '#e8a050', 'rgba(255,214,140,', false, horizon);
-    moonB.bloom=0.16+0.06*moonB.rise;
-    paintBody(moonB, Rbody*0.92, '#ffe56a', '#e0a020', 'rgba(255,210,60,', true, horizon);
+    haze(horizon-80,60,0.04,th);
+    tile(L.ridge,cx*0.10,horizon-L.ridge.height*PXS+48,PXS);
+    tile(L.mid,cx*0.17,horizon-L.mid.height*PXS+56,PXS);
+    haze(horizon-10,40,0.035,th);
+    tile(L.row,cx*0.26,horizon-L.row.height*PXS+64,PXS);
+    tile(L.town,cx*0.38,horizon-L.town.height*PXS+70,PXS);
+    tile(L.yard,cx*0.56,horizon-L.yard.height*PXS+78,PXS);
+    lifeBits(cx, horizon, B.stageId||'1.1');
     ctx.fillStyle=th.town; ctx.fillRect(0,horizon+70,W,Math.max(0,H-horizon-70));
     { const mg=ctx.createLinearGradient(0,horizon+10,0,horizon+90); mg.addColorStop(0,th.glow+'0)'); mg.addColorStop(0.6,th.glow+'0.04)'); mg.addColorStop(1,th.glow+'0)');
       ctx.fillStyle=mg; ctx.fillRect(0,horizon+10,W,80); }
     if(window.MV_WEATHER) try{ MV_WEATHER.sky(horizon); }catch(e){}            // clouds from the boiled-off water (beta_weather.js)
-    if(window.MV_FIREWORKS) try{ MV_FIREWORKS.draw(); }catch(e){}              // the full set, behind the town
     ctx.restore();
     return true;
   }

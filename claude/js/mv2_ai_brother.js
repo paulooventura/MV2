@@ -301,7 +301,7 @@
     if(k==='rejoin'&&wetBody(x+SW/2,y+FEET_OFF)){ st.beacon=null; st.lostT=600; return false; }   // the spot went under: try again in a moment
     const nb=fresh(x,y); nb.hero=bro?bro.hero:otherHero(); nb.item=keep; nb.inv=90; nb._ownMask=bro?(bro._ownMask|0):0;
     warp(k,x,y); bro=nb; p2=bro; st.beacon=null; st.path=null; st.search=null;
-    if(k==='pop'){ nb._pop=18; nb.inv=Math.max(nb.inv||0,36); stats.pops++;
+    if(k==='pop'){ nb._pop=18; nb.inv=Math.max(nb.inv||0,36); stats.pops++; try{ sfx('brother_pop'); }catch(e){}
       try{ for(let i=0;i<14;i++){ const a=Math.random()*6.2832, sp=1.1+Math.random()*2.6;
         PFXS.push({x:x+SW/2,y:y+FEET_OFF-18,vx:Math.cos(a)*sp,vy:Math.sin(a)*sp-1.6,life:16+i%5,maxLife:18,r:1.6+Math.random()*1.4,col:nb.hero==='venture'?'#ffd0dc':'#ead6ff'}); } }catch(e){} }
     if(k==='reboot') stats.reboots++; else if(k==='pop'){} else stats.rejoins++;
@@ -634,8 +634,37 @@
   }
   // ── the brain ────────────────────────────────────────────────────────
   // A tap, then a hold, of punch: come to where the hero was, then catch up if he has moved on.
+  function roomAt(x,f){
+    const rooms=B.rooms||[];
+    for(let i=0;i<rooms.length;i++){
+      const r=rooms[i];
+      if(x>r.x-20&&x<r.x+(r.w||0)+20&&f>r.y-16&&f<r.y+(r.h||0)+36) return r;
+    }
+    return null;
+  }
+  // Three whistles inside 10 seconds, and he still cannot walk to you: he pops in beside you.
+  function whistleSummon(){
+    if(!bro||!p||bro._down||st.beacon) return;
+    const now=FR();
+    st.whistles=st.whistles||[];
+    st.whistles.push(now);
+    while(st.whistles.length&&now-st.whistles[0]>600) st.whistles.shift();
+    if(st.whistles.length<3) return;
+    const dist=Math.hypot((bro.x+SW/2)-(p.x+SW/2), feetOf(bro)-feetOf(p));
+    const other=roomAt(bro.x+SW/2, feetOf(bro))!==roomAt(p.x+SW/2, feetOf(p));
+    let goal=nodeAt(p.x+SW/2, feetOf(p), 5);
+    if(goal<0) goal=nodeBelow(p.x+SW/2, feetOf(p), 240);
+    const away=other||dist>420;
+    const blocked=goal<0||other||dist>720;
+    if(!(away&&blocked)) return;
+    const at=besideHero();
+    st.beacon={x:at.x, y:at.y, t:0, T:6, k:'pop'};
+    st.whistles.length=0; st.path=null; st.search=null; st.offF=0;
+    B.whistle=null;
+  }
   function whistleJob(){
     const w=B.whistle; if(!w) return null;
+    if(w.fr!==st._wFr){ st._wFr=w.fr; whistleSummon(); if(st.beacon||!B.whistle) return null; }
     if(FR()-(w.fr||0)>900){ B.whistle=null; return null; }
     if(!w.catch){
       if(Math.hypot((bro.x+SW/2)-w.x, feetOf(bro)-w.y)<64) w.catch=true;

@@ -737,6 +737,17 @@ function drawHead(cx,cy,pupilX,pupilY,ca2=0,hero='mind',peek=0,charge=null,hatTX
   const px=cx+pupilX,py=drawY+2+pupilY;
   ctx.beginPath();ctx.arc(px,py,3.5,0,Math.PI*2);ctx.fillStyle='#03030e';ctx.fill();
   ctx.beginPath();ctx.arc(px-1.2,py-1.2,1.4,0,Math.PI*2);ctx.fillStyle='rgba(255,255,255,0.9)';ctx.fill();
+  if(!hostile&&!(MIR&&MOFF)&&typeof fr==='number'){
+    const bt=(fr+(hero==='venture'?70:0))%240;
+    if(bt<8){
+      const k=bt<4?bt/4:(8-bt)/4;
+      ctx.save();
+      ctx.beginPath(); ctx.ellipse(cx,drawY+2,11,10,0,0,Math.PI*2); ctx.clip();
+      ctx.fillStyle=isVen?'#14060a':'#0c0618';
+      ctx.fillRect(cx-14,drawY-14,28,k*18);
+      ctx.restore();
+    }
+  }
   // glass specular: a bright crescent top-left and a pixel glint
   ctx.save(); ctx.beginPath(); ctx.ellipse(cx,drawY,R,R+2,0,0,Math.PI*2); ctx.clip();
   ctx.strokeStyle=hostile?'rgba(255,200,190,0.35)':'rgba(230,255,235,0.55)'; ctx.lineWidth=2; ctx.lineCap='round';

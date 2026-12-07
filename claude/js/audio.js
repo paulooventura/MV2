@@ -792,6 +792,17 @@ function sfx(t){
       o(f*0.5,f*0.62,d*0.7,0.035+0.03*h,0.008,'square');
       break;
     }
+    case'whistle':
+      nz(.045,.04,false,2.4);
+      o(680,1520,.15,.12,0.012,'sine');
+      o(1520,1180,.11,.08,0.15,'sine');
+      o(1880,1640,.16,.05,0.25,'triangle');
+      break;
+    case'brother_pop':
+      nz(.07,.11,false,1.3);
+      o(240,920,.1,.13,0,'triangle');
+      o(680,420,.14,.08,0.05,'sine');
+      break;
     case'punch':nz(.07,.18,false,0.75);o(165,52,.07,.13,0,'square');o(82,38,.05,.09,0.02,'triangle');break;
     case'hook':o(210,430,.16,.11,0,'triangle');o(130,290,.2,.07,0.03,'sine');nz(.14,.09,false,0.45);break;
     case'hook_charged':o(95,360,.14,.16,0,'triangle');o(55,220,.22,.1,0.04,'sine');nz(.16,.12,false,0.38);break;

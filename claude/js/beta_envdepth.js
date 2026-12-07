@@ -70,36 +70,50 @@
     ctx.restore();
   }
 
-  // Foreground silhouettes in front of the cast: a scrolling bottom-edge fringe,
-  // sparse tufts and a few drifting motes. Called from drawFgLampGlow().
+  // Foreground frame in front of the cast. Edges and the bottom only, so the
+  // play stays open. It scrolls faster than the world and sways a little.
   function foreground(){
     if(typeof W==='undefined'||typeof H==='undefined') return;
     if(typeof _gameState!=='undefined'&&_gameState!=='game') return;
     const t=tint(), cx=(typeof camX!=='undefined'?camX:0), g=t.ground, m=t.mote;
+    const id=(window.MV_BETA&&MV_BETA.stageId)||'1.1';
+    const sway=Math.sin((typeof fr==='number'?fr:0)*0.05);
     ctx.save();
-    // bottom fringe — scrolls faster than the world (1.55x) for depth
-    const off=Math.round(-cx*1.55);
-    ctx.fillStyle='rgba('+g[0]+','+g[1]+','+g[2]+',0.72)';
-    ctx.fillRect(0,H-11,W,11);
-    for(let i=0;i<44;i++){
-      const sx0=((i*37+off)% (W+40))-20;
-      const hgt=4+Math.round(HASH(i*3)*9);
-      ctx.fillRect(sx0,H-7-hgt,2,hgt);
-      if(i%4===0) ctx.fillRect(sx0-2,H-7-hgt+2,6,2);
+    const off=Math.round(-cx*1.65);
+    ctx.fillStyle='rgba('+g[0]+','+g[1]+','+g[2]+',0.55)';
+    for(let i=0;i<56;i++){
+      const x=((i*29+off)%(W+48))-24;
+      const hgt=5+Math.round(HASH(i*3)*14);
+      const lean=sway*(i%2?1:-1);
+      ctx.fillRect(x+lean,H-4-hgt,2,hgt);
+      if(i%3===0) ctx.fillRect(x-3+lean,H-4-hgt+3,8,2);
+      if(id==='1.1'&&i%5===0){ ctx.fillStyle='rgba(224,112,128,0.7)'; ctx.fillRect(x+lean,H-6-hgt,2,2); ctx.fillStyle='rgba('+g[0]+','+g[1]+','+g[2]+',0.55)'; }
+      if(id==='1.2'&&i%6===0){ ctx.fillStyle='rgba(150,190,255,0.45)'; ctx.fillRect(x,H-3,3,2); ctx.fillStyle='rgba('+g[0]+','+g[1]+','+g[2]+',0.55)'; }
     }
-    // sparse foreground tufts (parallax 1.35x)
-    const off2=Math.round(-cx*1.35);
-    ctx.fillStyle='rgba('+g[0]+','+g[1]+','+g[2]+',0.42)';
-    for(let i=0;i<12;i++){
-      const x=((i*113+off2)%(W+60))-30, y=H-18-Math.round(HASH(i*7)*10);
-      for(let k=-2;k<=2;k++) ctx.fillRect(x+k*3,y+Math.abs(k),2,6-Math.abs(k));
+    // side curtains: leaves at home, reeds in town, cables in the city
+    const off2=Math.round(-cx*1.42);
+    for(let side=0;side<2;side++){
+      const x0=side?W-8:0;
+      ctx.fillStyle='rgba('+g[0]+','+g[1]+','+g[2]+',0.5)';
+      for(let i=0;i<9;i++){
+        const y=18+i*28+sway*3*(i%2?1:-1);
+        if(id==='1.3'){ ctx.fillRect(x0+(side?-14:2), y, 12, 2); ctx.fillRect(x0+(side?-4:2), y, 2, 16); }
+        else {
+          ctx.fillRect(x0+(side?-10:2), y, 8, 3);
+          ctx.fillRect(x0+(side?-8:4), y+3, 4, 6);
+          if(id==='1.1'&&i%2===0){ ctx.fillStyle='rgba(232,200,120,0.35)'; ctx.fillRect(x0+(side?-16:6), y+8, 6, 2); ctx.fillStyle='rgba('+g[0]+','+g[1]+','+g[2]+',0.5)'; }
+        }
+      }
     }
-    // drifting motes in the lower middle, bounded and culled
-    ctx.fillStyle='rgba('+m[0]+','+m[1]+','+m[2]+',0.30)';
-    for(let i=0;i<10;i++){
-      const x=((i*149+off2*0.5)%(W+40))-20;
-      const y=H*0.55+HASH(i*11)*H*0.38+Math.sin(fr*0.018+i)*6;
-      ctx.fillRect(x|0,y|0,1.5,1.5);
+    // a few bits drifting through the lower air
+    for(let i=0;i<16;i++){
+      const x=((i*97+off2)%(W+30))-15;
+      const y=H*0.62+HASH(i*11)*(H*0.32)+Math.sin((typeof fr==='number'?fr:0)*0.02+i)*8;
+      if(id==='1.3') ctx.fillStyle='rgba(255,160,80,0.35)';
+      else if(id==='1.2') ctx.fillStyle='rgba('+m[0]+','+m[1]+','+m[2]+',0.28)';
+      else ctx.fillStyle='rgba(120,180,90,0.32)';
+      const s=id==='1.1'&&i%3===0?2:1;
+      ctx.fillRect(x|0,y|0,s,s);
     }
     ctx.restore();
   }
