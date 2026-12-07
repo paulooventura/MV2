@@ -747,6 +747,7 @@ const TITLE_FRAME_N=12;
 let TITLE_FRAMES=null;
 let _titleAnimReady=false, _titleStaticReady=false;
 const TITLE_STATIC=(()=>{ const im=new Image(); im.onload=()=>{_titleStaticReady=true;}; im.onerror=()=>{console.warn('title art failed');}; im.src='assets/ui/title-capsule.jpg?v=445'; return im; })();   // home screen (Paulo, Nov 27 2026): the store key art, both robots, gold MIND & VENTURE 2 (scripts/make_title_capsule.py). title-home.jpg (the speaker on a wheel) stays in assets/ui/
+const TITLE_STONE=(()=>{ const im=new Image(); im.src='assets/ui/title-limestone.png?v=561'; return im; })();   // limestone and chrome wordmark (the one that stays)
 if(TITLE_STATIC.complete&&TITLE_STATIC.naturalWidth) _titleStaticReady=true;
 function _titleArtMap(){
   const im=TITLE_STATIC;
@@ -1219,9 +1220,16 @@ function drawOptions(){
   const panelH=86+show*rowH+gapSum+56;
   const panelY=Math.max(16+L.inset.t, Math.round((H-panelH)/2));
   uiPanel(panelX,panelY,panelW,panelH,{r:16});
-  uiLogo('OPTIONS',W/2,panelY+12,36,{sweep:300});
-  if(start>0) drawTextC('^',W/2,panelY+52,'#d8ffc8',2);
-  let y=panelY+70;
+  let head=64;
+  if(TITLE_STONE.complete&&TITLE_STONE.naturalWidth){
+    const iw=Math.min(panelW*0.62, 420);
+    const ih=Math.min(64, iw*(TITLE_STONE.naturalHeight/TITLE_STONE.naturalWidth));
+    ctx.drawImage(TITLE_STONE,W/2-iw/2,panelY+6,iw,ih);
+    head=ih+36;
+  }
+  drawTextC('OPTIONS',W/2,panelY+head-8,'#d8ffc8',2);
+  if(start>0) drawTextC('^',W/2,panelY+head+10,'#d8ffc8',2);
+  let y=panelY+head+18;
   for(let vi=0;vi<show;vi++){
     const i=start+vi, r=rows[i], sel=i===_optRow, sel2=_optInCoop()&&i===_optRow2;
     if(r.rule||r.sep){
@@ -1254,7 +1262,7 @@ function drawOptions(){
   }
 }
 
-let _vigCanvas=null, _bulbLook=0;
+let _vigCanvas=null, _bulbLook=0, _glareY=0;
 function drawAtmosphere(){
   // The picture is the inside of the bulb. A clear round core falls off to a
   // dim glass edge. The glare stays on the horizontal middle and rides up or
@@ -1269,10 +1277,13 @@ function drawAtmosphere(){
     ctx.drawImage(_vigCanvas,0,0);
     return;
   }
-  const eye=(p&&typeof p.pupilY==='number')?p.pupilY/4.5:((p&&typeof p.aimDY==='number')?p.aimDY:0);
-  const aim=Math.max(-1,Math.min(1,eye));
-  _bulbLook+=(aim-_bulbLook)*0.16;
-  const gx=W*0.5, gy=H*0.5+_bulbLook*(H*0.26);
+  const px=(p&&typeof p.pupilX==='number')?p.pupilX:((p&&p.aimDX)||0);
+  const py=(p&&typeof p.pupilY==='number')?p.pupilY:((p&&p.aimDY)||0);
+  const deg=Math.atan2(-py, Math.max(0.35, Math.abs(px)))*180/Math.PI;
+  const pct=Math.max(0, Math.min(1, 0.5+deg/180));
+  if(typeof _glareY!=='number') _glareY=H*0.5;
+  _glareY+=(H*(1-pct)-_glareY)*0.16;
+  const gx=W*0.5, gy=_glareY;
   const inner=Math.min(W,H)*0.30, outer=Math.hypot(W,H)*0.62;
   ctx.save();
   const shade=ctx.createRadialGradient(gx,gy,inner,gx,gy,outer);
@@ -1559,8 +1570,8 @@ function _drawTitleWordmark(map){
   const tw=ctx.measureText(label).width||1;
   ctx.restore();
   px=Math.max(22, Math.round(px*Math.min(W*0.9, map.im.naturalWidth*map.s*0.86)/tw));
-  const bandTop=map.dy+map.im.naturalHeight*map.s*0.60;
-  const bandBot=Math.min(map.dy+map.im.naturalHeight*map.s*0.80, menuTop-6);
+  const bandTop=map.dy+map.im.naturalHeight*map.s*0.28;
+  const bandBot=Math.min(map.dy+map.im.naturalHeight*map.s*0.78, menuTop-6);
   const cy=(bandTop+bandBot)/2;
   ctx.save();
   const g=ctx.createLinearGradient(0,bandTop,0,bandBot);
@@ -1568,9 +1579,12 @@ function _drawTitleWordmark(map){
   g.addColorStop(0.1,'rgba(5,1,12,1)');
   g.addColorStop(0.9,'rgba(5,1,12,1)');
   g.addColorStop(1,'rgba(5,1,12,0)');
-  ctx.fillStyle=g; ctx.fillRect(0,bandTop,W,Math.max(8,bandBot-bandTop));
+  ctx.fillStyle=g; ctx.fillRect(0,bandTop-8,W,Math.max(8,bandBot-bandTop)+16);
   ctx.restore();
-  uiLogo(label,W/2,cy-px*0.42,px,{sweep:240,col:'#F2C14E'});
+  if(TITLE_STONE.complete&&TITLE_STONE.naturalWidth){
+    const iw=Math.min(W*0.78, 760), ih=iw*(TITLE_STONE.naturalHeight/TITLE_STONE.naturalWidth);
+    ctx.drawImage(TITLE_STONE,(W-iw)/2,cy-ih*0.55,iw,ih);
+  }
 }
 function _drawTitleMenuOverArt(map){
   const rows=_titleMenuGeom(); if(!rows.length) return;
@@ -1640,7 +1654,11 @@ function drawTitle(){
   ctx.fillStyle=lg; ctx.fillRect(W/2-330,ly-300,660,660);
   // scale the sprite, keep its px fixed so uiLogo's sprite cache stays warm
   ctx.save(); ctx.translate(Math.round(W/2),Math.round(ly));
-  const z=1+0.03*beat; ctx.scale(z,z); uiLogo('MIND & VENTURE 2',0,0,84); ctx.restore();
+  if(TITLE_STONE.complete&&TITLE_STONE.naturalWidth){
+    const iw=Math.min(W*0.72,680), ih=iw*(TITLE_STONE.naturalHeight/TITLE_STONE.naturalWidth);
+    ctx.drawImage(TITLE_STONE,-iw/2,-ih*0.45,iw,ih);
+  }
+  ctx.restore();
   const rw=300, rh=40, ry=ly+104;
   const rg=ctx.createLinearGradient(W/2-rw/2,0,W/2+rw/2,0); rg.addColorStop(0,'rgba(246,201,74,0)'); rg.addColorStop(0.18,'rgba(246,201,74,0.95)'); rg.addColorStop(0.82,'rgba(246,201,74,0.95)'); rg.addColorStop(1,'rgba(246,201,74,0)');
   ctx.fillStyle=rg; ctx.fillRect(W/2-rw/2,ry,rw,2); ctx.fillRect(W/2-rw/2,ry+rh-2,rw,2);

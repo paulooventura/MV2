@@ -1168,10 +1168,22 @@
       if(!e.alive){ e.heat*=0.9; e.fuse=0; e.tumble=null; if(e._ai==='circle') e.ang=0; if(ropeOf(e)) releaseRope(e); deadTick(e); if(!e._iso) shortIfWet(e); liftOut(e); continue; }
       if(e._foe){ if(B.foeTick) B.foeTick(e); continue; }       // 1.3's E, F and the heptagon (beta_foes.js)
       think(e);
-      if(e.alive&&e.og&&!e.tumble&&!e._betaHeld&&Math.abs(e.vx||0)>0.45&&Math.abs(e._pdx||0)<0.2){
-        e._stuck=(e._stuck||0)+1;
-        if(e._stuck>28){ e.dir=-(e.dir||1); e.vx=e.dir*1.6; e.vy=-3.6; e.og=false; e._stuck=0; }
-      }else e._stuck=0;
+      if(e.alive&&e.og&&!e.tumble&&!e._betaHeld&&typeof grooveClock==='function'&&(e._ai==='circle'||e._tryn)){
+        const gc=grooveClock(), beats=gc.beats||0, id=Math.floor(beats), frac=beats-id;
+        if(frac>0.46&&frac<0.56&&e._hopBeat!==id){
+          e._hopBeat=id;
+          const bf=3600/Math.max(70,gc.bpm||112), grav=typeof GRAV==='number'?GRAV:0.52;
+          e.vy=-(bf*0.5)*grav*0.5; e.og=false;
+        }
+      }
+      if(e.alive&&e.og&&!e.tumble&&!e._betaHeld){
+        const dir=e.dir||1, nose=dir>0?e.x+e.w+2:e.x-2, chest=e.y+e.h*0.45;
+        const wedged=Math.abs(e._pdx||0)<0.25&&solidAt(nose,chest);
+        if(wedged){
+          e._stuck=(e._stuck||0)+1;
+          if(e._stuck>10){ e.dir=-dir; e.x+=e.dir*20; e.vx=e.dir*2.1; e.vy=-4.4; e.og=false; e._stuck=0; }
+        }else e._stuck=0;
+      }
     }
     ropeTick();
     for(const e of ENEMS){ if(e&&!e._betaHeld) notchTick(e); }

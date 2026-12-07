@@ -84,8 +84,21 @@
     }
     F.bb={x0:0,x1:F.NX-1,y0:0,y1:F.NY-1}; bbox();
     F.total0=total(); F.ready=true;
+    if(B._fluidPending){ const pend=B._fluidPending; B._fluidPending=null; try{ B.fluidApply(pend); }catch(e){} }
     return true;
   }
+  B.fluidSnap=function(){
+    if(!F.ready||!F.M||F.M.length>240000) return null;
+    const cells=[];
+    for(let i=0;i<F.M.length;i++) if(F.M[i]>0.02) cells.push(i, Math.round(F.M[i]*50)/50);
+    return {nx:F.NX, ny:F.NY, cells, lost:+(F.lost||0).toFixed(2), vapor:+(F.vapor||0).toFixed(2)};
+  };
+  B.fluidApply=function(s){
+    if(!s||!s.cells||!F.M||F.NX!==s.nx||F.NY!==s.ny) return;
+    F.M.fill(0);
+    for(let i=0;i<s.cells.length;i+=2){ const ix=s.cells[i]; if(ix>=0&&ix<F.M.length) F.M[ix]=s.cells[i+1]; }
+    F.lost=s.lost||0; F.vapor=s.vapor||0; F.total0=total();
+  };
   function total(){ let s=0; for(let i=0;i<F.M.length;i++) s+=F.M[i]; return s; }
   // the weather (beta_weather.js) takes vapor back out of the air as rain
   B.vaporTake=(n)=>{ if(!F.ready||!(F.vapor>0)) return 0; const t=Math.min(F.vapor,n); F.vapor-=t; return t; };

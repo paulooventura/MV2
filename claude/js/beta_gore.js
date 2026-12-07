@@ -213,6 +213,12 @@
       return {x:ax, y:ay, dx, dy, run, pool:(ny<-0.35?'edge':null), p, q};
     }
     if(sg.kind==='circle'){
+      const spun=sg._spin;
+      if(spun){
+        const ang=spun.ang, inset=Math.max(1.6, Math.min(sg.r*0.18, 3.2));
+        let tx=-Math.sin(ang), ty=Math.cos(ang); if(ty<0){ tx=-tx; ty=-ty; }
+        return {x:sg.cx+Math.cos(ang)*(sg.r-inset), y:sg.cy+Math.sin(ang)*(sg.r-inset), dx:tx, dy:ty, run:sg.r*0.34, pool:'rim'};
+      }
       const bp=boxPoint(hb,side,t);
       let ux=bp.x-sg.cx, uy=bp.y-sg.cy, L=Math.hypot(ux,uy)||1; ux/=L; uy/=L;
       return {x:sg.cx+ux*sg.r*0.92, y:sg.cy+uy*sg.r*0.92, dx:0, dy:1, run:sg.r*0.7, pool:'rim'};
@@ -288,10 +294,17 @@
   // A few chunky blots per splash, stuck to a perimeter point — not a dense wash.
   function bodyStain(a,hb,wx,wy,vx,vy,me){
     const s=surfaceOnBox(hb,wx,wy,vx,vy), chunk=Math.random()<0.24;
-    estains.push({e:a, me:!!me, side:s.side, t:s.t,
+    const mark={e:a, me:!!me, side:s.side, t:s.t,
       r:(chunk?3.2:1.5)+Math.random()*(chunk?2.6:1.7),
       len:0, max:(s.side==='left'||s.side==='right')?9+Math.random()*24:3+Math.random()*8,
-      age:0, chunk});
+      age:0, chunk};
+    if(a&&(a._ai==='circle'||a.type==='circle'||a.shape==='ball')){
+      let cx=hb.x+hb.w*0.5, cy=hb.y+hb.h*0.5;
+      try{ const g=window.MV_BETA&&MV_BETA.foeGeom&&MV_BETA.foeGeom(a); if(g&&g.k==='c'){ cx=g.x; cy=g.y; } }catch(e){}
+      mark._ang=Math.atan2(wy-cy, wx-cx);
+      mark._roll=a.roll||0;
+    }
+    estains.push(mark);
     if(estains.length>110) estains.splice(0,estains.length-110);
   }
   // (build 407 fix) Ink & Vinyl has blood (bloodAmt) but none of GORE's look or sound: goreAmt is GORE's alone —
@@ -556,7 +569,7 @@
         const x0=t.c0*T, x1=(t.c1+1)*T;
         if(x>=x0&&x<=x1&&y>=t.r*T-1&&y<=(t.r+1)*T+1){ const sd=x<(x0+x1)/2?-1:1; return {k:'trap',o:t,s:sd,ext:sd<0?[x0,(x0+x1)/2-2]:[(x0+x1)/2+2,x1]}; } }
     } }catch(e){}
-    try{ if(typeof BWALLS!=='undefined') for(const bw of BWALLS){ if(!bw||!bw.cube||!(bw.hp>0)) continue;
+    try{ if(typeof BWALLS!=='undefined') for(const bw of BWALLS){ if(!bw||!(bw.hp>0)) continue;
       const bx=bw.x+(bw._ox||0), by=bw.y+(bw._oy||0);
       if(x>=bx-1&&x<=bx+bw.w+1&&y>=by-1&&y<=by+bw.h+1) return {k:'cube',o:bw,x0:bx,y0:by,r0:bw.rot||0,ext:[bx,bx+bw.w]}; } }catch(e){}
     const m=platAt(x,y); if(m) return {k:'plat',o:m,x0:m.x,y0:m.y,ext:[m.x,m.x+m.w]};
@@ -631,6 +644,30 @@
   });
   // Paulo, Nov 13: blood (and ink) never hangs in the air or sits inside a wall: it lands on a surface; on a wall
   // it slides down in a little line, and where the wall ends it lets go as a drop that falls to the next surface
+  // Downhill on a surface, in that surface's own directions. A cube is treated as
+  // a solid: the top face runs toward its front lip, the side faces run along
+  // their slanted edges, and a tilted sprite carries the same tilt.
+  function _nrm(x,y){ const L=Math.hypot(x,y)||1; return {x:x/L,y:y/L}; }
+  function faceDown(on,x,y,rotExtra){
+    let rot=rotExtra||0, u=0.5, v=0.6;
+    if(on&&on.o){
+      const o=on.o;
+      rot+=(o.rot||o.ang||o.gAng||0);
+      const w=o.w||32, h=o.h||32;
+      const x0=on.x0!=null?on.x0:(o.x||0), y0=on.y0!=null?on.y0:(o.y||0);
+      u=(x-x0)/Math.max(8,w); v=(y-y0)/Math.max(8,h);
+    }else{
+      const sc=slopeCell(x,y);
+      if(sc) return _nrm(sc.k==='L'?0.78:-0.78, 0.62);
+    }
+    let lx, ly;
+    if(v<0.24){ lx=(u-0.5)*1.15; ly=0.7; }          // top of the cube: toward the near lip
+    else if(u>0.72){ lx=0.62; ly=1; }               // right face, along the slanted edge
+    else if(u<0.28){ lx=-0.62; ly=1; }              // left face
+    else { lx=(u-0.5)*0.72; ly=1; }                 // front face, eased toward the nearer edge
+    const cs=Math.cos(rot), sn=Math.sin(rot);
+    return _nrm(lx*cs-ly*sn, lx*sn+ly*cs);
+  }
   function splat(x,y,r){
     const fy=surfaceTop(x,y);
     if(fy!=null&&onFloor(x,fy)){ const m=0.7+r*0.45, dir=downhill(x,fy);
@@ -638,7 +675,8 @@
     let side=0; for(const s of [-1,1]) if(hitFloor(x+s*4,y)){ side=s; break; }
     if(!side){ if(hitFloor(x,y)) return; drops.push({x,y,px:x,py:y,vx:0,vy:0.8,r:Math.max(1,r),t:5,max:900,chunk:false,drip:true}); return; }   // nothing to stick to: it keeps falling
     let sx0=x; for(let k=0;k<6&&!hitFloor(sx0+side*1,y);k++) sx0+=side;           // right on the wall's face
-    stains.push({x:sx0,y,r:1.1+Math.random()*1.6,a:0.35+Math.random()*0.3,rot:Math.random()*Math.PI,drip:INK()?30+Math.random()*50:8+Math.random()*18,bits:2+Math.random()*3|0, side, y0:y, on:moverAt(sx0+side*2,y)});
+    const on=moverAt(sx0+side*2,y), fd=faceDown(on,sx0,y,0);
+    stains.push({x:sx0,y,r:1.1+Math.random()*1.6,a:0.35+Math.random()*0.3,rot:Math.atan2(fd.x,fd.y),drip:INK()?30+Math.random()*50:8+Math.random()*18,bits:2+Math.random()*3|0, side, x0:sx0, y0:y, fx:fd.x, fy:fd.y, on});
     if(stains.length>220) stains.splice(0,stains.length-220);
   }
   function puddleTick(){
@@ -842,7 +880,7 @@
       if(B0.inWater&&B0.inWater(d.x,d.y)){ if(B0.addDye) B0.addDye(d.x,d.y,d.mat||'blood',0.3+0.18*Math.max(0.5,d.r)); B0.waterStain=Math.min(1,(B0.waterStain||0)+0.004*Math.max(0.5,d.r)); clouds.push({x:d.x,y:d.y,r:3+d.r*2,t:0}); if(clouds.length>60) clouds.shift(); drops.splice(i,1); continue; }
       // (Paulo, Nov 13 / this task) a drop that flies into an actor sticks to the edge of
       // his REAL box and runs down it — the same way a drop lands on a wall or a floor.
-      if(d.t>3&&!d.drip&&!d._bodyChk){
+      if(d.t>1&&!d.drip){
         const cands=[];
         if(!d.own&&typeof p!=='undefined'&&p) cands.push(p);
         const Sib=window.MV_SIBLING&&MV_SIBLING.on&&MV_SIBLING.state?MV_SIBLING.state():null;
@@ -850,11 +888,13 @@
         if(typeof ENEMS!=='undefined') for(const e of ENEMS) if(e&&!e._gone) cands.push(e);
         for(const a of cands){
           const hb=actorHB(a); if(!hb||hb.w<=0||hb.h<=0) continue;
-          if(d.x>hb.x&&d.x<hb.x+hb.w&&d.y>hb.y&&d.y<hb.y+hb.h){
-            d._bodyChk=true;                                    // one chance per drop
-            if(Math.random()<0.35){ bodyStain(a,hb,d.x,d.y,d.vx,d.vy,a===p||a===Sib); d._gone=true; drops.splice(i,1); }
-            break;
-          }
+          let hit=false;
+          try{
+            const g=window.MV_BETA&&MV_BETA.foeGeom&&MV_BETA.foeGeom(a);
+            if(g&&g.k==='c'){ const dx=d.x-g.x, dy=d.y-g.y, px=d.px-g.x, py=d.py-g.y, rr=(g.r+2.5)*(g.r+2.5); hit=dx*dx+dy*dy<=rr||px*px+py*py<=rr; }
+          }catch(e){}
+          if(!hit&&d.x>hb.x&&d.x<hb.x+hb.w&&d.y>hb.y&&d.y<hb.y+hb.h) hit=true;
+          if(hit){ bodyStain(a,hb,d.x,d.y,d.vx,d.vy,a===p||a===Sib); d._gone=true; drops.splice(i,1); break; }
         }
         if(d._gone) continue;
       }
@@ -864,9 +904,11 @@
     // stains on a wall run down its face; past its bottom edge the run lets go and drips to what's below
     for(const s of stains){ if(!s.side||!(s.drip>0)) continue;
       if(s.on){ const ps=moverPose(s.on); if(!ps||!ps.rest) continue; }       // it runs only while its door / cube is where it landed
-      const ny=s.y+(INK()?0.6:0.35);
-      if(!hitFloor(s.x+s.side*3,ny+2)){ drops.push({x:s.x,y:ny+2,px:s.x,py:ny,vx:0,vy:0.6,r:1.4,t:5,max:900,chunk:false,drip:true}); s.drip=0; continue; }
-      s.ly=ny;
+      if(s.fx==null){ const fd=faceDown(s.on,s.x,s.y,0); s.fx=fd.x; s.fy=fd.y; if(s.x0==null){ s.x0=s.x; s.y0=s.y; } }
+      const sp=INK()?0.55:0.32, nx=s.x+s.fx*sp, ny=s.y+s.fy*sp;
+      const onFace=s.on&&s.on.o?(nx>=s.on.x0-2&&nx<=s.on.x0+s.on.o.w+2&&ny>=s.on.y0-2&&ny<=s.on.y0+s.on.o.h+2):hitFloor(nx-s.fx*4,ny-s.fy*4);
+      if(!onFace){ drops.push({x:s.x,y:s.y,px:s.x,py:s.y,vx:s.fx*0.8,vy:Math.max(0.4,s.fy),r:1.4,t:5,max:900,chunk:false,drip:true}); s.drip=0; continue; }
+      s.x=nx; s.y=ny;
     }
   }
   // (Paulo, Nov 13) "We also bleed if we get hit": a spray off MIND on every hit that hurts him
@@ -910,7 +952,10 @@
       if(s.drip>0){ if(s.side){ if(s.ly!=null) s.y=s.ly; } s.drip--; }   // (a wall stain's run is moved in tick(); floor stains don't run)
       if(!s.on&&!nearView(s.x,s.y,80)) continue;                        // draw-time camera cull
       ctx.save(); poseCtx(ps);                                           // on a door / hatch / cube: drawn where that thing is now
-      if(s.side&&s.y0!=null&&s.y>s.y0+1){ ctx.fillStyle=IC('rgba(110,0,12,'+(s.a*0.8).toFixed(2)+')'); ctx.fillRect(sx(s.x)-Math.max(0.6,sw(0.7)),sy(s.y0),Math.max(1,sw(1.4)),sy(s.y)-sy(s.y0)); }   // the line it leaves running down")
+      if(s.side&&s.y0!=null&&(Math.abs(s.x-(s.x0!=null?s.x0:s.x))>1||s.y>s.y0+1)){
+        ctx.strokeStyle=IC('rgba(110,0,12,'+(s.a*0.85).toFixed(2)+')'); ctx.lineWidth=Math.max(1,sw(1.5)); ctx.lineCap='round';
+        ctx.beginPath(); ctx.moveTo(sx(s.x0!=null?s.x0:s.x),sy(s.y0)); ctx.lineTo(sx(s.x),sy(s.y)); ctx.stroke();
+      }
       ctx.save();
       ctx.translate(sx(s.x),sy(s.y)); ctx.rotate(s.rot);
       for(let b=0;b<(s.bits||3);b++){
@@ -934,8 +979,18 @@
       if(q.len<q.max) q.len+=0.22;
       const kind=silhouetteKind(e), bp=boxPoint(hb,q.side,q.t);
       if(!nearView(bp.x,bp.y,90)) continue;                              // cull BEFORE any path work
-      const sg=shapeGeom(hb,e,kind), an=shapeAnchor(sg,q.side,q.t);
-      const ax=an?an.x:bp.x, ay=an?an.y:bp.y;
+      const sg=shapeGeom(hb,e,kind);
+      if(sg&&kind==='circle'&&q._ang!=null){
+        sg._spin={ang:q._ang+((e.roll||0)-(q._roll||0))};
+        try{ const g=window.MV_BETA&&MV_BETA.foeGeom&&MV_BETA.foeGeom(e); if(g&&g.k==='c'){ sg.cx=g.x; sg.cy=g.y; sg.r=g.r; } }catch(er){}
+      }
+      const an=shapeAnchor(sg,q.side,q.t);
+      let ax=an?an.x:bp.x, ay=an?an.y:bp.y;
+      if(an&&sg&&isFinite(sg.cx)&&!sg._spin){
+        const ix=sg.cx-ax, iy=(sg.cy!=null?sg.cy:ay)-ay, il=Math.hypot(ix,iy)||1;
+        const pull=Math.min(il*0.35, (q.r||2)*0.5);
+        ax+=ix/il*pull; ay+=iy/il*pull;
+      }
       if(!nearView(ax,ay,60)) continue;                                  // draw-time camera cull
       const X0=sx(ax), Y0=sy(ay), al=Math.min(1,(1500-q.age)/200);
       if(an&&sg){                                                        // shaped foe / character
@@ -963,21 +1018,21 @@
       // ── plain rectangular box (unshaped props): the original treatment ──
       const pt=bp, vert=(q.side==='left'||q.side==='right'), top=(q.side==='top');
       const run=Math.min(q.len,Math.max(0,vert?(hb.y+hb.h-pt.y-2):hb.h*0.38));
-      if(top){                                                           // puddle line on the top face
+      const fd=faceDown(null,ax,ay,(e.ang||0)+(e.gAng||0)+(e.rot||0));
+      if(top){                                                           // a pool across the top, along the face not the screen
         const half=Math.max(3,sw(3+q.r*1.6));
+        ctx.save(); ctx.translate(X0,Y0); ctx.rotate(Math.atan2(fd.x,fd.y)-Math.PI/2);
         ctx.fillStyle=IC('rgba(110,0,14,'+(0.78*al).toFixed(3)+')');
-        ctx.fillRect(X0-half,Y0-Math.max(1,sw(1.6)),half*2,Math.max(2,sw(2.6)));
-        ctx.fillStyle=IC('rgba(170,10,24,'+(0.6*al).toFixed(3)+')');
-        ctx.fillRect(X0-half*0.7,Y0-Math.max(1,sw(2.2)),half*1.4,Math.max(1,sw(1)));
-        ctx.fillStyle=IC('rgba(255,170,180,'+(0.4*al).toFixed(3)+')');
-        ctx.fillRect(X0-half*0.5,Y0-Math.max(1,sw(2.6)),half,Math.max(1,sw(0.7)));
+        ctx.fillRect(-half,-Math.max(1,sw(1.6)),half*2,Math.max(2,sw(2.6)));
+        ctx.restore();
       }
       ctx.fillStyle=IC('rgba(120,0,14,'+(0.85*al).toFixed(3)+')'); ctx.beginPath(); ctx.arc(X0,Y0,Math.max(1,sw(q.r)),0,Math.PI*2); ctx.fill();
-      if(run>0){                                                         // a drip down the face it stuck to
-        const dx=vert?X0:(q.t<0.5?sx(hb.x)+1:sx(hb.x+hb.w)-1), dy=vert?Y0:Y0-Math.max(1,sw(1));
+      if(run>0){                                                         // the run follows the surface, not a plumb line
+        const ex=X0+fd.x*sw(run), ey=Y0+fd.y*sw(run);
+        ctx.strokeStyle=IC('rgba(120,0,14,'+(0.8*al).toFixed(3)+')'); ctx.lineWidth=Math.max(1,sw(1.5)); ctx.lineCap='round';
+        ctx.beginPath(); ctx.moveTo(X0,Y0); ctx.lineTo(ex,ey); ctx.stroke();
         ctx.fillStyle=IC('rgba(120,0,14,'+(0.8*al).toFixed(3)+')');
-        ctx.fillRect(dx-Math.max(0.6,sw(0.7)),dy,Math.max(1,sw(1.4)),sw(run));
-        ctx.beginPath(); ctx.arc(dx,dy+sw(run),Math.max(1,sw(1.3+q.r*0.15)),0,Math.PI*2); ctx.fill();
+        ctx.beginPath(); ctx.arc(ex,ey,Math.max(1,sw(1.3+q.r*0.15)),0,Math.PI*2); ctx.fill();
       }
       if(q.chunk){ ctx.fillStyle=IC('rgba(255,170,180,'+(0.35*al).toFixed(3)+')'); ctx.fillRect(X0-sw(q.r*0.4),Y0-sw(q.r*0.4),Math.max(1,sw(1)),Math.max(1,sw(1))); } }
     ctx.lineCap='round';

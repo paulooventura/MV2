@@ -182,9 +182,22 @@
       for(let i=0;i<14;i++){ const x=Math.floor(hash(i,97)*w), y=Math.round(hill(x)); g.fillStyle=col; g.fillRect(x-4,y-7,9,8); g.fillStyle=th.winDim; g.fillRect(x-1,y-5,2,2); }   // far cottages, one lamp each
     });
   }
+  // Nearest background, just behind the play: fences, porch lamps, bushes. Neighborhood only.
+  function yardTex(th){
+    const w=Math.ceil(1024/PXS)*2, h=72, wood=mixHex(th.town||'#3a4030','#6a5030',0.45), leaf=mixHex(th.far||'#2a4030','#1a3018',0.4), lamp='#e8c878';
+    return mk(w,h,(g)=>{
+      g.fillStyle=wood;
+      for(let x=0;x<w;x+=28){ g.fillRect(x,h-28,2,28); g.fillRect(x,h-26,22,2); g.fillRect(x+20,h-28,2,28); }
+      for(let i=0;i<Math.floor(w/40);i++){
+        const x=8+i*40, y=h-34;
+        g.fillStyle=leaf; g.fillRect(x,y,10,8); g.fillRect(x-2,y+3,14,6);
+        if(i%2===0){ g.fillStyle=lamp; g.fillRect(x+16,h-40,2,14); g.fillRect(x+14,h-42,6,3); }
+      }
+    });
+  }
   function get(id){
     const th=THEMES[id]||THEMES.default;
-    if(!cache[id]) cache[id]={th, sky:skyTex(th), far:farTex(th), town:townTex(th), aurora:auroraTex(th), cloud:cloudTex(th), mid:midTex(th)};
+    if(!cache[id]) cache[id]={th, sky:skyTex(th), far:farTex(th), town:townTex(th), aurora:auroraTex(th), cloud:cloudTex(th), mid:midTex(th), yard:id==='1.1'?yardTex(th):null};
     return cache[id];
   }
   let shoot=null, flock=null;
@@ -306,11 +319,12 @@
     // horizon glow, then far mountains, haze, the middle layer, haze, then the town and its mist
     const hg=ctx.createLinearGradient(0,horizon-140,0,horizon+20); hg.addColorStop(0,th.glow+'0)'); hg.addColorStop(1,th.glow+'0.07)');
     ctx.fillStyle=hg; ctx.fillRect(0,horizon-140,W,160);
-    tile(L.far,cx*0.12,horizon-L.far.height*PXS+40,PXS);
+    tile(L.far,cx*0.05,horizon-L.far.height*PXS+40,PXS);
     haze(horizon-60,70,0.05,th);
-    tile(L.mid,cx*0.2,horizon-L.mid.height*PXS+56,PXS);
+    tile(L.mid,cx*0.16,horizon-L.mid.height*PXS+56,PXS);
     haze(horizon+10,50,0.04,th);
-    tile(L.town,cx*0.3,horizon-L.town.height*PXS+70,PXS);
+    tile(L.town,cx*0.34,horizon-L.town.height*PXS+70,PXS);
+    if((B.stageId||'1.1')==='1.1'&&L.yard) tile(L.yard,cx*0.55,horizon-L.yard.height*PXS+86,PXS);
     paintBody(sunB, Rbody, '#fff1c4', '#e8a050', 'rgba(255,214,140,', false, horizon);
     moonB.bloom=0.16+0.06*moonB.rise;
     paintBody(moonB, Rbody*0.92, '#ffe56a', '#e0a020', 'rgba(255,210,60,', true, horizon);

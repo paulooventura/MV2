@@ -837,16 +837,8 @@
     const ix=X(bx-TREE.W/2), iy=Y(by-TREE.H), iw=S(TREE.W), ih=S(TREE.H);
     ctx.globalCompositeOperation='source-over';
     ctx.drawImage(treeImg, ix, iy, iw, ih);
-    ensureTreeGlow();
-    if(treeGlow){
-      ctx.save();
-      ctx.globalCompositeOperation='lighter';
-      ctx.globalAlpha=0.22+tb.beat*0.42;
-      ctx.drawImage(treeGlow, ix, iy, iw, ih);
-      ctx.restore();
-    }
     const gx=X(bx), gy=Y(by-TREE.CY), RR=S(210);
-    const spill=0.045+tb.beat*0.07;
+    const spill=0.012+tb.beat*0.015;
     ctx.save();
     ctx.globalCompositeOperation='lighter';
     const sg=ctx.createRadialGradient(gx,gy,S(36),gx,gy,RR);
@@ -903,7 +895,7 @@
     const tb=treeBeat();
     ctx.globalCompositeOperation='lighter';
     const pg=ctx.createRadialGradient(X(bx),Y(by-4),0,X(bx),Y(by-4),S(72));
-    const pa=0.06+tb.beat*0.1;
+    const pa=0.02+tb.beat*0.02;
     pg.addColorStop(0,'rgba(180,255,225,'+pa.toFixed(3)+')'); pg.addColorStop(1,'rgba(60,200,175,0)');
     ctx.fillStyle=pg; ctx.fillRect(X(bx-72),Y(by-76),S(144),S(144));
     ctx.globalCompositeOperation='source-over';
@@ -911,7 +903,7 @@
     const dh=by-9, dx=S(17), dy=S(26), cx=X(bx), cy=Y(dh);
     ctx.globalCompositeOperation='lighter';
     const dg=ctx.createRadialGradient(cx,cy,0,cx,cy,S(34));
-    const da=0.28+tb.beat*0.45;
+    const da=0.05+tb.beat*0.04;
     dg.addColorStop(0,'rgba(235,255,250,'+da.toFixed(3)+')'); dg.addColorStop(1,'rgba(70,210,185,0)');
     ctx.fillStyle=dg; ctx.fillRect(cx-S(34),cy-S(34),S(68),S(68));
     ctx.globalCompositeOperation='source-over';
@@ -939,18 +931,13 @@
       // steady halo — no vertical light column, no pulse. Clip to the open
       // chamber: this runs in the FOREGROUND, so without it the additive glow
       // paints straight over the solid floor and bricks above the tree.
-      const tb=treeBeat(), a=0.1+tb.beat*0.22;
+      const tb=treeBeat(), a=0.03+tb.beat*0.02;
       ctx.save();
       clipChamber(cb);
       ctx.globalCompositeOperation='lighter';
-      const g=ctx.createRadialGradient(X(bx),Y(by-10),0,X(bx),Y(by-10),S(70));
-      g.addColorStop(0,'rgba(235,255,248,'+a.toFixed(3)+')'); g.addColorStop(0.45,'rgba(140,255,220,'+(a*0.4).toFixed(3)+')'); g.addColorStop(1,'rgba(80,220,190,0)');
-      ctx.fillStyle=g; ctx.fillRect(X(bx-70),Y(by-80),S(140),S(140));
-      // a small steady sparkle at the crystal
-      const sp=S(12);
-      ctx.fillStyle='rgba(245,255,252,0.9)';
-      ctx.fillRect(X(bx)-sp,Y(by-12)-S(1.5),sp*2,S(3));
-      ctx.fillRect(X(bx)-S(1.5),Y(by-12)-sp,S(3),sp*2);
+      const g=ctx.createRadialGradient(X(bx),Y(by-10),0,X(bx),Y(by-10),S(28));
+      g.addColorStop(0,'rgba(200,255,235,'+a.toFixed(3)+')'); g.addColorStop(1,'rgba(80,220,190,0)');
+      ctx.fillStyle=g; ctx.fillRect(X(bx-28),Y(by-38),S(56),S(56));
       ctx.restore();
     }
   }

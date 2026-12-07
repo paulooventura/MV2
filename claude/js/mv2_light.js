@@ -99,9 +99,9 @@
   function bulbR(hp, reach){
     const fl=flickOf(hp);
     if(hp<=0) return 0;
-    if(hp<=2.5) return (48+reach*0.06)*fl;
-    if(hp<=10) return 28+reach*0.04;
-    return 34+reach*0.07*smooth((hp-10)/90);
+    if(hp<=2.5) return (72+reach*0.11)*fl;
+    if(hp<=10) return 48+reach*0.08;
+    return 64+reach*0.16*smooth((hp-10)/90);
   }
   function cardUp(){
     const B=window.MV_BETA;
@@ -144,10 +144,10 @@
     function sharp(x,y,R,hot){
       if(R<6||hot<0.03) return;
       const gr=g.createRadialGradient(x,y,Math.max(2,R*0.06),x,y,R);
-      gr.addColorStop(0,'rgba(0,0,0,'+hot.toFixed(3)+')');
-      gr.addColorStop(0.16,'rgba(0,0,0,'+(hot*0.82).toFixed(3)+')');
-      gr.addColorStop(0.34,'rgba(0,0,0,'+(hot*0.22).toFixed(3)+')');
-      gr.addColorStop(0.46,'rgba(0,0,0,0)');
+      gr.addColorStop(0,'rgba(0,0,0,'+(hot*0.92).toFixed(3)+')');
+      gr.addColorStop(0.2,'rgba(0,0,0,'+(hot*0.62).toFixed(3)+')');
+      gr.addColorStop(0.48,'rgba(0,0,0,'+(hot*0.28).toFixed(3)+')');
+      gr.addColorStop(0.82,'rgba(0,0,0,0)');
       g.fillStyle=gr; g.fillRect(x-R,y-R,R*2,R*2);
     }
     const goreNow=(window.MV_CONSOLE&&MV_CONSOLE.mode==='gore')||(window.MV_LIFT&&(MV_LIFT.pull||0)<-0.2);
@@ -305,7 +305,8 @@
       const mind=!(l.pl&&l.pl.hero==='venture');
       const col=mind?'186,140,255':'255,118,108';
       const fl=l.hp<=2.5?0.45:1;
-      pool(l.x, l.y+52, goreNow?78:64, 18, col, (goreNow?0.4:0.28)*fl);
+      tint(l.x, l.y-4, Math.min(280, 120+l.hp*1.4), col, (goreNow?0.2:0.14)*fl);
+      pool(l.x, l.y+52, goreNow?110:92, 22, col, (goreNow?0.34:0.22)*fl);
     }
     for(let i=0;i<tanks.length;i++){
       const t=tanks[i];

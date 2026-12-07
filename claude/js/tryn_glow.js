@@ -152,7 +152,20 @@
       if(hot||Math.hypot(s.vx||0,s.vy||0)>1.2) s.vy=(s.vy||0)+0.24;
       movePellet(s);
       if(hot&&s.ground&&Math.hypot(s.vx||0,s.vy||0)>0.4){ s.trail=s.trail||[]; s.trail.push({x:s.x,y:s.y,life:36}); if(s.trail.length>18) s.trail.shift(); }
-      if(!hot&&s.ground&&Math.hypot(s.vx||0,s.vy||0)<1.4){ s.vx=0; s.vy=0; }
+      if(!hot&&h&&pelletHits(s,h,18)){
+        const hx=h.x+16, hy=h.y+24, dx=s.x-hx, dy=s.y-hy, d=Math.hypot(dx,dy)||1;
+        const push=Math.hypot(h.vx||0,h.vy||0);
+        s.vx=dx/d*(2.1+push*0.5); s.vy=dy/d*1.6-1.1; s.ground=false;
+      }
+      if(!hot&&typeof ENEMS!=='undefined'){
+        for(let k=0;k<ENEMS.length;k++){
+          const e=ENEMS[k]; if(!e||e===s.owner) continue;
+          if(!pelletHits(s,e,(e.w||24)*0.35)) continue;
+          const dx=s.x-(e.x+e.w/2), dy=s.y-(e.y+e.h/2), d=Math.hypot(dx,dy)||1;
+          s.vx=dx/d*2.2; s.vy=dy/d*1.4-0.8; s.ground=false; break;
+        }
+      }
+      if(!hot&&s.ground&&Math.hypot(s.vx||0,s.vy||0)<1.1){ s.vx=0; s.vy=0; }
       if(s.trail) for(let q=s.trail.length-1;q>=0;q--){ if(--s.trail[q].life<=0) s.trail.splice(q,1); }
       const speed=Math.hypot(s.vx||0,s.vy||0);
       const canHurt=hot||speed>5.5;

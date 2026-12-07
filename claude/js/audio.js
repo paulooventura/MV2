@@ -540,12 +540,12 @@ function updateGameBgm(){
   const heard=mv<=0?0:Math.min(1,Math.max(0.05,mv*presence));
   if(_gameAudioEl){
     _gameAudioEl.volume=heard;
-    _gameAudioEl.playbackRate=window.MV_CONSOLE&&MV_CONSOLE.hurtRate?MV_CONSOLE.hurtRate():Math.max(0.5,f);
+    _gameAudioEl.playbackRate=Math.min(1, window.MV_CONSOLE&&MV_CONSOLE.hurtRate?MV_CONSOLE.hurtRate():Math.max(0.85,f));
     return;
   }
   if(!_gameGain)return;
   _gameGain.gain.value=heard;
-  if(_gameSrc)_gameSrc.playbackRate.value=window.MV_CONSOLE&&MV_CONSOLE.hurtRate?MV_CONSOLE.hurtRate():Math.max(0.5,f);
+  if(_gameSrc)_gameSrc.playbackRate.value=Math.min(1, window.MV_CONSOLE&&MV_CONSOLE.hurtRate?MV_CONSOLE.hurtRate():Math.max(0.85,f));
 }
 function _applyBgmVolumes(){
   const mv=Math.max(0,Math.min(1,OPT.musicVol==null?0.75:OPT.musicVol));
@@ -727,8 +727,14 @@ function _hitSfxPitch(hp,maxHp){
 // turns that into distance, panning and walls in the way; without it they are plain sfx().
 function MV_SPATIAL_from(o){ try{ if(o&&isFinite(o.x)&&isFinite(o.y)) window._sfxPos={x:o.x+(o.w||0)/2, y:o.y+(o.h||0)/2, fr:typeof fr==='number'?fr:0}; }catch(e){} }
 function sfxAt(o){ MV_SPATIAL_from(o); return sfx.apply(this,Array.prototype.slice.call(arguments,1)); }
+let _sfxN=0, _sfxFr=-1;
 function sfx(t){
   if(!_audioUnlocked) return;
+  const now=typeof fr==='number'?fr:0;
+  if(_sfxFr!==now){ _sfxFr=now; _sfxN=0; }
+  const crowd=t==='omniblock_chip'||t==='object_land'||t==='pushblock_clang'||t==='object_stumble'||t==='run_click'||t==='glass_tap'||t==='knowl_glass';
+  if((crowd&&_sfxN>=1)||_sfxN>=8) return;
+  _sfxN++;
   const pitchable=t==='player_hit'||t==='hurt'||t==='hit_enemy'||t==='hit'||t==='ouch'||t==='laser'||t==='laser_charged_fire'||t==='jump'||t==='jump_reg'||t==='jump_spring'||t==='jump_good'||t==='knowl_seed'||t==='enemy_shut'||t==='enemy_dead'||t==='tire_squeal';   // (build 405) foe shutdowns are pitched by how many times it's gone down; tire_squeal by heat; 'ouch' by the victim's remaining energy
   const pitch=(pitchable&&typeof arguments[1]==='number')?arguments[1]:1;
   const sampleAlias={

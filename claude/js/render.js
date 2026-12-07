@@ -801,13 +801,8 @@ function drawHead(cx,cy,pupilX,pupilY,ca2=0,hero='mind',peek=0,charge=null,hatTX
   if(!hostile){
     const rim=MIR?'255,214,90':(tone&&tone.glow?tone.glow:(isVen?'255,90,120':'196,140,255'));
     ctx.save();
-    ctx.globalCompositeOperation='lighter';
-    ctx.shadowColor='rgba('+rim+',0.95)'; ctx.shadowBlur=18;
-    ctx.strokeStyle='rgba('+rim+',0.98)'; ctx.lineWidth=3.4; ctx.lineCap='round';
-    ctx.beginPath(); ctx.ellipse(cx,drawY,R+1.4,R+3.4,0,0,Math.PI*2); ctx.stroke();
-    ctx.shadowBlur=8;
-    ctx.strokeStyle='rgba(255,255,255,0.82)'; ctx.lineWidth=1.35;
-    ctx.beginPath(); ctx.ellipse(cx,drawY,R-0.6,R+1.2,0,0,Math.PI*2); ctx.stroke();
+    ctx.strokeStyle='rgba('+rim+',0.72)'; ctx.lineWidth=1.5;
+    ctx.beginPath(); ctx.ellipse(cx,drawY,R+0.4,R+2.1,0,0,Math.PI*2); ctx.stroke();
     ctx.restore();
   }
   if(hostile&&window._mirrorHat){ window._hatStill=true; try{ _drawMindWideHat(cx,drawY,R,0,0); } finally{ window._hatStill=false; } }   // the mirror enemy wears MIND's own hat
@@ -1525,6 +1520,8 @@ function _grooveMotionScale(){ return _cadReduce?0.22:1; }
 // per-frame allocation. `pulse`/`off`/`wave` are extra channels the draws may use.
 const _foeGrooveOut={dx:0,dy:0,rot:0,pulse:0,off:0,wave:0};
 function foeGroove(e){
+  // The float is gone. Rhythm is a real step in the foe's movement, not a hover.
+  return null;
   if(!e||!e.alive||e.mind) return null;
   if((e.hitF||0)>0||e._downed||e.st==='down'||(e.fuse||0)>0||e._shorted||(e._shortT||0)>0) return null;
   const gc=grooveClock(), ph=gc.ph;
@@ -2724,7 +2721,7 @@ function drawEnemy(e){
   const ew=sw(e.w), eh=sw(e.h);
   if(bx>W+16||bx+ew<-16||by>H+16)return;
   const fl=e.hitF>0&&fr%4<2;
-  const bob=Math.round(Math.sin(fr*0.14+e.x*0.04)+(_g?_g.dy:0));
+  const bob=0;
   const MINION_SPR_SCALE=2.6;
   const _blitScaledSpr=(spr,dx,dy)=>{
     const dw=Math.max(ew*0.9,sw(spr.width*MINION_SPR_SCALE));

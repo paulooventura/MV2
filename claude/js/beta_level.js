@@ -125,6 +125,79 @@
   // out of its arch. Jacks you own go with you both ways.
   B.saves=B.saves||{};
   const kKey=k=>k.kind+':'+Math.round(k.ox!=null?k.ox:k.x)+','+Math.round(k.oy!=null?k.oy:k.y);
+  function foeSid(e){
+    if(e._sid) return e._sid;
+    e._sid=(e._ai||e._foe||e.type||'e')+'@'+Math.round(e.homeX!=null?e.homeX:e.x)+','+Math.round(e.baseY!=null?e.baseY:e.y);
+    return e._sid;
+  }
+  function worldMoment(){
+    const foes=[];
+    if(typeof ENEMS!=='undefined') for(const e of ENEMS){
+      if(!e||e.mind||e.hero) continue;
+      foes.push({id:foeSid(e), x:+e.x.toFixed(1), y:+e.y.toFixed(1), vx:+(e.vx||0).toFixed(2), vy:+(e.vy||0).toFixed(2), hp:e.hp|0, alive:!!e.alive, roll:+(e.roll||0).toFixed(3), dir:e.dir||0});
+    }
+    const blocks=[];
+    if(typeof BWALLS!=='undefined') for(const b of BWALLS){
+      if(!b||b.spawnC==null) continue;
+      blocks.push({c:b.spawnC, r:b.spawnR, hc:b.homeCol, hr:b.homeRow, x:Math.round(b.x), y:Math.round(b.y), hp:b.hp>1e8?1e9:b.hp|0, vx:+(b.vx||0).toFixed(2), vy:+(b.vy||0).toFixed(2)});
+    }
+    const knowls=[];
+    if(typeof KDROP!=='undefined') for(const k of KDROP) knowls.push({k:kKey(k), x:Math.round(k.x), y:Math.round(k.y), got:!!k.got, fly:!!k._fly});
+    let water=null;
+    try{ if(B.fluidSnap) water=B.fluidSnap(); }catch(e){}
+    return {
+      px:p?Math.round(p.x):0, py:p?Math.round(p.y):0, pvx:p?+(p.vx||0).toFixed(2):0, pvy:p?+(p.vy||0).toFixed(2):0,
+      php:p?p.hp|0:0, fc:!!(p&&p.fc), foes, blocks, knowls, water
+    };
+  }
+  function applyMoment(m){
+    if(!m) return;
+    if(p){
+      p.x=m.px; p.y=m.py; p.vx=m.pvx||0; p.vy=m.pvy||0; p.og=true; p.fc=!!m.fc;
+      if(m.php>0) p.hp=m.php;
+      B.safe={x:p.x,y:p.y};
+      if(typeof _spawnX!=='undefined'){ _spawnX=p.x; _spawnY=p.y; }
+      if(typeof _snapCameraToPlayer==='function') try{ _snapCameraToPlayer(p); }catch(e){}
+    }
+    if(m.foes&&typeof ENEMS!=='undefined'){
+      const left=ENEMS.filter(e=>e&&!e.mind);
+      for(const f of m.foes){
+        const e=left.find(q=>foeSid(q)===f.id);
+        if(!e) continue;
+        left.splice(left.indexOf(e),1);
+        e.x=f.x; e.y=f.y; e.vx=f.vx||0; e.vy=f.vy||0; e.hp=f.hp; e.alive=!!f.alive; e.roll=f.roll||0;
+        if(f.dir) e.dir=f.dir;
+        if(!e.alive){ e._permOff=true; e._stayDown=true; e.og=true; }
+      }
+    }
+    if(m.blocks&&typeof BWALLS!=='undefined'){
+      for(const b of m.blocks){
+        const bw=BWALLS.find(w=>w&&w.spawnC===b.c&&w.spawnR===b.r);
+        if(!bw) continue;
+        if(!(b.hp>0)){
+          bw.hp=0;
+          if(bw.homeCol!=null&&typeof gridSmashCell==='function') gridSmashCell(bw.homeCol,bw.homeRow);
+          bw.homeCol=bw.homeRow=null;
+        }else{
+          if(b.hc!=null&&b.hr!=null&&bw.homeCol!=null&&(bw.homeCol!==b.hc||bw.homeRow!==b.hr)){
+            if(typeof gridSmashCell==='function') gridSmashCell(bw.homeCol,bw.homeRow);
+            bw.homeCol=b.hc; bw.homeRow=b.hr;
+            if(typeof gridSet==='function') gridSet(b.hc,b.hr,typeof MV_GRID_DESTRUCT!=='undefined'?MV_GRID_DESTRUCT:1);
+          }
+          bw.x=b.x; bw.y=b.y; bw.homeX=b.x; bw.homeY=b.y; bw.hp=b.hp; bw.vx=b.vx||0; bw.vy=b.vy||0;
+        }
+      }
+    }
+    if(m.knowls&&typeof KDROP!=='undefined'){
+      for(const k of m.knowls){
+        const hit=KDROP.find(q=>kKey(q)===k.k);
+        if(!hit) continue;
+        hit.x=k.x; hit.y=k.y; hit.got=!!k.got;
+        if(k.fly){ hit._anchored=false; hit._fly=true; }
+      }
+    }
+    if(m.water) B._fluidPending=m.water;
+  }
   function saveStage(){
     if(!B.stageId) return;
     B.saves[B.stageId]={
@@ -134,7 +207,8 @@
       iso:!!(B.isoPickup&&B.isoPickup.got), isoRe:B.isoPickup?(B.isoPickup.re||0):0,
       met:!!(B.laitu&&B.laitu.met), opened:!!(B.laitu&&B.laitu.opened),
       chill:!!B.houseChill, quest:!!B.b1Quest,
-      cleared:!!B.cleared, stats:Object.assign({},B.stats)
+      cleared:!!B.cleared, stats:Object.assign({},B.stats),
+      moment:worldMoment()
     };
   }
   function restoreStage(opts){
@@ -152,6 +226,7 @@
       if(sv.quest) B.b1Quest=true;
       else if(sv.chill){ B.houseChill=true; try{ if(window.MV_SIBLING) MV_SIBLING.on=false; }catch(e){} }
       B.cleared=sv.cleared; B.stats=Object.assign(B.stats,sv.stats);
+      if(sv.moment) applyMoment(sv.moment);
       if(gateReady()) B.open=true;
       if(B.tier>0&&B.echoNeed>0&&!B.open){                // the town has changed since you left
         B.shake=Math.max(B.shake||0,9);
@@ -167,7 +242,7 @@
     }
     if(sv||opts.atGate){ _zoneCardT=Math.min(_zoneCardT,120); if(typeof _uiToastFr!=='undefined') _uiToastFr=0; }
     // A new story on 1.1 starts in Mind's living room, with Laitu beside you.
-    if(!opts.atGate&&B.stageId==='1.1'&&B.storySlot!=null&&!(B.laitu&&B.laitu.opened)&&p){
+    if(!opts.atGate&&!(sv&&sv.moment)&&B.stageId==='1.1'&&B.storySlot!=null&&!(B.laitu&&B.laitu.opened)&&p){
       const at=livingRoomSpot();
       if(at){
         p.x=at.x; p.y=at.y; p.vx=0; p.vy=0; p.og=true; p.fc=true;
@@ -3457,7 +3532,7 @@
       const moved=Math.abs(L.x-(L._px||L.x));
       if(!(L.pause>0)&&moved<0.35){
         L._stuck=(L._stuck||0)+1;
-        if(L._stuck>18){ L.dir=-(L.dir||1); L.vx=L.dir*1.4; L._stuck=0; if(L.og){ L.vy=-4.4; L.og=false; } }
+        if(L._stuck>12){ L.dir=-(L.dir||1); L.x+=L.dir*22; L.vx=L.dir*1.8; L._stuck=0; L.vy=-5.2; L.og=false; }
       }else L._stuck=0;
       L._px=L.x;
     }
