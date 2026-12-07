@@ -694,5 +694,5 @@
     wrapped._circleFire=true;
     window.drawBreakWall=wrapped;
   }
-  window.MV_CIRCLE={pellets:PELS, phase:phaseOf, tone:tone};
+  window.MV_CIRCLE={pellets:PELS, phase:phaseOf, tone:tone, paintPels:paintPels};
 })();

@@ -588,5 +588,5 @@
     };
     window.drawEnemy._tryn=true;
   }
-  window.MV_TRYN={pellets:PELS};
+  window.MV_TRYN={pellets:PELS, paintWorld};
 })();
