@@ -1254,15 +1254,44 @@ function drawOptions(){
   }
 }
 
-let _vigCanvas=null;
+let _vigCanvas=null, _bulbLook=0;
 function drawAtmosphere(){
-  // soft 16-bit-era vignette instead of a hard frame
-  if(!_vigCanvas||_vigCanvas.width!==W||_vigCanvas.height!==H){
-    _vigCanvas=document.createElement('canvas'); _vigCanvas.width=W; _vigCanvas.height=H;
-    const g=_vigCanvas.getContext('2d'), rg=g.createRadialGradient(W/2,H/2,Math.min(W,H)*0.42,W/2,H/2,Math.hypot(W,H)*0.56);
-    rg.addColorStop(0,'rgba(0,0,0,0)'); rg.addColorStop(1,'rgba(4,0,14,0.42)'); g.fillStyle=rg; g.fillRect(0,0,W,H);
+  // The picture is the inside of the bulb. A clear round core falls off to a
+  // dim glass edge. The glare stays on the horizontal middle and rides up or
+  // down with wherever he is looking. Menus keep the old soft frame.
+  const playing=_gameState==='game'&&!_paused;
+  if(!playing){
+    if(!_vigCanvas||_vigCanvas.width!==W||_vigCanvas.height!==H){
+      _vigCanvas=document.createElement('canvas'); _vigCanvas.width=W; _vigCanvas.height=H;
+      const g=_vigCanvas.getContext('2d'), rg=g.createRadialGradient(W/2,H/2,Math.min(W,H)*0.42,W/2,H/2,Math.hypot(W,H)*0.56);
+      rg.addColorStop(0,'rgba(0,0,0,0)'); rg.addColorStop(1,'rgba(4,0,14,0.42)'); g.fillStyle=rg; g.fillRect(0,0,W,H);
+    }
+    ctx.drawImage(_vigCanvas,0,0);
+    return;
   }
-  ctx.drawImage(_vigCanvas,0,0);
+  const aim=(p&&typeof p.aimDY==='number')?Math.max(-1,Math.min(1,p.aimDY)):0;
+  _bulbLook+=(aim-_bulbLook)*0.16;
+  const gx=W*0.5, gy=H*0.5+_bulbLook*(H*0.26);
+  const inner=Math.min(W,H)*0.30, outer=Math.hypot(W,H)*0.62;
+  ctx.save();
+  const shade=ctx.createRadialGradient(gx,gy,inner,gx,gy,outer);
+  shade.addColorStop(0,'rgba(0,0,0,0)');
+  shade.addColorStop(0.42,'rgba(12,6,4,0.04)');
+  shade.addColorStop(0.74,'rgba(8,3,8,0.30)');
+  shade.addColorStop(1,'rgba(2,0,8,0.58)');
+  ctx.fillStyle=shade; ctx.fillRect(0,0,W,H);
+  const warm=ctx.createRadialGradient(gx,gy,inner*0.9,gx,gy,outer*0.9);
+  warm.addColorStop(0,'rgba(255,220,160,0)');
+  warm.addColorStop(0.68,'rgba(255,176,80,0.12)');
+  warm.addColorStop(1,'rgba(90,30,8,0)');
+  ctx.fillStyle=warm; ctx.fillRect(0,0,W,H);
+  ctx.globalCompositeOperation='screen';
+  const glare=ctx.createRadialGradient(gx,gy,0,gx,gy,Math.min(W,H)*0.20);
+  glare.addColorStop(0,'rgba(255,248,220,0.32)');
+  glare.addColorStop(0.30,'rgba(255,210,140,0.11)');
+  glare.addColorStop(1,'rgba(255,180,80,0)');
+  ctx.fillStyle=glare; ctx.fillRect(0,0,W,H);
+  ctx.restore();
 }
 
 function drawDamageOverlay(){
