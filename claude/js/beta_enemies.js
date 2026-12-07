@@ -1214,6 +1214,23 @@
     const k=Math.max(0,Math.min(1,1-(e.hp||0)/(e.mhp||1)));
     return {fill:mixRgb([255,255,255],[16,14,14],k), ink:mixRgb([196,40,36],[40,170,70],k)};
   }
+  // TrynGlow (foe B). Same health fade as the circle, on the triangle:
+  // white body and a red tube at full HP, black body and a green tube at empty.
+  function trynLook(e){
+    if(!e||!e.alive) return {fill:'#8d8d8d', ink:'#3e3e3e'};
+    const k=Math.max(0,Math.min(1,1-(e.hp||0)/(e.mhp||1)));
+    e._cPhase=k<1/3?1:k<2/3?2:3;
+    e._phaseName=e._cPhase===1?'X':e._cPhase===2?'Y':'Z';
+    if((e._faceT||0)>0){ e._faceT--; if(!e._faceT && e._face==='hit') e._face=''; }
+    try{
+      const charging=typeof p!=='undefined'&&p&&((p.pCharging&&(p.pCharge||0)>8)||(p.laserCharging&&(p.laserCharge||0)>8));
+      if(charging && e._face!=='hit'){
+        const dx=(p.x||0)-(e.x||0), dy=(p.y||0)-(e.y||0);
+        if(dx*dx+dy*dy<36864) e._face='scare';
+      }else if(e._face==='scare') e._face='';
+    }catch(err){}
+    return {fill:mixRgb([255,255,255],[14,14,16],k), ink:mixRgb([220,36,28],[36,190,72],k)};
+  }
   // The look follows Paulo's drawing: red-ink outlines and faces on a pale
   // body; the body fills red as MIND gets close, and flashes white on the fuse.
   const INK='#c41a1a', INK_D='#5a0a0a';
@@ -1230,11 +1247,37 @@
       g.restore();
       g.strokeRect(-s*0.3,s*0.08,s*0.3,s*0.2);
       if(off){ g.beginPath(); g.moveTo(-s*0.3,-s*0.16); g.lineTo(-s*0.1,-s*0.16); g.moveTo(s*0.08,-s*0.16); g.lineTo(s*0.28,-s*0.16); g.stroke(); }
-    }else if(ai==='tri'){                             // slanted brows over dot eyes, a small ^ mouth
+    }else if(ai==='tri'){
+      const mood=(foe&&foe._face)||'';
+      const hurt=foe&&foe.alive&&foe.mhp?Math.max(0,Math.min(1,1-foe.hp/foe.mhp)):0;
       g.lineWidth=Math.max(2,s*0.06);
-      g.beginPath(); g.moveTo(-s*0.17,-s*0.02); g.lineTo(-s*0.04,s*0.06); g.moveTo(s*0.17,-s*0.02); g.lineTo(s*0.04,s*0.06); g.stroke();
-      if(!off){ g.beginPath(); g.arc(-s*0.09+ex,s*0.12+ey,s*0.03,0,Math.PI*2); g.arc(s*0.09+ex,s*0.12+ey,s*0.03,0,Math.PI*2); g.fill(); }
-      g.beginPath(); g.moveTo(-s*0.07,s*0.3); g.lineTo(0,s*0.24); g.lineTo(s*0.07,s*0.3); g.stroke();
+      if(off||mood==='dead'){
+        g.beginPath();
+        g.moveTo(-s*0.16,-s*0.02); g.lineTo(-s*0.04,s*0.1); g.moveTo(-s*0.16,s*0.1); g.lineTo(-s*0.04,-s*0.02);
+        g.moveTo(s*0.04,-s*0.02); g.lineTo(s*0.16,s*0.1); g.moveTo(s*0.04,s*0.1); g.lineTo(s*0.16,-s*0.02);
+        g.stroke();
+        g.beginPath(); g.arc(0,s*0.34,s*0.1,Math.PI*1.15,Math.PI*1.85); g.stroke();
+      }else if(mood==='hit'){
+        g.beginPath(); g.arc(-s*0.1+ex,s*0.06+ey,s*0.05,0,Math.PI*1.6); g.stroke();
+        g.beginPath(); g.arc(s*0.1+ex,s*0.06+ey,s*0.05,0,Math.PI*1.6); g.stroke();
+        g.beginPath(); g.ellipse(0,s*0.26,s*0.05,s*0.08,0,0,Math.PI*2); g.stroke();
+      }else if(mood==='laugh'){
+        g.beginPath(); g.arc(-s*0.1,s*0.02,s*0.05,0.2,Math.PI-0.2); g.stroke();
+        g.beginPath(); g.arc(s*0.1,s*0.02,s*0.05,0.2,Math.PI-0.2); g.stroke();
+        g.beginPath(); g.arc(0,s*0.2,s*0.1,0.15,Math.PI-0.15); g.stroke();
+      }else if(mood==='scare'){
+        g.beginPath(); g.arc(-s*0.1+ex,s*0.04+ey,s*0.055,0,Math.PI*2); g.stroke();
+        g.beginPath(); g.arc(s*0.1+ex,s*0.04+ey,s*0.055,0,Math.PI*2); g.stroke();
+        g.beginPath(); g.ellipse(0,s*0.28,s*0.04,s*0.07,0,0,Math.PI*2); g.stroke();
+      }else{
+        const angry=hurt>0.55;
+        const brow=angry?s*0.08:-s*0.02;
+        g.beginPath(); g.moveTo(-s*0.2,brow); g.lineTo(-s*0.04,angry?s*0.02:-s*0.04);
+        g.moveTo(s*0.2,brow); g.lineTo(s*0.04,angry?s*0.02:-s*0.04); g.stroke();
+        g.beginPath(); g.arc(-s*0.1+ex,s*0.1+ey,s*0.03,0,Math.PI*2); g.arc(s*0.1+ex,s*0.1+ey,s*0.03,0,Math.PI*2); g.fill();
+        if(angry){ g.beginPath(); g.moveTo(-s*0.08,s*0.3); g.lineTo(0,s*0.22); g.lineTo(s*0.08,s*0.3); g.stroke(); }
+        else { g.beginPath(); g.moveTo(-s*0.07,s*0.26); g.quadraticCurveTo(0,s*0.32,s*0.07,s*0.26); g.stroke(); }
+      }
     }else{                                            // Enemy A: one ink eye, one mouth. The mood moves them.
       const mood=(foe&&foe._face)||'';
       const hurt=foe&&foe.alive&&foe.mhp?Math.max(0,Math.min(1,1-foe.hp/foe.mhp)):0;
@@ -1319,7 +1362,7 @@
   function drawAi(e){
     const off=!e.alive, heat=off?0:e.heat||0, flash=e.fuse&&(e.fuse>>2)%2===0;
     const cool=Math.min(1,(e.cool||0)/20);
-    const ball=e._ai==='circle'?ballLook(e):null;
+    const ball=e._ai==='circle'?ballLook(e):(e._foe==='tryn'?trynLook(e):null);
     const fill=ball?ball.fill:(off?'#6a6470':flash?'#ffffff':cool>0?lerpCol(lerpCol('f6efe2','e8392a',heat).match(/\d+/g).map(v=>(+v).toString(16).padStart(2,'0')).join(''),'8a8696',cool):lerpCol('f6efe2','e8392a',heat));
     const ink=ball?ball.ink:(off?'#2a2830':heat>0.55?'#fff4e0':INK);
     const cx=sx(e.x+e.w/2), cy=sy(e.y+e.h/2), s=sw(e.w);
@@ -1364,6 +1407,10 @@
     // The ink used to be stroked on the path, so half of it hung outside the
     // fill and read as a second triangle shifted off the foe. Clip to the
     // silhouette and stroke at double width: the ink's outer edge IS the art.
+    if(e._foe==='tryn'&&!off&&ball){
+      ctx.save(); ctx.shadowColor=ball.ink; ctx.shadowBlur=Math.max(8,s*0.22);
+      ctx.strokeStyle=ball.ink; ctx.lineWidth=Math.max(2.2,s*0.05); shape(); ctx.stroke(); ctx.restore();
+    }
     ctx.save(); shape(); ctx.clip();
     ctx.strokeStyle=ball?ball.ink:(off?'#2a2830':heat>0.55?'#ffd0c0':INK); ctx.lineWidth=Math.max(3.2,s*0.09);
     shape(); ctx.stroke();
@@ -1379,6 +1426,14 @@
       g.addColorStop(1,'rgba(0,0,0,'+(0.62+0.34*(1-lit.lum)).toFixed(3)+')');
       ctx.fillStyle=g; ctx.beginPath(); ctx.arc(0,0,s/2,0,Math.PI*2); ctx.fill();
       ctx.restore();
+    }else if(e._foe==='tryn'){
+      const lit=(window.MV_LIGHT&&MV_LIGHT.sample)?MV_LIGHT.sample(cx,cy):{x:-0.2,y:-0.85,lum:0.7};
+      const hx=(lit.x||0)*s*0.22, hy=(lit.y||0)*s*0.16;
+      const g=ctx.createRadialGradient(hx,hy,s*0.02,hx*0.15,hy*0.15,s*0.72);
+      g.addColorStop(0,'rgba(255,255,255,'+(0.62*(lit.lum==null?0.7:lit.lum)).toFixed(3)+')');
+      g.addColorStop(0.42,'rgba(255,255,255,0.05)');
+      g.addColorStop(1,'rgba(0,0,0,'+(0.38+0.4*(1-(lit.lum==null?0.7:lit.lum))).toFixed(3)+')');
+      ctx.fillStyle=g; shape(); ctx.fill();
     }else{
       const lit=(window.MV_LIGHT&&MV_LIGHT.sample)?MV_LIGHT.sample(cx,cy):{x:0,y:-1,lum:0.6};
       ctx.fillStyle='rgba(255,255,255,'+(0.22+0.2*lit.lum).toFixed(3)+')';

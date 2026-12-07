@@ -1372,7 +1372,9 @@ function drawGloveArm(sxp,syp,facing,shWX,shWY,hidden){
             _tryInterruptMindReboot(e);
           }else if(_enemyCombatActive(e)){
             const _kbScale=_charged?1.35:1;
-            _damageEnemy(e,_charged?HP.loadDmg:HP.dmg,p.fistWX||p.x+SW/2,p.fistWY||p.y+FEET_OFF,_kbScale);
+            window._trynPunch=_charged?'charged':'tap';
+            try{ _damageEnemy(e,_charged?HP.loadDmg:HP.dmg,p.fistWX||p.x+SW/2,p.fistWY||p.y+FEET_OFF,_kbScale); }
+            finally{ window._trynPunch=null; }
           }
           _applyPunchImpact(p,e,punchAngle,{charged:_charged});
           p._pRecoil=_charged?14:10;
