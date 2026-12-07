@@ -83,6 +83,7 @@
   const body=()=>{ if(!p) return null; const x0=p.x+SW*0.2, x1=p.x+SW*0.8, y1=p.y+FEET_OFF, y0=y1-100; return {x0,x1,y0,y1}; };
   const hitsBody=(c,r)=>{ const b=body(); return b&&c*T<b.x1&&(c+1)*T>b.x0&&r*T<b.y1&&(r+1)*T>b.y0; };
   const doorBlocked=(d)=>{ const b=body(); return !!(b&&d.c*T<b.x1&&(d.c+1)*T>b.x0&&d.r0*T<b.y1&&(d.r1+1)*T>b.y0); };
+  const trapBlocked=(t)=>{ const b=body(); if(!b) return false; return b.x1>t.c0*T&&b.x0<(t.c1+1)*T&&b.y1>t.r*T-8&&b.y0<(t.r+1)*T+8; };
   // Visual openness 0=shut … 1=fully open (same curve as drawDoor).
   function doorOpenK(d){
     if(d.st==='shut') return 0;
@@ -110,7 +111,7 @@
   // A trap door leaf's turn (drawTrap): s=-1 the left leaf on its left hinge, s=1 the right one.
   function trapTurn(t,s){
     const x0=t.c0*T, x1=(t.c1+1)*T, y=t.r*T, down=t.dir==='down';
-    const k=t.st==='shut'?0:t.st==='open'?1:Math.min(1,t.t/22), e=k<1?1-Math.pow(1-k,2):1;
+    const k=t.st==='shut'?0:t.st==='open'?1:t.st==='closing'?Math.max(0,1-t.t/18):Math.min(1,t.t/22), e=k<1?1-Math.pow(1-k,2):1;
     const ang=e*Math.PI*0.5*(down?1:-1);
     return {hx:s<0?x0:x1, hy:y+(down?2:T-2), a:s<0?ang:-ang, k};
   }
@@ -210,10 +211,18 @@
           dust(d.c*T+T/2,(d.r0+d.r1+1)*T/2,26,'#8a6a44'); B.shake=Math.max(B.shake||0,12); B.doorsSmashed=(B.doorsSmashed|0)+1;
         }else{ thud(1); creak(0.55); dust(d.c*T+T/2,(d.r0+d.r1+1)*T/2,10); B.shake=Math.max(B.shake||0,4); }
         B.doorsOpened=(B.doorsOpened|0)+1; netDoor(d); return true; } }
-    for(const t of S.traps){ if(t.st!=='shut') continue;
+    for(const t of S.traps){
       const x0=t.c0*T, x1=(t.c1+1)*T, y0=t.r*T, y1=(t.r+1)*T;
       const _tOld=wx>x0-wr&&wx<x1+wr&&wy>y0-wr-18&&wy<y1+wr+18;
-      if(window.MV_SHAPES?MV_SHAPES.objCircle('obj_trap',MV_SHAPES.objRect('obj_trap',t),wx,wy,wr+18,_tOld):_tOld){   // hitshapes.js
+      const hit=window.MV_SHAPES?MV_SHAPES.objCircle('obj_trap',MV_SHAPES.objRect('obj_trap',t),wx,wy,wr+18,_tOld):_tOld;   // hitshapes.js
+      if(!hit) continue;
+      // Same as a standing door: punch an open hatch to swing it shut. Not while someone is in the opening.
+      if(t.st==='open'&&(t.t|0)>=12&&!trapBlocked(t)){
+        t.st='closing'; t.t=0; thud(0.9); creak(0.4);
+        dust((x0+x1)/2,(y0+y1)/2,8,'#8a6a44'); B.trapsClosed=(B.trapsClosed|0)+1; netTrap(t); return true;
+      }
+      if(t.st!=='shut'||(t.t|0)<12) continue;
+      {
         t.hits+=charged?3:1; t.shake=10; thud(t.hits>=3?1.3:1); dust((x0+x1)/2,t.dir==='down'?y0:y1,6);
         if(t.hits>=3){ t.st='opening'; t.t=0; creak(0.35); B.shake=Math.max(B.shake||0,7); B.trapsOpened=(B.trapsOpened|0)+1; dust((x0+x1)/2,(y0+y1)/2,18,'#6a5038'); }
         netTrap(t); return true; } }
@@ -251,7 +260,17 @@
     }
     for(const t of S.traps){
       if(t.shake>0) t.shake--;
-      if(t.st==='opening'){ t.t++; if(t.t===4) for(let c=t.c0;c<=t.c1;c++){ gridSet(c,t.r,MV_GRID_AIR); if(t.id==='attic') gridSet(c,t.r-1,MV_GRID_AIR); } if(t.t>=22){ t.st='open'; thud(0.7); netTrap(t); } } }
+      if(t.st==='opening'){ t.t++; if(t.t===4) for(let c=t.c0;c<=t.c1;c++){ gridSet(c,t.r,MV_GRID_AIR); if(t.id==='attic') gridSet(c,t.r-1,MV_GRID_AIR); } if(t.t>=22){ t.st='open'; t.t=0; thud(0.7); netTrap(t); } }
+      else if(t.st==='closing'){
+        t.t++;
+        if(t.t>=18&&!trapBlocked(t)){
+          t.st='shut'; t.t=0; t.hits=0;
+          for(let c=t.c0;c<=t.c1;c++){ gridSet(c,t.r,MV_GRID_SOLID); if(t.id==='attic') gridSet(c,t.r-1,MV_GRID_SOLID); }
+          thud(1.1); netTrap(t);
+        }
+      }
+      else if(t.st==='shut') t.t++;
+    }
     for(const k of S.crates) if(k.shake>0) k.shake--;
     for(const j of S.junk||[]){ if(j.rest) continue; j.vy+=0.35; j.x+=j.vx; j.y+=j.vy; j.rot+=j.vr; j.vx*=0.98;
       if(j.y>=j.floor-3){ j.y=j.floor-3; if(Math.abs(j.vy)>1.5){ j.vy*=-0.35; j.vx*=0.6; j.vr*=0.5; } else { j.vy=0; j.vx*=0.7; if(Math.abs(j.vx)<0.1){ j.rest=true; j.rot=Math.round(j.rot/(Math.PI/2))*(Math.PI/2); } } } }

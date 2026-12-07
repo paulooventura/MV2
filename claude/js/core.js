@@ -179,7 +179,13 @@ function textH(scl=2){ return FONT_CELL*((scl|0)||1); }
 // in its own colour. Same API and box as the old 8x8 font (y = top of an
 // 8*scl cell); the bitmap font is the fallback until the face loads.
 // The old purple/gold menu colours are mapped to the title's greens.
-const UI_FACES=[['MV Pixel','assets/fonts/vt323.woff2',{weight:'400'}]];
+const UI_FACES=[
+  ['MV Pixel','assets/fonts/vt323.woff2',{weight:'400'}],
+  // Dialog and menus: Nunito ExtraBold (warm, readable, large) and Exo 2 Black Italic
+  // (the tech / mechanic / audio stamp on the name plate). Both already in assets/fonts, SIL OFL.
+  ['MV Talk','assets/fonts/nunito-800.woff2',{weight:'800'}],
+  ['MV Stamp','assets/fonts/exo2-900i.woff2',{weight:'900',style:'italic'}],
+];
 let _uiFontReady=false;
 (function _loadUiFont(){
   try{
@@ -188,14 +194,15 @@ let _uiFontReady=false;
     const boot=document.createElement('span');
     boot.id='mvFontBoot'; boot.textContent='MIND & VENTURE';
     boot.setAttribute('aria-hidden','true');
-    boot.style.cssText='position:absolute;left:-9999px;top:0;font:20px "MV Pixel",ui-monospace,Menlo,monospace;visibility:hidden;';
+    boot.style.cssText='position:absolute;left:-9999px;top:0;font:800 22px "MV Talk","MV Pixel",sans-serif;visibility:hidden;';
     (document.body||document.documentElement).appendChild(boot);
     const mark=()=>{ _uiFontReady=true; _uiTwCache.clear(); try{ _uiSpr.clear(); }catch(e){} try{ boot.offsetWidth; }catch(e){} };
     if(typeof FontFace==='undefined'||!document.fonts) return;
-    const url=new URL(UI_FACES[0][1], document.baseURI).href;
-    new FontFace('MV Pixel','url("'+url+'") format("woff2")',{weight:'400',display:'swap'}).load()
-      .then(f=>{ document.fonts.add(f); return document.fonts.load('20px "MV Pixel"'); })
-      .then(mark).catch(()=>{});
+    Promise.all(UI_FACES.map(([name,file,opt])=>{
+      const url=new URL(file, document.baseURI).href;
+      const desc={weight:opt.weight||'400',display:'swap'}; if(opt.style) desc.style=opt.style;
+      return new FontFace(name,'url("'+url+'") format("woff2")',desc).load().then(f=>document.fonts.add(f));
+    })).then(()=>document.fonts.load('800 22px "MV Talk"')).then(mark).catch(mark);
   }catch(e){}
 })();
 const _uiTwCache=new Map();
@@ -295,9 +302,10 @@ function uiPanel(x,y,w,h,opts={}){
   ctx.save(); uiRound(x,y,w,h,r); ctx.clip(); ctx.fillStyle='rgba(0,0,0,0.18)'; for(let yy=y+1;yy<y+h;yy+=3) ctx.fillRect(x,yy,w,1); ctx.restore();
   // the frame: a bright pixel line, a dark line inside it, a soft glow when selected
   if(sel&&!dim){ ctx.shadowColor='rgba(201,162,74,0.55)'; ctx.shadowBlur=10; }
-  ctx.lineWidth=2; ctx.strokeStyle=edge; uiRound(x+1,y+1,w-2,h-2,r); ctx.stroke();
+  ctx.lineWidth=3; ctx.strokeStyle=edge; uiRound(x+1.5,y+1.5,w-3,h-3,r); ctx.stroke();
   ctx.shadowBlur=0;
-  ctx.lineWidth=1; ctx.strokeStyle='rgba(0,0,0,0.65)'; uiRound(x+3.5,y+3.5,w-7,h-7,Math.max(0,r-2)); ctx.stroke();
+  ctx.lineWidth=1.5; ctx.strokeStyle='rgba(226,192,120,0.55)'; uiRound(x+6,y+6,w-12,h-12,Math.max(0,r-3)); ctx.stroke();
+  ctx.lineWidth=1; ctx.strokeStyle='rgba(0,0,0,0.65)'; uiRound(x+8,y+8,w-16,h-16,Math.max(0,r-4)); ctx.stroke();
   // corner studs, like the art's sign frames
   ctx.fillStyle=sel?'#C9A24A':'#B9B3A8';
   for(const [cx,cy] of [[x+4,y+4],[x+w-6,y+4],[x+4,y+h-6],[x+w-6,y+h-6]]) if(w>40&&h>30) ctx.fillRect(cx,cy,2,2);

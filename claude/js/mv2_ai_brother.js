@@ -633,6 +633,22 @@
     }
   }
   // ── the brain ────────────────────────────────────────────────────────
+  // A tap, then a hold, of punch: come to where the hero was, then catch up if he has moved on.
+  function whistleJob(){
+    const w=B.whistle; if(!w) return null;
+    if(FR()-(w.fr||0)>900){ B.whistle=null; return null; }
+    if(!w.catch){
+      if(Math.hypot((bro.x+SW/2)-w.x, feetOf(bro)-w.y)<64) w.catch=true;
+      else {
+        let goalK=nodeAt(w.x, w.y, 4); if(goalK<0) goalK=nodeBelow(w.x, w.y, 280);
+        return {mode:'whistle', goalK, lead:w.x};
+      }
+    }
+    const dist=Math.hypot((bro.x+SW/2)-(p.x+SW/2), feetOf(bro)-feetOf(p));
+    if(dist<88){ B.whistle=null; return null; }
+    let goalK=nodeAt(p.x+SW/2, feetOf(p), 5); if(goalK<0) goalK=nodeBelow(p.x+SW/2, feetOf(p), 240);
+    return {mode:'whistle', goalK, lead:p.x+SW/2};
+  }
   function think(){
     if(bro&&bro._b1Quest&&!SOLO){ thinkQuest(); return; }
     const bc=ctr(bro), pc=ctr(p), dP=Math.hypot(pc.x-bc.x,pc.y-bc.y);
@@ -659,7 +675,9 @@
     const inHouse=!!(homeNow&&bro.x>homeNow.x-48&&bro.x<homeNow.x+homeNow.w+48);
     const peek=nextCrate();
     const crateOnFloor=peek&&Math.abs((peek.d.y+(peek.d.h||16))-feetOf(bro))<220;
+    const wj=whistleJob();
     if(seen&&onHim&&!broHurt){ mode='fight'; }
+    else if(wj){ mode=wj.mode; goalK=wj.goalK; st.leadX=wj.lead; }
     else if(up&&inHouse&&!crateOnFloor){
       // The jack on this floor is already his. Walk back down to the hero. Do not stand on the lip.
       mode='quest'; goalK=nodeAt(p.x+SW/2, feetOf(p), 4);
@@ -833,13 +851,28 @@
     if(st.ph==='go'){
       if(!bro.og) return true;
       const d=steerTo(nodeX(e.from),true,true);
+      // A one-block jump used to wait until he was stopped. He then hopped in place.
+      // Near the lip, he runs at it and leaves the ground already moving.
+      const span=e.to>=0?nodeX(e.to)-nodeX(e.from):0;
+      const face=Math.sign(span)||0;
+      const short=!!face&&Math.abs(span)>10&&Math.abs(span)<T()*2.5;
+      if(short&&d<T()*1.15){
+        if(face>0) pad.d.right=true; else pad.d.left=true;
+        if(Math.abs(bro.vx||0)>=2.3&&Math.sign(bro.vx||0)===face){ st.ph='fly'; st.ff=0; st.aired=false; st.ss={djF:-1,og:true,vy:0}; stats.jumps++; }
+        return true;
+      }
       if(d<(SOLO?9:5)&&Math.abs(bro.vx)<(SOLO?1.1:0.8)){ st.ph='fly'; st.ff=0; st.aired=false; st.ss={djF:-1,og:true,vy:0}; stats.jumps++; }
       else return true;
     }
     if(st.ph==='fly'){
       st.ss.og=bro.og; st.ss.vy=bro.vy;
       const I=scriptInput(e.s,st.ff,st.ss); st.ff++;
-      if(I.dir>0) pad.d.right=true; else if(I.dir<0) pad.d.left=true;
+      let dir=I.dir;
+      if(!dir&&e.s&&e.s.dir&&e.to>=0){
+        const dx=nodeX(e.to)-(bro.x+SW/2);
+        if(Math.sign(dx)===e.s.dir&&Math.abs(dx)>18&&st.ff<46) dir=e.s.dir;
+      }
+      if(dir>0) pad.d.right=true; else if(dir<0) pad.d.left=true;
       if(I.press) pad.j.jump=true; if(I.up) pad.d.jump=true;
       if(!bro.og) st.aired=true;
       // a walk-off edge needs time to reach the lip; a jump that never leaves the ground is given up on after 12 frames
@@ -987,21 +1020,20 @@
     if(SOLO&&st.mode==='recover'&&st.target&&!bro.og&&airPunch()) return;
     if(st.target&&st.ph!=='fly') ranged();
     // solo: stuck on one spot with a plan to follow (a ledge the kerb hop cannot make): hop it like a player would, with a held jump and a double jump; after three tries that edge is dropped
-    if(SOLO&&st.path&&st.pi<st.path.length&&st.ph==='go'&&!st.beacon){
-      if(st.sx==null||Math.abs(bro.x-st.sx)>8||Math.abs(bro.y-st.sy)>40){ st.sx=bro.x; st.sy=bro.y; st.sT=FR(); st.un=null; }
-      else if(!st.un&&FR()-st.sT>90&&bro.og) st.un={t:0,n:st.unTry|0};
-      if(st.un){
-        const u=st.un, e=st.path[st.pi]; u.t++;
+    if(SOLO&&st.path&&st.pi<st.path.length&&st.ph==='go'&&!st.beacon&&!st.hop){
+      // Height does not count. A hop that clears the block and lands in the same place is still stuck.
+      if(st.sx==null||Math.abs(bro.x-st.sx)>14){ st.sx=bro.x; st.sy=bro.y; st.sT=FR(); }
+      else if(bro.og&&FR()-st.sT>50){
+        const e=st.path[st.pi];
         const dir=e?Math.sign(nodeX(e.to)-(bro.x+SW/2)):(st.holdDir||1);
-        if(dir>0) pad.d.right=true; else if(dir<0) pad.d.left=true;
-        if(u.t===1&&bro.og) pad.j.jump=true;
-        if(u.t<(u.n?30:18)) pad.d.jump=true;
-        if(u.t===(u.n?24:15)) pad.j.jump=true;
-        if(u.t>50){ st.un=null; st.sx=null; st.unTry=(st.unTry|0)+1; stats.unstick=(stats.unstick|0)+1;
-          if(st.unTry>=3){ st.unTry=0; const ed=e&&EC.get(e.from); if(ed){ const i=ed.indexOf(e); if(i>=0) ed.splice(i,1); } st.path=null; plan(); } }
-        return;
+        if(dir){
+          const t=T(), cx=bro.x+SW/2, c=Math.floor((cx+dir*(HW+8))/t);
+          st.hop={dir, past:dir>0?(c+1)*t+8:c*t-8, feet:feetOf(bro), run:0, left:false, tries:st.unTry|0, back:Math.abs(bro.vx||0)<0.6?12:0};
+        }
+        st.sx=bro.x; st.sT=FR();
       }
-    } else if(SOLO){ st.sx=null; st.un=null; }
+    } else if(SOLO&&!st.hop){ st.sx=null; }
+    if(st.hop){ hopPad(); return; }
     // the last few pixels to a seed or crystal: walk onto it itself (the cell centre of its node can be 20 px off), and hop for one above him
     if(SOLO&&st.mode==='gather'&&st.cur&&!st.cur.got&&bro.og&&st.ph!=='fly'){
       const k=st.cur, dx=k.x-(bro.x+SW/2), dy=(k.y)-(bro.y+FEET_OFF-40);
@@ -1063,17 +1095,55 @@
     const far=Math.hypot(p.x-bro.x,p.y-bro.y)>520; if(far&&st.ph!=='fly'&&!SOLO) pad.d.sprint=true;   // (solo: never sprint, the jump arcs are planned at walking speed and his hero is always far away)
     kerb();
   }
-  // a wheel stalls on a kerb at a walk: hop it like a player would, and never grind into a wall
+  // One block with air above it: walk onto it. The old hop fired the moment the lip
+  // was ahead, from a standstill, so he bounced over the sprite of the box and
+  // landed back in the same spot. A jump is only for when the roll actually stalls,
+  // and it starts from a run so the arc carries him across.
+  function hopPad(){
+    const h=st.hop; if(!h) return;
+    if(h.back>0){
+      h.back--;
+      if(h.dir>0) pad.d.left=true; else pad.d.right=true;
+      return;
+    }
+    if(h.dir>0) pad.d.right=true; else pad.d.left=true;
+    if(!h.left){
+      h.run++;
+      if(bro.og&&(Math.abs(bro.vx||0)>=2.7||h.run>18)){
+        pad.j.jump=true; pad.d.jump=true; h.left=true; h.air=0;
+      }
+      return;
+    }
+    h.air++;
+    if(h.air<22) pad.d.jump=true;
+    const t=T();
+    const onTop=feetOf(bro)<h.feet-t*0.55;
+    const passed=h.dir>0?(bro.x+SW/2)>h.past:(bro.x+SW/2)<h.past;
+    if(bro.og&&h.air>8&&(passed||onTop)){ st.hop=null; st.ph='go'; st.sx=bro.x; st.sT=FR(); return; }
+    if(bro.og&&h.air>8){
+      const tries=(h.tries|0)+1; stats.unstick=(stats.unstick|0)+1;
+      if(tries>=3){ st.hop=null; st.unTry=0; st.path=null; plan(); return; }
+      st.hop={dir:h.dir, past:h.past, feet:h.feet, run:0, left:false, tries, back:14};
+      st.unTry=tries;
+      return;
+    }
+    if(h.air>56){ st.hop=null; st.ph='go'; }
+  }
   function kerb(){
-    if(st.kerbT>0){ st.kerbT--; pad.d.jump=true; }
     if(st.noKerb){ st.noKerb=false; return; }
-    if(!bro.og||st.ph==='fly') return;
+    if(!bro.og||st.ph==='fly'||st.hop) return;
     const dir=pad.d.right?1:pad.d.left?-1:0; if(!dir) return;
     const t=T(), cx=bro.x+SW/2, f=feetOf(bro), c=Math.floor((cx+dir*(HW+5+Math.abs(bro.vx||0)))/t), r=Math.round(f/t);
     if(Math.floor((cx+dir*HW)/t)===c&&!isSolid(cell(c,r-1))) return;
     if(!isSolid(cell(c,r-1))) return;
-    if(!isSolid(cell(c,r-2))&&!isSolid(cell(c,r-3))&&!isSolid(cell(c,r-4))&&!isSolid(cell(Math.floor(cx/t),r-4))){ if(!(st.kerbT>0)){ pad.j.jump=true; st.kerbT=7; stats.kerbs=(stats.kerbs|0)+1; } }
-    else { pad.d.right=false; pad.d.left=false; }                     // a wall: stop pushing (the planner goes round or over it)
+    const one=!isSolid(cell(c,r-2))&&!isSolid(cell(c,r-3))&&!isSolid(cell(c,r-4))&&!isSolid(cell(Math.floor(cx/t),r-4));
+    if(!one){ pad.d.right=false; pad.d.left=false; return; }   // a real wall: stop pushing, the planner goes round
+    if(Math.abs(bro.vx||0)>0.55){ st.lipF=0; return; }          // still rolling: the step-up takes a single block
+    st.lipF=(st.lipF||0)+1;
+    if(st.lipF<8) return;
+    st.lipF=0; stats.kerbs=(stats.kerbs|0)+1;
+    st.hop={dir, past:dir>0?(c+1)*t+8:c*t-8, feet:f, run:0, left:false, tries:0, back:Math.abs(bro.vx||0)<0.6?10:0};
+    hopPad();
   }
 
   // ── one frame of the brother (called from main.js where p2 is updated) ─

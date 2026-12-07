@@ -3382,7 +3382,7 @@
       "I DIDN'T SEE YOU AND "+sibName()+", AND RAN HERE TO SEE WHAT'S GOING ON!",
       "I'M GLAD TO SEE YOU'RE OK!",
       "I NOTICED THAT YOUR ELDERS LEFT A TRAIL OF KNOWL SEEDS, SO MAYBE THEY WERE HOPING WE CAN FIND THEM!",
-      {q:"ARE YOU GOING TO GO FIND THEM?"}
+      {q:"ARE YOU GUYS GOING TO LOOK FOR THEM?"}
     ];
   }
   const INTRO_YES=[
@@ -3529,19 +3529,58 @@
     }
     return true;
   }
+  const TALK_FONT='800 42px "MV Talk", "MV Pixel", sans-serif';
+  const STAMP_FONT='italic 900 34px "MV Stamp", "MV Talk", sans-serif';
+  // Jacks, knowl, and the names that carry the story. The rest of the line stays paper-white.
+  function talkWordCol(w){
+    const bare=String(w||'').replace(/[^A-Za-z]/g,'');
+    if(/^(gates?)$/i.test(bare)) return '#ffe39a';
+    if(/^(seeds?)$/i.test(bare)) return '#9be8ff';
+    if(/^(crystals?)$/i.test(bare)) return '#ffd070';
+    if(/^xlr$/i.test(bare)) return '#7fd4ff';
+    if(/^rca$/i.test(bare)) return '#ff8866';
+    if(/^meg$/i.test(bare)) return '#e080ff';
+    if(/^trs$/i.test(bare)) return '#ffe14a';
+    if(/^savrah$/i.test(bare)) return '#e8c0ff';
+    if(/^isolator$/i.test(bare)) return '#ffa040';
+    if(/^knowl$/i.test(bare)) return '#7dffa8';
+    if(/^(tradzkul|laitu|awdjoo|mind|venture)$/i.test(bare)) return '#ffd0a8';
+    return '#f4efe4';
+  }
+  function paintTalkLine(text, x, y){
+    const parts=String(text||'').split(' ');
+    let cx=x;
+    ctx.textAlign='left'; ctx.textBaseline='alphabetic'; ctx.font=TALK_FONT;
+    for(let i=0;i<parts.length;i++){
+      const w=parts[i]+(i<parts.length-1?' ':'');
+      ctx.fillStyle=talkWordCol(parts[i]);
+      ctx.fillText(w, cx, y);
+      cx+=ctx.measureText(w).width;
+    }
+  }
   function drawSpeechBox(who, txt, extra){
-    const bw=W-60, bh=Math.min(H-48, Math.round(H*(extra?0.46:0.40))), bx=30, by=H-bh-16;
+    const bw=W-48, bh=Math.round(H*(extra?0.52:0.48)), bx=24, by=H-bh-18;
     ctx.save();
-    ctx.shadowColor='rgba(0,0,0,0.5)'; ctx.shadowBlur=14; ctx.shadowOffsetY=4;
-    const bg=ctx.createLinearGradient(0,by,0,by+bh); bg.addColorStop(0,'#fffaf0'); bg.addColorStop(1,'#f3e2c0');
-    ctx.fillStyle=bg; uiRound(bx,by,bw,bh,18); ctx.fill(); ctx.shadowColor='transparent';
-    ctx.lineWidth=3; ctx.strokeStyle='#c09a5a'; uiRound(bx+1.5,by+1.5,bw-3,bh-3,16); ctx.stroke();
-    ctx.fillStyle='#7a4a1a'; ctx.font='bold 30px "MV Pixel", monospace'; ctx.textAlign='left'; ctx.fillText(who,bx+26,by+44);
-    ctx.fillStyle='#2a1808'; ctx.font='bold 28px "MV Pixel", monospace';
-    const maxW=bw-52, words=String(txt||'').split(' '); let line='', y=by+86; const lines=[];
+    ctx.shadowColor='rgba(0,0,0,0.55)'; ctx.shadowBlur=22; ctx.shadowOffsetY=8;
+    const bg=ctx.createLinearGradient(0,by,0,by+bh);
+    bg.addColorStop(0,'#24182e'); bg.addColorStop(0.45,'#16101c'); bg.addColorStop(1,'#0e0c12');
+    ctx.fillStyle=bg; uiRound(bx,by,bw,bh,22); ctx.fill(); ctx.shadowColor='transparent';
+    ctx.save(); uiRound(bx,by,bw,bh,22); ctx.clip();
+    ctx.fillStyle='rgba(180,90,255,0.08)'; ctx.fillRect(bx,by,bw,52);
+    ctx.fillStyle='rgba(0,0,0,0.16)'; for(let yy=by+2;yy<by+bh;yy+=4) ctx.fillRect(bx,yy,bw,1);
+    ctx.restore();
+    ctx.lineWidth=4; ctx.strokeStyle='#e2c078'; uiRound(bx+2,by+2,bw-4,bh-4,20); ctx.stroke();
+    ctx.lineWidth=1.5; ctx.strokeStyle='rgba(155,232,255,0.35)'; uiRound(bx+10,by+10,bw-20,bh-20,14); ctx.stroke();
+    // the four jacks, one in each corner, so the box is the same family as the stage
+    const studs=[[bx+18,by+18,'#7fd4ff'],[bx+bw-18,by+18,'#ff8866'],[bx+18,by+bh-18,'#ffe14a'],[bx+bw-18,by+bh-18,'#e080ff']];
+    for(const [sx0,sy0,col] of studs){ ctx.fillStyle=col; ctx.beginPath(); ctx.arc(sx0,sy0,5,0,Math.PI*2); ctx.fill(); ctx.strokeStyle='rgba(0,0,0,0.45)'; ctx.lineWidth=1; ctx.stroke(); }
+    ctx.fillStyle='#ffe39a'; ctx.font=STAMP_FONT; ctx.textAlign='left'; ctx.fillText(who,bx+36,by+48);
+    ctx.font=TALK_FONT;
+    const maxW=bw-72, words=String(txt||'').split(' '); let line='', y=by+108; const lines=[];
     for(const w of words){ const t=line?line+' '+w:w; if(ctx.measureText(t).width>maxW&&line){ lines.push(line); line=w; } else line=t; }
     if(line) lines.push(line);
-    for(const l of lines){ if(y>by+bh-64) break; ctx.fillText(l,bx+26,y); y+=36; }
+    const lh=52;
+    for(const l of lines){ if(y>by+bh-(extra?150:72)) break; paintTalkLine(l,bx+36,y); y+=lh; }
     ctx.restore();
     return {bx,by,bw,bh,y};
   }
@@ -3571,14 +3610,15 @@
     const box=drawSpeechBox('LAITU', txt, asking);
     if(asking&&I.ch>=(cur.q||'').length){
       I._btns=[];
-      ['YES','NO'].forEach((it,i)=>{ const y=box.by+box.bh-96+i*42, sel=i===I.sel;
-        ctx.fillStyle=sel?'rgba(122,74,26,0.22)':'rgba(90,60,30,0.08)';
-        ctx.fillRect(box.bx+40, y-6, box.bw-80, 36);
-        drawTextC((sel?'> ':'  ')+it, box.bx+box.bw/2, y, sel?'#7a4a1a':'#8a6844', 3);
-        I._btns.push({y0:y-8, y1:y+34, i}); });
+      ['YES','NO'].forEach((it,i)=>{ const y=box.by+box.bh-132+i*56, sel=i===I.sel;
+        ctx.fillStyle=sel?'rgba(226,192,120,0.22)':'rgba(255,255,255,0.04)';
+        uiRound(box.bx+48, y-36, box.bw-96, 50, 12); ctx.fill();
+        ctx.font=TALK_FONT; ctx.textAlign='center'; ctx.fillStyle=sel?'#ffe39a':'#c8b8a0';
+        ctx.fillText((sel?'> ':'')+it, box.bx+box.bw/2, y);
+        I._btns.push({y0:y-40, y1:y+18, i}); });
     }else if(!asking&&I.ch>=(cur||'').length&&fr%60<40){
-      ctx.fillStyle='#7a4a1a'; ctx.font='bold 26px "MV Pixel", monospace'; ctx.textAlign='right';
-      ctx.fillText((I.line>=I.lines.length-1?'GO':'NEXT')+'  >  '+(typeof uiActLabel==='function'?uiActLabel('jump'):'A')+' / TAP', box.bx+box.bw-24, box.by+box.bh-18);
+      ctx.fillStyle='#ffe39a'; ctx.font=TALK_FONT; ctx.textAlign='right';
+      ctx.fillText((I.line>=I.lines.length-1?'GO':'NEXT')+'   '+(typeof uiActLabel==='function'?uiActLabel('jump'):'A'), box.bx+box.bw-36, box.by+box.bh-28);
     }
   }
   const B1_ASK="YOU WANNA HELP ME FIND OUR ELDERS?";
@@ -3657,8 +3697,11 @@
     if(I.phase==='ask'){
       const box=drawSpeechBox(who, B1_ASK.slice(0,Math.floor(I.ch)), true);
       if(I.ch>=B1_ASK.length) ['YES','NO'].forEach((it,i)=>{
-        ctx.fillStyle=i===I.sel?'#7a4a1a':'#a08060'; ctx.font='bold 30px "MV Pixel", monospace'; ctx.textAlign='center';
-        ctx.fillText((i===I.sel?'> ':'')+it, box.bx+box.bw/2, box.by+box.bh-78+i*32);
+        const y=box.by+box.bh-132+i*56, sel=i===I.sel;
+        ctx.fillStyle=sel?'rgba(226,192,120,0.22)':'rgba(255,255,255,0.04)';
+        uiRound(box.bx+48, y-36, box.bw-96, 50, 12); ctx.fill();
+        ctx.font=TALK_FONT; ctx.textAlign='center'; ctx.fillStyle=sel?'#ffe39a':'#c8b8a0';
+        ctx.fillText((sel?'> ':'')+it, box.bx+box.bw/2, y);
       });
       return;
     }
@@ -3669,8 +3712,10 @@
     }
     const box=drawSpeechBox(who, 'HOW ARE WE DOING THIS?', true);
     B1_HOW.forEach((it,i)=>{
-      ctx.fillStyle=i===I.sel?'#7a4a1a':'#a08060'; ctx.font='bold 26px "MV Pixel", monospace'; ctx.textAlign='center';
-      ctx.fillText((i===I.sel?'> ':'')+it, box.bx+box.bw/2, box.by+box.bh-118+i*34);
+      const y=box.by+box.bh-168+i*48, sel=i===I.sel;
+      ctx.font='800 28px "MV Talk", "MV Pixel", sans-serif'; ctx.textAlign='center';
+      ctx.fillStyle=sel?'#ffe39a':'#c8b8a0';
+      ctx.fillText((sel?'> ':'')+it, box.bx+box.bw/2, y);
     });
   }
   try{ const cv=document.getElementById('c'); if(cv) cv.addEventListener('pointerdown',ev=>{

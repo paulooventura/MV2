@@ -1046,12 +1046,41 @@ function update(){
   else{p.xlrOn=false;p.magOn=false;p.xlrHeld=0;p.magHeld=0;}
 
   // ── Punch charge ──────────────────────────────────────────────
+  // Whistle: tap punch, then hold punch right after. The hold calls the brother to this spot.
+  // It is not a second punch.
+  {
+    const punchNow=isPunch();
+    const was=!!p._wWas; p._wWas=punchNow;
+    if(punchNow&&!was) p._wT0=fr;
+    if(!punchNow&&was){
+      const held=fr-(p._wT0||fr);
+      if(held>0&&held<=16) p._wTap=fr;
+      p._wHold=false;
+    }
+    if(!punchNow) p._wFired=false;
+    if(!p._wHold&&punchNow&&p._wTap&&fr-p._wTap<=22&&fr-(p._wT0||fr)>=8&&!p._wFired){
+      p._wHold=true; p._wFired=true; p._wTap=0;
+      if(p.pCharging){ p.pCharging=false; p.pCharge=0; }
+      if(window.MV_BETA) MV_BETA.whistle={x:p.x+(typeof SW==='number'?SW:48)/2, y:p.y+(typeof FEET_OFF==='number'?FEET_OFF:88), fr:fr, catch:false};
+      try{
+        for(let i=0;i<8;i++) PFXS.push({x:p.x+24,y:p.y+18,vx:(Math.random()-0.2)*1.6,vy:-1.4-Math.random()*2.2,life:26,maxLife:26,r:2.2,col:i%2?'#fff2a0':'#9be8ff'});
+      }catch(e){}
+      try{
+        const Ac=window.AudioContext||window.webkitAudioContext;
+        if(Ac){ const a=p._wAc||(p._wAc=new Ac()); const t0=a.currentTime;
+          [740,1180].forEach((f,i)=>{ const o=a.createOscillator(), g=a.createGain(); o.type='sine'; o.frequency.value=f;
+            g.gain.setValueAtTime(0.0001,t0+i*0.11); g.gain.exponentialRampToValueAtTime(0.07,t0+i*0.11+0.02); g.gain.exponentialRampToValueAtTime(0.0001,t0+i*0.11+0.16);
+            o.connect(g); g.connect(a.destination); o.start(t0+i*0.11); o.stop(t0+i*0.11+0.18); }); }
+      }catch(e){}
+    }
+    if(p._wHold&&p.pCharging){ p.pCharging=false; p.pCharge=0; }
+  }
   // T443 (Paulo, Nov 11): "the loaded punch isn't loading when we're moving" — running no longer
   // cancels the charge (it used to drop it whenever the run was held on the ground)
-  if(isPunch()&&!p.pCharging&&p.pCd===0){p.pCharging=true;p.pCharge=0;}
+  if(!p._wHold&&isPunch()&&!p.pCharging&&p.pCd===0){p.pCharging=true;p.pCharge=0;}
   // (build 410, Paulo: "I spam punch and only one or another being registered") a tap pressed AND released between two
   // updates was never seen held, so it was lost: a fresh press seen only as just-pressed still throws the punch
-  else if(!isPunch()&&!p.pCharging&&p.pCd===0&&typeof _bindJ==='function'&&_bindJ('punch')){p.pCharging=true;p.pCharge=0;}
+  else if(!p._wHold&&!isPunch()&&!p.pCharging&&p.pCd===0&&typeof _bindJ==='function'&&_bindJ('punch')){p.pCharging=true;p.pCharge=0;}
   if(p.pCharging)p.pCharge=Math.min(p.pCharge+1,28);
   if(!isPunch()&&p.pCharging&&p.pCd===0){p.pCharging=false;const charged=_punchLoaded(p);
     // Paulo, Nov 4 (build 356): empty hands = two gloves. Punches in a row (each within
