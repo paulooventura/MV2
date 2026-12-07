@@ -251,9 +251,78 @@
       g.fillStyle='#d8e8f0'; g.fillRect(52,h-66,7,9); g.fillStyle='#e8c8b0'; g.fillRect(74,h-64,6,8); g.fillStyle='#c8d0a0'; g.fillRect(92,h-65,5,7);
     });
   }
+  // T692 (Paulo, Dec 7): two nearer layers between the yard and the play, darker and with more
+  // contrast the closer they are, lit from the stage glow on their upper edges.
+  function blob(g,cx,cy,r,dark,mid,hi){
+    for(let y=-r;y<=r;y++){ const half=Math.round(Math.sqrt(Math.max(0,r*r-y*y))); for(let x=-half;x<=half;x++){
+      const l=(-x-y)/(r*1.4), d=BAYER[(y+64)&3][(x+64)&3]/16;
+      g.fillStyle=l>0.45+d*0.3?hi:(l>-0.2+d*0.3?mid:dark); g.fillRect(cx+x,cy+y,1,1); } }
+  }
+  function hedgeTex(th, id){
+    const w=Math.ceil(1024/PXS)*2, h=74;
+    const [gr,gg,gb]=glowRGB(th), lit='rgb('+Math.round(gr*0.55)+','+Math.round(gg*0.55)+','+Math.round(gb*0.55)+')';
+    const dark=mixHex(th.pine,'#000000',0.35), mid=mixHex(th.pine,'#1e4626',id==='1.1'?0.55:0.3);
+    const metal=mixHex(th.pole,'#55606a',0.45), lampC=id==='1.3'?'#ffb060':id==='1.2'?'#d4c4ff':'#ffe090';
+    return mk(w,h,(g)=>{
+      g.fillStyle=dark; g.fillRect(0,h-5,w,5);
+      if(id==='1.2'){
+        for(let x=0;x<w;x+=3){ const ht=10+Math.floor(hash(x,301)*22); g.fillStyle=hash(x,302)>0.7?mid:dark; g.fillRect(x,h-5-ht,1,ht); if(hash(x,303)>0.85){ g.fillStyle=lit; g.fillRect(x-1,h-6-ht,3,2); } }
+        for(let i=0;i<9;i++){ const x=20+i*76; g.fillStyle=metal; g.fillRect(x,h-34,4,30); g.fillStyle=mixHex(th.roof,'#000000',0.2); g.fillRect(x-10,h-36,24,3); }
+        for(let i=0;i<40;i++){ g.fillStyle=hash(i,305)>0.5?lampC:lit; g.fillRect(Math.floor(hash(i,304)*w),h-3,2,1); }
+        return;
+      }
+      if(id==='1.3'){
+        for(let x=0;x<w;x+=46){ g.fillStyle=metal; g.fillRect(x,h-26,36,4); g.fillRect(x+3,h-22,3,17); g.fillRect(x+30,h-22,3,17);
+          g.fillStyle='#e05030'; for(let s=0;s<36;s+=8) g.fillRect(x+s,h-26,4,4); }
+        for(let i=0;i<12;i++){ const x=14+i*57; g.fillStyle='#e07030'; for(let k=0;k<12;k++) g.fillRect(x-Math.floor(k/3),h-5-12+k,1+Math.floor(k/3)*2,1); g.fillStyle='#f0e0d0'; g.fillRect(x-2,h-11,5,2); }
+        for(let i=0;i<5;i++){ const x=40+i*140; g.fillStyle=metal; g.fillRect(x,h-70,3,65); g.fillStyle=i%2?'#ff4fa0':'#40e0ff'; g.fillRect(x-14,h-66,28,9); g.fillStyle='#000000'; g.fillRect(x-12,h-64,24,5); g.fillStyle=i%2?'#ff9fd0':'#a0f4ff'; g.fillRect(x-10,h-63,20,3); }
+        return;
+      }
+      // home and town: round hedges, a picket fence, mailboxes, bins, a bike, a street lamp
+      for(let x=4;x<w;x+=30){ const r=9+Math.floor(hash(x,311)*6); blob(g,x+r,h-5-r+3,r,dark,mid,lit); }
+      g.fillStyle=mixHex('#d8d0c0',th.town,0.55);
+      for(let x=0;x<w;x+=5){ if(hash(Math.floor(x/120),312)<0.45) continue; g.fillRect(x,h-24,2,19); g.fillRect(x,h-25,1,1); }
+      for(let x=0;x<w;x+=120){ if(hash(Math.floor(x/120),312)<0.45) continue; g.fillRect(x,h-19,120,1); g.fillRect(x,h-11,120,1); }
+      for(let i=0;i<8;i++){
+        const x=30+i*84+Math.floor(hash(i,313)*20), k=i%4;
+        if(k===0){ g.fillStyle=metal; g.fillRect(x,h-22,2,17); g.fillStyle=mixHex('#3a5a8a',th.town,0.4); g.fillRect(x-4,h-28,10,7); g.fillStyle='#c03030'; g.fillRect(x+6,h-29,1,4); }
+        else if(k===1){ g.fillStyle=mixHex('#3a4a40',th.town,0.4); g.fillRect(x,h-18,9,13); g.fillStyle=metal; g.fillRect(x-1,h-19,11,2); g.fillRect(x+2,h-15,1,8); g.fillRect(x+6,h-15,1,8); }
+        else if(k===2){ g.fillStyle=metal; for(const wx of [0,14]){ for(let a=0;a<16;a++){ g.fillRect(x+wx+Math.round(Math.cos(a/16*Math.PI*2)*4),h-10+Math.round(Math.sin(a/16*Math.PI*2)*4),1,1); } } g.fillRect(x+2,h-15,10,1); g.fillRect(x+6,h-15,1,5); g.fillRect(x+2,h-18,1,3); }
+        else { g.fillStyle=metal; g.fillRect(x,h-62,2,57); g.fillRect(x-6,h-62,9,2); g.fillStyle=lampC; g.fillRect(x-7,h-60,5,3);
+          g.globalAlpha=0.22; g.fillRect(x-12,h-58,15,10); g.globalAlpha=0.1; g.fillRect(x-16,h-48,23,40); g.globalAlpha=1; }
+      }
+      if(id==='1.1') for(let i=0;i<60;i++){ g.fillStyle=i%3?'#e07080':'#f0d060'; g.fillRect(Math.floor(hash(i,314)*w),h-10-Math.floor(hash(i,315)*14),1,1); }
+    });
+  }
+  function groveTex(th, id){
+    const w=Math.ceil(1024/PXS)*2, h=150;
+    const [gr,gg,gb]=glowRGB(th), lit='rgb('+Math.round(gr*0.42)+','+Math.round(gg*0.42)+','+Math.round(gb*0.42)+')';
+    const dark=mixHex(th.pine,'#000000',0.6), mid=mixHex(th.pine,'#000000',0.25), bark=mixHex(th.pole,'#2a1c12',0.5);
+    return mk(w,h,(g)=>{
+      if(id==='1.3'){
+        for(let i=0;i<4;i++){ const x=60+i*170+Math.floor(hash(i,321)*40);
+          g.fillStyle=bark; g.fillRect(x,0,10,h); g.fillStyle=lit; g.fillRect(x,0,1,h);
+          g.fillStyle=dark; for(let y=6;y<h;y+=18){ g.fillRect(x-14,y,38,3); for(let k=0;k<14;k++) g.fillRect(x-14+k,y+3+k,2,1); } }
+        g.fillStyle=dark; for(let x=0;x<w;x++) g.fillRect(x,Math.round(20+Math.sin(x/170*Math.PI)*14),1,1);
+        return;
+      }
+      for(let i=0;i<4;i++){
+        const x=50+i*170+Math.floor(hash(i,322)*50), tw=6+Math.floor(hash(i,323)*4);
+        g.fillStyle=bark; g.fillRect(x,40,tw,h-40); g.fillRect(x-3,h-6,tw+6,6);
+        g.fillStyle=lit; g.fillRect(x,40,1,h-46);
+        g.fillStyle=mixHex(th.pole,'#000000',0.3); for(let y=48;y<h-8;y+=7) g.fillRect(x+2+((y>>3)&1),y,2,3);
+        g.fillRect(x+tw,70,14,3); g.fillRect(x+tw+12,62,3,9); g.fillRect(x-12,86,12,3);
+        const cx=x+tw/2, base=46;
+        blob(g,Math.round(cx-18),base-6,18,dark,mid,lit); blob(g,Math.round(cx+18),base-4,17,dark,mid,lit);
+        blob(g,Math.round(cx),base-24,22,dark,mid,lit); blob(g,Math.round(cx+28),base+10,12,dark,mid,lit);
+        if(id==='1.1'&&i%2===0){ g.fillStyle='#4a3020'; g.fillRect(x+tw+2,74,1,22); g.fillRect(x+tw+16,74,1,22); g.fillStyle='#8a6a40'; g.fillRect(x+tw,96,20,3); }   // a swing
+      }
+      if(id==='1.2'){ g.fillStyle=lit; for(let i=0;i<30;i++) g.fillRect(Math.floor(hash(i,325)*w),Math.floor(hash(i,326)*60),1,1); }
+    });
+  }
   function get(id){
     const th=THEMES[id]||THEMES.default;
-    if(!cache[id]) cache[id]={th, sky:skyTex(th), far:farTex(th), town:townTex(th), aurora:auroraTex(th), cloud:cloudTex(th), mid:midTex(th), ridge:ridgeTex(th), row:rowTex(th), yard:yardTex(th,id)};
+    if(!cache[id]) cache[id]={th, sky:skyTex(th), far:farTex(th), town:townTex(th), aurora:auroraTex(th), cloud:cloudTex(th), mid:midTex(th), ridge:ridgeTex(th), row:rowTex(th), yard:yardTex(th,id), hedge:hedgeTex(th,id), grove:groveTex(th,id)};
     return cache[id];
   }
   let shoot=null, flock=null;
@@ -416,6 +485,10 @@
     ctx.fillStyle=th.town; ctx.fillRect(0,horizon+70,W,Math.max(0,H-horizon-70));
     { const mg=ctx.createLinearGradient(0,horizon+10,0,horizon+90); mg.addColorStop(0,th.glow+'0)'); mg.addColorStop(0.6,th.glow+'0.04)'); mg.addColorStop(1,th.glow+'0)');
       ctx.fillStyle=mg; ctx.fillRect(0,horizon+10,W,80); }
+    haze(horizon+50,46,0.05,th);
+    tile(L.hedge,cx*0.70,horizon-L.hedge.height*PXS+96,PXS);
+    haze(horizon+70,40,0.03,th);
+    tile(L.grove,cx*0.84,horizon-L.grove.height*PXS+108,PXS);
     if(window.MV_WEATHER) try{ MV_WEATHER.sky(horizon); }catch(e){}            // clouds from the boiled-off water (beta_weather.js)
     ctx.restore();
     return true;

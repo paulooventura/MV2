@@ -24,7 +24,7 @@
 
   function live(){
     const B=window.MV_BETA;
-    return D.on&&B&&B.on&&typeof _gameState!=='undefined'&&(_gameState==='game'||_gameState==='paused')
+    return D.on&&!D.noLit&&B&&B.on&&typeof _gameState!=='undefined'&&(_gameState==='game'||_gameState==='paused')
       &&typeof sx==='function'&&typeof sy==='function'&&typeof cv!=='undefined';
   }
   function scratch(){
@@ -62,12 +62,35 @@
     const d=floorBelow(wx,wy+2,260);
     if(d==null||(!always&&d<6)) return;
     const t=clamp(1-d/260,0,1), y=sy(Math.floor((wy+2+d)/32)*32);
+    let lx=-0.3;
+    const L=window.MV_LIGHT;
+    if(L&&L.sample){ try{ lx=L.sample(sx(wx),y).x; }catch(e){} }
+    const x=sx(wx)-lx*sw(10+d*0.08), rw=Math.max(4,sw(w*0.55*(0.45+0.55*t))), rh=Math.max(2,sw(5.5*(0.5+0.5*t)));
     ctx.save();
-    ctx.fillStyle='rgba(6,4,10,'+(0.34*t*t).toFixed(3)+')';
-    ctx.beginPath(); ctx.ellipse(sx(wx),y,Math.max(4,sw(w*0.5*(0.45+0.55*t))),Math.max(2,sw(4.5*(0.5+0.5*t))),0,0,Math.PI*2); ctx.fill();
+    const g=ctx.createRadialGradient(x,y,0,x,y,rw);
+    g.addColorStop(0,'rgba(4,2,8,'+(0.62*t*t).toFixed(3)+')'); g.addColorStop(0.6,'rgba(4,2,8,'+(0.36*t*t).toFixed(3)+')'); g.addColorStop(1,'rgba(4,2,8,0)');
+    ctx.fillStyle=g;
+    ctx.translate(x,y); ctx.scale(1,rh/rw); ctx.translate(-x,-y);
+    ctx.beginPath(); ctx.arc(x,y,rw,0,Math.PI*2); ctx.fill();
     ctx.restore();
   }
 
+  // The actor's silhouette minus itself shifted by (ox,oy) leaves a thin edge on one side;
+  // tint it and lay it back on the actor.
+  let ec=null, e2=null;
+  function edge(g,x,y,w,h,ox,oy,col,a){
+    if(a<0.02) return;
+    if(!ec||ec.width!==oc.width||ec.height!==oc.height){ ec=document.createElement('canvas'); ec.width=oc.width; ec.height=oc.height; e2=ec.getContext('2d'); }
+    e2.setTransform(1,0,0,1,0,0); e2.globalAlpha=1;
+    e2.globalCompositeOperation='source-over'; e2.clearRect(x,y,w,h);
+    e2.drawImage(oc,x,y,w,h,x,y,w,h);
+    e2.globalCompositeOperation='source-in'; e2.fillStyle=col; e2.fillRect(x,y,w,h);
+    e2.globalCompositeOperation='destination-out'; e2.drawImage(oc,x,y,w,h,x+ox,y+oy,w,h);
+    e2.globalCompositeOperation='source-over';
+    g.globalCompositeOperation='source-atop'; g.globalAlpha=a;
+    g.drawImage(ec,x,y,w,h,x,y,w,h);
+    g.globalAlpha=1; g.globalCompositeOperation='source-over';
+  }
   // a = actor; core = lit body box in world px; pad = room for arms/props; feet = pivot
   function drawLit(fn,self,args,a,core,pad,feet,motionK){
     const main=ctx, m=main.getTransform();
@@ -101,19 +124,31 @@
     const room=L&&L.room!=null?L.room:1;
     const k=0.35+0.65*clamp(room,0,1);
     const R=Math.max(8,Math.hypot(bw,bh)*0.55);
-    g.globalCompositeOperation='source-atop';
-    const gr=g.createLinearGradient(cx+lx*R,cy+ly*R,cx-lx*R,cy-ly*R);
-    gr.addColorStop(0,'rgba(255,244,224,'+(0.26*k).toFixed(3)+')');
-    gr.addColorStop(0.42,'rgba(255,244,224,0)');
-    gr.addColorStop(0.58,'rgba(14,10,28,0)');
-    gr.addColorStop(1,'rgba(14,10,28,'+(0.48*k).toFixed(3)+')');
-    const sx0=Math.max(rx,bx-R*0.6), sy0=Math.max(ry,by-R*0.6), sx1=Math.min(rx+rw,bx+bw+R*0.6), sy1=Math.min(ry+rh,by+bh+R*0.4);
-    g.fillStyle=gr; g.fillRect(sx0,sy0,sx1-sx0,sy1-sy0);
-    const fy=by+bh, ao=g.createLinearGradient(0,fy,0,fy-bh*0.3);
-    ao.addColorStop(0,'rgba(0,0,0,'+(0.34*k).toFixed(3)+')');
-    ao.addColorStop(1,'rgba(0,0,0,0)');
-    g.fillStyle=ao; g.fillRect(bx-4,fy-bh*0.3,bw+8,bh*0.3+6);
-    g.globalCompositeOperation='source-over';
+    const sx0=Math.floor(Math.max(rx,bx-R*0.6)), sy0=Math.floor(Math.max(ry,by-R*0.6)), sx1=Math.ceil(Math.min(rx+rw,bx+bw+R*0.6)), sy1=Math.ceil(Math.min(ry+rh,by+bh+R*0.4));
+    const qw=sx1-sx0, qh=sy1-sy0;
+    if(qw>2&&qh>2&&!D.noEdge){
+      // edges: a bright rim where the body faces the light, a dark core edge on the far side
+      const d=Math.max(2,2.6*Math.hypot(m.a,m.b));
+      edge(g,sx0,sy0,qw,qh,-lx*d,-ly*d,'rgb(255,238,206)',0.75*k);
+      edge(g,sx0,sy0,qw,qh,lx*d*1.6,ly*d*1.6,'rgb(8,4,18)',0.55*k);
+      g.globalCompositeOperation='source-atop';
+      const gr=g.createLinearGradient(cx+lx*R,cy+ly*R,cx-lx*R,cy-ly*R);
+      gr.addColorStop(0,'rgba(255,240,214,'+(0.34*k).toFixed(3)+')');
+      gr.addColorStop(0.38,'rgba(255,240,214,0)');
+      gr.addColorStop(0.55,'rgba(14,10,28,0)');
+      gr.addColorStop(1,'rgba(14,10,28,'+(0.66*k).toFixed(3)+')');
+      g.fillStyle=gr; g.fillRect(sx0,sy0,qw,qh);
+      // a soft specular glint on the lit shoulder
+      const hx=cx+lx*bw*0.26, hy=cy+ly*bh*0.3, hr=Math.max(4,Math.min(bw,bh)*0.32);
+      const sp=g.createRadialGradient(hx,hy,0,hx,hy,hr);
+      sp.addColorStop(0,'rgba(255,255,255,'+(0.42*k).toFixed(3)+')'); sp.addColorStop(1,'rgba(255,255,255,0)');
+      g.fillStyle=sp; g.fillRect(hx-hr,hy-hr,hr*2,hr*2);
+      const fy=by+bh, ao=g.createLinearGradient(0,fy,0,fy-bh*0.35);
+      ao.addColorStop(0,'rgba(0,0,0,'+(0.5*k).toFixed(3)+')');
+      ao.addColorStop(1,'rgba(0,0,0,0)');
+      g.fillStyle=ao; g.fillRect(bx-4,fy-bh*0.35,bw+8,bh*0.35+6);
+      g.globalCompositeOperation='source-over';
+    }
     // put it back, squashed about the feet
     main.save();
     main.setTransform(1,0,0,1,0,0);
