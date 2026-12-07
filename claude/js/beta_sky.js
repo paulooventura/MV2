@@ -230,8 +230,7 @@
         }
         return;
       }
-      g.fillStyle=wood;
-      for(let x=0;x<w;x+=24){ g.fillRect(x,h-40,2,34); g.fillRect(x,h-36,20,2); g.fillRect(x+18,h-40,2,34); }
+      // (no fence here: the level's own fence is the only fence)
       for(let i=0;i<Math.floor(w/34);i++){
         const x=4+i*34;
         g.fillStyle=leaf; g.fillRect(x,h-24,14,12); g.fillRect(x-2,h-18,18,8);
@@ -280,9 +279,7 @@
       }
       // home and town: round hedges, a picket fence, mailboxes, bins, a bike, a street lamp
       for(let x=4;x<w;x+=30){ const r=9+Math.floor(hash(x,311)*6); blob(g,x+r,h-5-r+3,r,dark,mid,lit); }
-      g.fillStyle=mixHex('#d8d0c0',th.town,0.55);
-      for(let x=0;x<w;x+=5){ if(hash(Math.floor(x/120),312)<0.45) continue; g.fillRect(x,h-24,2,19); g.fillRect(x,h-25,1,1); }
-      for(let x=0;x<w;x+=120){ if(hash(Math.floor(x/120),312)<0.45) continue; g.fillRect(x,h-19,120,1); g.fillRect(x,h-11,120,1); }
+
       for(let i=0;i<8;i++){
         const x=30+i*84+Math.floor(hash(i,313)*20), k=i%4;
         if(k===0){ g.fillStyle=metal; g.fillRect(x,h-22,2,17); g.fillStyle=mixHex('#3a5a8a',th.town,0.4); g.fillRect(x-4,h-28,10,7); g.fillStyle='#c03030'; g.fillRect(x+6,h-29,1,4); }
@@ -324,7 +321,7 @@
   // with lit windows of uneven brightness, mostly warm, a few cool and red. Baked once at full
   // resolution with a real blur. The windows are a second canvas so they can light up at night.
   function bokehTex(th, id){
-    const w=2048, h=id==='1.3'?300:220, tall=id==='1.3'?1:id==='1.2'?0.55:0.7;
+    const w=2048, h=id==='1.3'?300:130, tall=id==='1.3'?1:id==='1.2'?0.8:0.9;
     const sil=document.createElement('canvas'); sil.width=w; sil.height=h;
     const win=document.createElement('canvas'); win.width=w; win.height=h;
     const raw=document.createElement('canvas'); raw.width=w; raw.height=h;
@@ -379,8 +376,8 @@
     ctx.restore();
   }
   function haze(y,hgt,a,th){ const g=ctx.createLinearGradient(0,y-hgt,0,y+hgt); g.addColorStop(0,th.glow+'0)'); g.addColorStop(0.5,th.glow+a+')'); g.addColorStop(1,th.glow+'0)'); ctx.fillStyle=g; ctx.fillRect(0,y-hgt,W,hgt*2); }
-  function tile(img,offX,y,scale){
-    const w=img.width*scale, h=img.height*scale; let x=-(((offX%w)+w)%w);
+  function tile(img,offX,y,scale,yScale){
+    const w=img.width*scale, h=img.height*scale*(yScale||1); let x=-(((offX%w)+w)%w);
     for(;x<W;x+=w) ctx.drawImage(img,Math.round(x),Math.round(y),Math.round(w),Math.round(h));
   }
   // The 67 floors (-33..+33). 0 is the horizon (sunrise and sunset together).
@@ -507,23 +504,29 @@
     tile(L.mid,cx*0.17,horizon-L.mid.height*PXS+56,PXS);
     haze(horizon-10,40,0.035,th);
     tile(L.row,cx*0.26,horizon-L.row.height*PXS+64,PXS);
+    // Paulo (Dec 7): the layers stack like real distance. Each nearer layer stands a step lower
+    // (its ground is closer to us), and everything behind the play is drawn smaller than the play
+    // itself (NEAR px per art px, not 3), so no background fence or tree outsizes the level's own.
+    // Order back to front: blurred far city, town, yard, big trees, hedge row; then the level.
+    const NEAR=2;
     if(L.bokeh){
-      const by=horizon+70-L.bokeh.sil.height, night=Math.max(0,Math.min(1,(0.55-mood)/1.1));
+      const by=horizon+40-L.bokeh.sil.height, night=Math.max(0,Math.min(1,(0.55-mood)/1.1));
       ctx.globalAlpha=0.85; tile(L.bokeh.sil,cx*0.31,by,1);
       ctx.globalAlpha=0.25+0.75*night; tile(L.bokeh.win,cx*0.31,by,1);
       ctx.globalAlpha=1;
       haze(horizon+30,50,0.04,th);
     }
-    tile(L.town,cx*0.38,horizon-L.town.height*PXS+70,PXS);
-    tile(L.yard,cx*0.56,horizon-L.yard.height*PXS+78,PXS);
-    lifeBits(cx, horizon, B.stageId||'1.1');
-    ctx.fillStyle=th.town; ctx.fillRect(0,horizon+70,W,Math.max(0,H-horizon-70));
-    { const mg=ctx.createLinearGradient(0,horizon+10,0,horizon+90); mg.addColorStop(0,th.glow+'0)'); mg.addColorStop(0.6,th.glow+'0.04)'); mg.addColorStop(1,th.glow+'0)');
-      ctx.fillStyle=mg; ctx.fillRect(0,horizon+10,W,80); }
-    haze(horizon+50,46,0.05,th);
-    tile(L.hedge,cx*0.70,horizon-L.hedge.height*PXS+96,PXS);
-    haze(horizon+70,40,0.03,th);
-    tile(L.grove,cx*0.84,horizon-L.grove.height*PXS+108,PXS);
+    tile(L.town,cx*0.38,horizon-L.town.height*NEAR+62,NEAR);
+    ctx.fillStyle=th.town; ctx.fillRect(0,horizon+60,W,Math.max(0,H-horizon-60));
+    haze(horizon+66,30,0.04,th);
+    tile(L.yard,cx*0.50,horizon-L.yard.height*NEAR+92,NEAR);
+    lifeBits(cx, horizon+26, B.stageId||'1.1');
+    { const mg=ctx.createLinearGradient(0,horizon+40,0,horizon+130); mg.addColorStop(0,th.glow+'0)'); mg.addColorStop(0.6,th.glow+'0.04)'); mg.addColorStop(1,th.glow+'0)');
+      ctx.fillStyle=mg; ctx.fillRect(0,horizon+40,W,90); }
+    haze(horizon+100,40,0.04,th);
+    tile(L.grove,cx*0.62,horizon-L.grove.height*NEAR+128,NEAR);
+    haze(horizon+130,34,0.03,th);
+    tile(L.hedge,cx*0.72,horizon-L.hedge.height*NEAR+160,NEAR);
     if(window.MV_WEATHER) try{ MV_WEATHER.sky(horizon); }catch(e){}            // clouds from the boiled-off water (beta_weather.js)
     ctx.restore();
     return true;

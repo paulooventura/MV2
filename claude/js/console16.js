@@ -258,7 +258,9 @@
     lastHp=p.hp; if(jolt>0) jolt--;
   }
   // music speed for audio.js / beta_audio.js: the phase rate, dipped hard right after a hit
-  api.hurtRate=function(){ const ph=hpPhase(); return CRUSH[ph].rate*(1-0.22*(jolt/JOLT_FR)); };
+  // Paulo (Dec 7): "it keeps distorting, and changing the soundtracks' speed". No per-hit dip any more:
+  // the music steps with the HP phase only, and the players glide to it (beta_audio.js / audio.js).
+  api.hurtRate=function(){ return CRUSH[hpPhase()].rate; };
   api.hurtDark=function(){ return CRUSH[hpPhase()].dark; };
   api.jolt=()=>jolt/JOLT_FR;
   // darker screen per phase (replaces ui.js drawDamageOverlay's soft ramp)

@@ -223,7 +223,16 @@
       return;
     }
     const rr=inRoom()?trim:r;                          // in a room: the shared tempo (+ follow's trim), never the hurt slow-down
-    if(!a._liftRate&&Math.abs(a.playbackRate-rr)>0.002) a.playbackRate=rr;   // (build 404) the elevator tempo slide owns the rate while it runs
+    // The hurt slow-down is a tape bend: pitch goes down with the speed (Paulo, Dec 4), so no time-stretch
+    // (that smeared and warbled). It glides a few times a second, not a new rate every frame.
+    const glide=(el)=>{
+      try{ if('preservesPitch' in el) el.preservesPitch=inRoom(); }catch(e){}
+      const cur=el.playbackRate||1, d=rr-cur;
+      if(Math.abs(d)<0.004) return;
+      if(Math.abs(d)<0.012){ el.playbackRate=rr; return; }
+      if(fr%3===0) el.playbackRate=cur+d*0.25;
+    };
+    if(!a._liftRate) glide(a);   // (build 404) the elevator tempo slide owns the rate while it runs
     if(beds.size||a._placed) return;
     if(vol()<=0){ a.volume=0; a.muted=true; return; }
     a.muted=false;
@@ -231,7 +240,7 @@
     if(a._mix!=null){
       for(const k in els){
         const b=els[k]; if(!b||b._mix==null) continue;
-        if(!window._mvVinylSpin&&Math.abs((b.playbackRate||1)-rr)>0.002) b.playbackRate=rr;
+        if(!window._mvVinylSpin&&!b._liftRate&&b!==a) glide(b);
         const mb=b._baseVol==null?1:b._baseVol;
         const g=vol()*mb*(b._mixRouted?1:b._mix)*presence;
         b.volume=Math.min(1,Math.max(0,g));

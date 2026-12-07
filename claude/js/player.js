@@ -512,6 +512,8 @@ function isSprintHeld(){
   if((typeof isPunch==='function'&&isPunch())||(p&&(p.pCharging||p.pt>0))) return false;
   if(K.ShiftLeft||K.ShiftRight||K.Shift||K.Sprint_gp) return true;
   if(p&&p._sprintMode&&_itemBtnDown()&&_moveInputX()!==0) return true;
+  // Paulo (Dec 7): Sports Mode (engine on) drives at the full run speed, no button held.
+  if(p&&p._ignition&&_moveInputX()!==0) return true;
   return false;
 }
 function _updateRunEntry(pl){

@@ -47,13 +47,20 @@
   }
   L.spots=[];
   L.beams=[];
-  L.head=function(pl,x,y,r){
-    const s=bitmapPoint(x,y); if(L.heads.length>12) L.heads.shift();
-    // T693: Mind's wide brim holds the bulb's light underneath; nothing of his own lights the crown.
-    let brim=null;
-    try{ if(r>0&&typeof _actorHatStyle==='function'&&_actorHatStyle(pl)==='gaucho') brim=s.y+(-r+3)*s.sc; }catch(e){}
-    L.heads.push({pl,x:s.x,y:s.y,bit:1,brim});
-  };
+  L.head=function(pl,x,y){ const s=bitmapPoint(x,y); if(L.heads.length>12) L.heads.shift(); L.heads.push({pl,x:s.x,y:s.y,bit:1}); };
+  // Paulo (Dec 7): the head is a full light orb and Mind's wide hat is its lid. The hat reports its brim
+  // every frame where it really is (lifted and tilted while he falls); the light is stopped only in the
+  // shadow that brim casts from the bulb. Hat on: almost nothing above the brim. Hat lifted: light spills round it.
+  L.lids=[];
+  L.lid=function(pl,x0,y0,x1,y1){ if(L.lids.length>8) L.lids.shift(); L.lids.push({pl,a:bitmapPoint(x0,y0),b:bitmapPoint(x1,y1)}); };
+  function lidShadow(c2d,l,lid){
+    const A=lid.a, B=lid.b, K=60;
+    if(A.y>=l.y&&B.y>=l.y) return false;             // brim below the bulb centre: no lid
+    c2d.beginPath(); c2d.rect(0,0,W,H);
+    c2d.moveTo(A.x,A.y); c2d.lineTo(B.x,B.y);
+    c2d.lineTo(B.x+(B.x-l.x)*K,B.y+(B.y-l.y)*K); c2d.lineTo(A.x+(A.x-l.x)*K,A.y+(A.y-l.y)*K); c2d.closePath();
+    c2d.clip('evenodd'); return true;
+  }
   L.tank=function(pl,x,y,w,h){ const s=bitmapPoint(x+w/2,y+h/2); if(L.tanks.length>12) L.tanks.shift(); L.tanks.push({pl,x:s.x,y:s.y,w:w*s.sc,h:h*s.sc,bit:1,center:1}); };
   L.soft=function(x,y,R,col,a){ const s=bitmapPoint(x,y); if(L.spots.length>80) L.spots.shift(); L.spots.push({x:s.x,y:s.y,R:(R||28)*s.sc,col,a}); };
   // A laser or a plasma beam: the same colored pool at the start, the middle and the end.
@@ -139,7 +146,7 @@
     return !!(B&&(B.results||B.ending));
   }
   L.draw=function(){
-    const heads=L.heads, tanks=L.tanks; L.heads=[]; L.tanks=[];
+    const heads=L.heads, tanks=L.tanks, lids=L.lids; L.heads=[]; L.tanks=[]; L.lids=[];
     if(cardUp()){ L.room=1; L.glow=[]; L.spots.length=0; L.beams.length=0; L.frame=[]; return; }
     if(!L.on||typeof _gameState==='undefined'||(_gameState!=='game'&&_gameState!=='paused')){ L.room=1; L.glow=[]; L.spots.length=0; L.beams.length=0; return; }
     if(typeof p==='undefined'||!p||(typeof _gameOver!=='undefined'&&_gameOver&&!shutting())){ L.room=1; L.glow=[]; L.spots.length=0; L.beams.length=0; return; }
@@ -156,7 +163,7 @@
     for(const h of heads){
       const pl=h.pl; if(!pl) continue;
       const thp=pl===p?hp:tankHp(pl);
-      lights.push({x:h.x,y:h.y,hp:thp,pl,bit:h.bit,brim:h.brim});
+      lights.push({x:h.x,y:h.y,hp:thp,pl,bit:h.bit,lid:lids.find(q=>q.pl===pl)||null});
     }
     const extra=L.extra.splice(0,L.extra.length);
     const reach=Math.hypot(W,H);
@@ -286,9 +293,9 @@
       const pxy=l.bit?l:place(l.x,l.y);
       if(behindDoor(pxy.x,pxy.y)) continue;
       const R=bulbR(l.hp, reach)*(goreNow?1.7:1);
-      if(l.brim!=null){ g.save(); g.beginPath(); g.rect(0,l.brim,W,H); g.clip(); }
+      g.save(); if(l.lid) lidShadow(g,pxy,l.lid);
       sharp(pxy.x,pxy.y+8,R*(1+hi*0.22),Math.min(1,(goreNow?1:flickOf(l.hp))*(1+hi*1.25)));
-      if(l.brim!=null) g.restore();
+      g.restore();
     }
     if(L.rv>0&&hp>2.5){
       const a=Math.min(1, hp/18);
@@ -429,9 +436,9 @@
       const mind=!(l.pl&&l.pl.hero==='venture');
       const col=mind?'186,140,255':'255,118,108';
       const fl=l.hp<=2.5?0.45:1;
-      if(l.brim!=null){ ctx.save(); ctx.beginPath(); ctx.rect(0,l.brim,W,H); ctx.clip(); }
+      ctx.save(); if(l.lid) lidShadow(ctx,l,l.lid);
       tint(l.x, l.y-4, Math.min(280, 120+l.hp*1.4), col, (goreNow?0.2:0.14)*fl);
-      if(l.brim!=null) ctx.restore();
+      ctx.restore();
       pool(l.x, l.y+52, goreNow?110:92, 22, col, (goreNow?0.34:0.22)*fl);
     }
     // the colour each real source throws, scaled by its (log) brightness

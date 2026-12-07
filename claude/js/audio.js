@@ -540,7 +540,11 @@ function updateGameBgm(){
   const heard=mv<=0?0:Math.min(1,Math.max(0.05,mv*presence));
   if(_gameAudioEl){
     _gameAudioEl.volume=heard;
-    _gameAudioEl.playbackRate=Math.min(1, window.MV_CONSOLE&&MV_CONSOLE.hurtRate?MV_CONSOLE.hurtRate():Math.max(0.85,f));
+    const want=Math.min(1, window.MV_CONSOLE&&MV_CONSOLE.hurtRate?MV_CONSOLE.hurtRate():Math.max(0.85,f));
+    try{ if('preservesPitch' in _gameAudioEl) _gameAudioEl.preservesPitch=false; }catch(e){}   // tape bend, no time-stretch smear
+    const cur=_gameAudioEl.playbackRate||1, d=want-cur;
+    if(Math.abs(d)>=0.012){ if(fr%3===0) _gameAudioEl.playbackRate=cur+d*0.25; }
+    else if(Math.abs(d)>=0.004) _gameAudioEl.playbackRate=want;
     return;
   }
   if(!_gameGain)return;

@@ -597,6 +597,7 @@ function _drawMindWideHat(cx,drawY,R,hatTX,hatTY){
   const cols=dye||null;
   ctx.save(); _hatXform(cx+tx,hatBrimY,dir<0?-1:1);
   drawLogoHat(cx+tx,hatBrimY,80,dir,Object.assign({crownH:15}, cols||{}));   // the key art's wide flat brim; crayon resonates when set
+  if(window.MV_LIGHT&&MV_LIGHT.lid&&pl&&!window._mirrorDraw) MV_LIGHT.lid(pl,cx+tx-40,hatBrimY,cx+tx+40,hatBrimY);   // the brim as it is now (lift + tilt): the bulb's light lid
   ctx.restore();
 }
 function _drawVentureCap(cx,drawY,R,hatTX,hatTY){
