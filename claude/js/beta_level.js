@@ -2582,9 +2582,9 @@
         L.face=dx>0?1:-1; L.vx=0; L.moving=false;
         // A new story owes Laitu's opening. Standing beside him must not spend that on a toast.
         if(!L.opened && B.storySlot!=null && B.stageId==='1.1'){ L.moving=false; L.vx=0; }
-        else if(!L.met){ L.met=true; L.talkT=200;
+        else if(!L.met){ L.met=true; L.talkT=200; try{ if(window.MV_VOX) MV_VOX('laitu','hey',3); }catch(e){}
           if(typeof uiShowToast==='function') uiShowToast('LAITU: THEY TOOK THE ELDERS. FOLLOW THE KNOWL SEEDS, MIND!'); }
-        else if(L.talkT<=0){ L.line=(L.line+1)%LAITU_TALK.length; L.talkT=200; }
+        else if(L.talkT<=0){ L.line=(L.line+1)%LAITU_TALK.length; L.talkT=200; try{ if(window.MV_VOX) MV_VOX('laitu','talk',3); }catch(e){} }
       }else if(L.pause>0){ L.pause--; L.face=L.dir; L.vx=0; L.moving=false; }
       else{
         L.vx=(L.dir||1)*1.05; L.stepT+=0.18; L.moving=true; L.face=L.dir;
@@ -3663,7 +3663,19 @@
       cx+=ctx.measureText(w).width;
     }
   }
+  let voxLen=0, voxWho='', voxFr=-99;
+  function speechVoice(who, txt){
+    const n=String(txt||'').length, w=String(who||'');
+    if(w!==voxWho||n<voxLen){ voxWho=w; voxLen=n; return; }
+    const f=typeof fr==='number'?fr:0;
+    if(n-voxLen>=3&&f-voxFr>=5){
+      voxLen=n; voxFr=f;
+      const k=/laitu/i.test(w)?'laitu':/venture/i.test(w)?'venture':/mind/i.test(w)?'mind':/elder/i.test(w)?'elder':/tradzkul|boss/i.test(w)?'boss':'mind';
+      try{ if(window.MV_VOX) MV_VOX(k,'talk',1); }catch(e){}
+    }
+  }
   function drawSpeechBox(who, txt, extra){
+    try{ speechVoice(who, txt); }catch(e){}
     const bw=W-48, bx=24;
     ctx.font=TALK_FONT;
     const maxW=bw-72, words=String(txt||'').split(' ');

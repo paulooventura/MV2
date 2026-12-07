@@ -684,7 +684,13 @@ function _playSfxSample(key,pitch=1){
   }
   if(el.readyState<2) return false;
   try{
-    const inst=el.cloneNode();
+    const voices=el._voices||(el._voices=[]);
+    let inst=voices.find(v=>v.paused||v.ended);
+    if(!inst){
+      if(voices.length<3){ inst=el.cloneNode(); voices.push(inst); }
+      else { inst=voices.reduce((a,b)=>(a.currentTime>b.currentTime?a:b)); }
+    }
+    try{ inst.currentTime=0; }catch(e){}
     inst.volume=Math.max(0,Math.min(1,OPT.sfxVol||1));
     inst.playbackRate=Math.max(0.45,Math.min(1.5,pitch));
     const pr=inst.play();
@@ -716,6 +722,17 @@ function _psgBuffers(a){
   for(let i=0;i<len;i++)e[i]=(i%96<6)?0.7:-0.12;
 }
 function _psgVol(v){return Math.round(Math.max(0,Math.min(1,v))*15)/15;} // 16 attenuation steps
+// Every PSG voice lands on one limiter, so a crowd of chips and clangs ducks instead of clipping.
+let _psgBus=null;
+function _psgOut(a){
+  if(_psgBus&&_psgBus.context===a) return _psgBus;
+  const c=a.createDynamicsCompressor();
+  c.threshold.value=-14; c.knee.value=8; c.ratio.value=12; c.attack.value=0.003; c.release.value=0.12;
+  const g=a.createGain(); g.gain.value=0.9;
+  g.connect(c); c.connect(a.destination);
+  _psgBus=g;
+  return g;
+}
 function _hitSfxPitch(hp,maxHp){
   if(!maxHp||maxHp<=0) return 1;
   return 0.6+0.4*Math.max(0,Math.min(1,hp/maxHp));
@@ -728,13 +745,56 @@ function _hitSfxPitch(hp,maxHp){
 function MV_SPATIAL_from(o){ try{ if(o&&isFinite(o.x)&&isFinite(o.y)) window._sfxPos={x:o.x+(o.w||0)/2, y:o.y+(o.h||0)/2, fr:typeof fr==='number'?fr:0}; }catch(e){} }
 function sfxAt(o){ MV_SPATIAL_from(o); return sfx.apply(this,Array.prototype.slice.call(arguments,1)); }
 let _sfxN=0, _sfxFr=-1;
-function sfx(t){
-  if(!_audioUnlocked) return;
+const _sfxLast={};
+function _sfxAllow(t){
   const now=typeof fr==='number'?fr:0;
   if(_sfxFr!==now){ _sfxFr=now; _sfxN=0; }
-  const crowd=t==='omniblock_chip'||t==='object_land'||t==='pushblock_clang'||t==='object_stumble'||t==='run_click'||t==='glass_tap'||t==='knowl_glass';
-  if((crowd&&_sfxN>=1)||_sfxN>=8) return;
+  const crowd=t==='omniblock_chip'||t==='object_land'||t==='pushblock_clang'||t==='object_stumble'||t==='run_click'||t==='glass_tap'||t==='knowl_glass'||t==='debris'||t==='block_break'||t==='hit';
+  if((crowd&&_sfxN>=1)||_sfxN>=6) return false;
+  if(crowd){ const last=_sfxLast[t]; if(last!=null&&now-last>=0&&now-last<4) return false; _sfxLast[t]=now; }
   _sfxN++;
+  return true;
+}
+// CPF voices: characters, players and foes speak in short formant syllables (no samples, no cost).
+const _VOX={
+  mind:{f:210, f1:640, f2:1180, type:'sawtooth', wob:0.06},
+  venture:{f:290, f1:760, f2:1500, type:'sawtooth', wob:0.08},
+  laitu:{f:150, f1:520, f2:980, type:'sawtooth', wob:0.12},
+  tryn:{f:118, f1:900, f2:2100, type:'square', wob:0.02, ring:52},
+  boss:{f:82, f1:420, f2:880, type:'sawtooth', wob:0.03, ring:31},
+  elder:{f:130, f1:560, f2:1040, type:'triangle', wob:0.1}
+};
+const _VOWELS=[[1,1],[0.72,1.55],[1.15,0.7],[0.6,0.85],[0.9,1.25]];
+function MV_VOX(who, mood, n){
+  if(!_audioUnlocked||typeof OPT==='undefined'||OPT.sfxVol===0) return;
+  if(!_sfxAllow('vox')) return;
+  const a=ga(); if(!a) return;
+  const v=_VOX[who]||_VOX.mind, sv=Math.max(0,Math.min(1,OPT.sfxVol==null?1:OPT.sfxVol));
+  const out=_psgOut(a), t0=a.currentTime+0.005;
+  const count=Math.max(1,Math.min(5,n||(mood==='talk'?2:1)));
+  const shape={hup:[1.0,1.25,0.11], hah:[1.1,0.8,0.13], ow:[1.35,0.75,0.2], hey:[1.0,1.3,0.16], talk:[1,1,0.085], laugh:[1.3,1.1,0.07], hmm:[0.9,0.9,0.22]}[mood]||[1,1,0.09];
+  let t=t0;
+  for(let i=0;i<count;i++){
+    const vw=_VOWELS[(Math.random()*_VOWELS.length)|0], d=shape[2]*(0.85+Math.random()*0.3);
+    const f=v.f*(1+(Math.random()-0.5)*v.wob*2), fA=f*shape[0], fB=f*shape[1];
+    const o=a.createOscillator(); o.type=v.type;
+    o.frequency.setValueAtTime(fA,t); o.frequency.linearRampToValueAtTime(fB,t+d);
+    const b1=a.createBiquadFilter(); b1.type='bandpass'; b1.frequency.value=v.f1*vw[0]; b1.Q.value=6;
+    const b2=a.createBiquadFilter(); b2.type='bandpass'; b2.frequency.value=v.f2*vw[1]; b2.Q.value=8;
+    const g=a.createGain(), peak=0.32*sv;
+    g.gain.setValueAtTime(0.0001,t); g.gain.exponentialRampToValueAtTime(peak,t+0.012); g.gain.exponentialRampToValueAtTime(0.0001,t+d);
+    o.connect(b1); o.connect(b2); b1.connect(g); b2.connect(g);
+    if(v.ring){ const r=a.createOscillator(), rg=a.createGain(); r.frequency.value=v.ring; rg.gain.value=0.6; r.connect(rg); const m=a.createGain(); m.gain.value=0.5; g.connect(m); rg.connect(m.gain); m.connect(out); r.start(t); r.stop(t+d+0.02); }
+    else g.connect(out);
+    o.start(t); o.stop(t+d+0.02);
+    t+=d+0.025;
+  }
+}
+window.MV_VOX=MV_VOX;
+function sfx(t){
+  if(!_audioUnlocked) return;
+  if(!window._sfxPassed&&!_sfxAllow(t)) return;
+  window._sfxPassed=false;
   const pitchable=t==='player_hit'||t==='hurt'||t==='hit_enemy'||t==='hit'||t==='ouch'||t==='laser'||t==='laser_charged_fire'||t==='jump'||t==='jump_reg'||t==='jump_spring'||t==='jump_good'||t==='knowl_seed'||t==='enemy_shut'||t==='enemy_dead'||t==='tire_squeal';   // (build 405) foe shutdowns are pitched by how many times it's gone down; tire_squeal by heat; 'ouch' by the victim's remaining energy
   const pitch=(pitchable&&typeof arguments[1]==='number')?arguments[1]:1;
   const sampleAlias={
@@ -753,7 +813,7 @@ function sfx(t){
   // Square tone: pitch + volume stepped at 60Hz like a PSG register write per frame
   const o=(f,ef,d,v,dt=0,type='square')=>{
     const osc=a.createOscillator(),g=a.createGain();
-    osc.type=type;osc.connect(g);g.connect(a.destination);
+    osc.type=type;osc.connect(g);g.connect(_psgOut(a));
     const t0=n+dt,steps=Math.max(1,Math.round(d*60));
     for(let i=0;i<steps;i++){
       const tt=t0+d*i/steps,k=i/steps;
@@ -768,7 +828,7 @@ function sfx(t){
     const src=a.createBufferSource(),g=a.createGain();
     src.buffer=periodic?_psgPerBuf:_psgNoiseBuf;
     src.loop=true;src.playbackRate.value=rate||1;
-    src.connect(g);g.connect(a.destination);
+    src.connect(g);g.connect(_psgOut(a));
     const t0=n+dt,steps=Math.max(1,Math.round(d*60));
     for(let i=0;i<steps;i++)g.gain.setValueAtTime(_psgVol(v*(1-i/steps))*sv*0.5,t0+d*i/steps);
     g.gain.setValueAtTime(0,t0+d);

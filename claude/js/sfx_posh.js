@@ -469,7 +469,8 @@
     if(typeof window.MV_SFX_REPLACEMENTS!=='undefined'&&window.MV_SFX_REPLACEMENTS[t]) return orig.apply(this,arguments);
     const pack=_packName(), po=window.MV_SFX.pack[pack]||{};
     const ov=(typeof po[t]==='function')?po[t]:null;
-    const r=ov||R[t]; if(!r) return orig.apply(this,arguments);
+    if(typeof _sfxAllow==='function'&&!_sfxAllow(t)) return;
+    const r=ov||R[t]; if(!r){ window._sfxPassed=true; return orig.apply(this,arguments); }
     // routing telemetry (used by the headless pack / glass probes)
     try{ const d=window.MV_SFX.debug; d.last=t; d.source=ov?'pack':'original'; d.pack=pack; d.calls++; }catch(e){}
     const a=ctx(); if(!a) return;

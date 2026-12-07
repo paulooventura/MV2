@@ -893,7 +893,7 @@
   const _onEnt=B.onEntities;   // (the boss's resting tilt settles by the notches)
   B.onEntities=function(ents,Fd,cell){
     if(_onEnt) _onEnt.apply(this,arguments);
-    B.bossDown=false; B.bossOn=false; B.bossSeenOnce=false; B.knifePickup=null; B.savePt=null;
+    B.bossDown=false; B.bossOn=false; B.bossSeenOnce=false; B.bossNearOnce=false; B.knifePickup=null; B.savePt=null;
     for(const e of ents){
       const id=e.__identifier, g=cell(e), cx=(g.c+g.w/2)*T, cy=(g.r+g.h/2)*T;
       if(id==='Boss'){ const bs=mkBoss(cx,cy), x0=Fd(e,'xmin'), x1=Fd(e,'xmax'); if(x0!=null) bs.xMin=x0*T; if(x1!=null) bs.xMax=x1*T; ENEMS.push(bs); }   // the stretch of bowl it follows MIND across

@@ -42,6 +42,7 @@
     e._line=L[(e._ln=(e._ln|0)+1)%L.length];
     e._lineT=120;
     e._sayAt=f+90;
+    try{ if(window.MV_VOX){ MV_VOX('tryn', kind==='miss'||kind==='mock'?'laugh':'talk', kind==='miss'||kind==='mock'?3:2); } }catch(err){}
     if(kind==='miss'){ e._face='laugh'; e._faceT=36; }
     else if(kind==='dodge'){ e._face='scare'; e._faceT=28; }
     else if(kind==='mock'){ e._face='laugh'; e._faceT=32; }
@@ -99,7 +100,7 @@
   }
   function hurtBurn(who){
     if(!who||(who._trynBurn||0)>0) return;
-    who._trynBurn=260; who._trynBurnN=0;
+    who._trynBurn=260; who._trynBurnN=-1;
   }
   function burnTick(who){
     if(!who||!(who._trynBurn>0)) return;
@@ -111,7 +112,9 @@
         if(who.alive){ who.hp=Math.max(0,(who.hp||0)-10); who.hitF=8; if(who.hp<=0){ who.alive=false; who._face='dead'; } }
       }else{
         who.hp=Math.max(0,(who.hp||0)-10);
-        who.flashF=8;
+        who.flashF=8; who.hitF=8; who._lifeRegenT=0;
+        if(typeof _syncLivesFromHp==='function'&&who.maxHp) try{ _syncLivesFromHp(who); }catch(e){}
+        if(who.maxHp) try{ sfx('hurt'); }catch(e){}
       }
     }
     who._trynBurn--;

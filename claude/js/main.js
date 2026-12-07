@@ -1089,7 +1089,7 @@ function update(){
     // (build 357) the punch goes exactly where the stick points, all 8 ways — it doesn't
     // wait for the arm's swing to catch up with a direction just pressed
     if(adx||ady){ const _l=Math.hypot(adx,ady); p.aimDX=p.tAimDX=adx/_l; p.aimDY=p.tAimDY=ady/_l; }
-    p.pt=(charged||hook)?8:5;p.pCd=0;p._hitDone=false;sfx((charged||hook)?'punch_heavy':'punch');}
+    p.pt=(charged||hook)?8:5;p.pCd=0;p._hitDone=false;sfx((charged||hook)?'punch_heavy':'punch');if(charged) try{ if(window.MV_VOX) MV_VOX(p.hero==='venture'?'venture':'mind','hah',1); }catch(e){}}
   if(p.pt>0)p.pt--;else p._hitDone=false;
   if(p.pCd>0)p.pCd--;
   if(p._pRecoil>0)p._pRecoil--;
@@ -1117,7 +1117,8 @@ function update(){
   }
   const HEAL_RATE=1/240;
   if(_healFrac<_gameLivesFrac){_healFrac=Math.min(_gameLivesFrac,_healFrac+HEAL_RATE);updateGameBgm();}
-  if(p.hp<p.maxHp&&_shutdownTimer<=0){
+  const _onFire=(p._flameT||0)>0||(p._trynBurn||0)>0;
+  if(p.hp<p.maxHp&&_shutdownTimer<=0&&!_onFire){
     p._lifeRegenT=(p._lifeRegenT||0)+_knowlTreeBoostMul(p);
     if(p._lifeRegenT>=(p.hero==='venture'?LIFE_REGEN_FRAMES_VEN:LIFE_REGEN_FRAMES)){p._lifeRegenT=0;p.hp=Math.min(p.maxHp,p.hp+PLAYER_HIT_DMG);_syncLivesFromHp(p);p.flashF=Math.max(p.flashF,6);}
   }else p._lifeRegenT=0;
@@ -1260,6 +1261,7 @@ function update(){
       const _jp=1.32-_ch*0.74;
       if(_ch>0.2){ p.flashF=Math.max(p.flashF,Math.round(2+4*_ch)); const n=Math.round(3+7*_ch); for(let i=0;i<n;i++){const a=Math.PI+(Math.random()-0.5)*1.9,sp=(1+Math.random()*2.2)*(0.5+_ch);PFXS.push({x:p.x+SW/2,y:p.y+FEET_OFF-2,vx:Math.cos(a)*sp,vy:Math.sin(a)*sp-1.2,life:10+Math.random()*8|0,maxLife:22,r:2+Math.random()*2.5,col:p.hero==='venture'?'#ff9fb0':'#c9a0ff'});} }
       try{ sfx(_ch>=0.92?'jump_spring':'jump_reg', _jp); }catch(e){}
+      if(_ch>=0.92) try{ if(window.MV_VOX) MV_VOX(p.hero==='venture'?'venture':'mind','hup',1); }catch(e){}
       p.og=false;p._groundHold=0;p._groundSeg=null;p._peakVy=0;const takeVy=Math.abs(p.vy);p._jumpAmp=Math.min(1,Math.max(0.25,takeVy/7.2));p.jumpTiltF=Math.round(14+p._jumpAmp*16);const jhx=Math.abs(p.vx)>0.25?p.vx:(p.fc?1:-1)*0.55;const jhy=p.vy<-0.2?-1:(p.vy>0.5?0.35:-0.75);const jhl=Math.hypot(jhx,jhy)||1;p._jumpHatDX=jhx/jhl;p._jumpHatDY=jhy/jhl;
     }
     // Air jump (Paulo, Oct 26): once per airtime. A tap recoils the wheel and stops the fall.

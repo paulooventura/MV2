@@ -124,7 +124,11 @@
       // T453 / T461 (Paulo, Nov 11): the boss theme starts, and its dialog opens, the first time the
       // boss is really in view (on the screen, no margin) — before that the stage music plays
       if(!B.bossSeenOnce&&bossInView(boss)) B.bossSeenOnce=true;
-      B.bossMeet=!!B.bossSeenOnce;
+      if(B.bossSeenOnce&&!B.bossNearOnce&&typeof p!=='undefined'&&p){
+        const bc=ctr(boss), dx=Math.abs(bc.x-(p.x+32)), dy=Math.abs(bc.y-(p.y+48));
+        if(dx<340+(boss.w||0)/2&&dy<240) B.bossNearOnce=true;
+      }
+      B.bossMeet=!!B.bossNearOnce;
       // Paulo, Nov 13 (later): "1.3's music theme should play the Awdjoo soundtrack. The boss theme song only
       // starts when we see the boss." Awdjoo's own theme until the boss is first really in view; then its theme,
       // placed at the boss.

@@ -220,9 +220,13 @@
           who.hitF=8;
           if(who.hp<=0){ who.alive=false; if(who._ai==='circle') who._permOff=true; }
         }
+      }else if(who===hero()&&typeof applyPlayerHit==='function'){
+        applyPlayerHit(0,-0.6,5);
       }else{
         who.hp=Math.max(0,(who.hp||0)-5);
-        who.hitF=8; who.flashF=8;
+        who.hitF=8; who.flashF=8; who._lifeRegenT=0;
+        if(typeof _syncLivesFromHp==='function'&&who.maxHp) try{ _syncLivesFromHp(who); }catch(e){}
+        if(who.maxHp) try{ sfx('hurt'); }catch(e){}
       }
     }
     who._flameT--;

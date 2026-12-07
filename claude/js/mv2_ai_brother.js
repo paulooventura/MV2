@@ -318,7 +318,7 @@
     finally{
       bro._shutT=_shutdownTimer; bro.item=ITEM; p=oP; ITEM=oI; _shutdownTimer=oS; _gameOver=oG; _playerShutCount=oC; B.safe=oSafe; B._lifeLostT=oLL;
       if(B.stats) B.stats.hits=oH; window.__MV_AIBRO_CTX=false;
-      if(bro.hp<hp0){ stats.hits++; stats.dmg+=hp0-bro.hp; bro._hurtFr=FR(); const k=st.src||'?'; stats.bySrc[k]=(stats.bySrc[k]||0)+Math.round(hp0-bro.hp); if(bro._shutT>0&&!bro._down) stats.deathBy[k]=(stats.deathBy[k]||0)+1; }
+      if(bro.hp<hp0){ stats.hits++; stats.dmg+=hp0-bro.hp; if(FR()-(bro._hurtFr||-99)>40) try{ if(window.MV_VOX) MV_VOX(bro.hero==='venture'?'venture':'mind','ow',1); }catch(e){} bro._hurtFr=FR(); const k=st.src||'?'; stats.bySrc[k]=(stats.bySrc[k]||0)+Math.round(hp0-bro.hp); if(bro._shutT>0&&!bro._down) stats.deathBy[k]=(stats.deathBy[k]||0)+1; }
       st.src=null;
     }
   }
@@ -1289,7 +1289,7 @@
     if(bro._pop>0){ bro._pop--; bro.crouchAmt=Math.max(bro.crouchAmt||0,(bro._pop/18)*0.85); }
     st.item=bro.item; prof('move',tq); tq=performance.now();
     damagePass(); prof('damage',tq);
-    if(!bro._down&&bro.hp<bro.maxHp){ bro._lifeRegenT=(bro._lifeRegenT||0)+(typeof _knowlTreeBoostMul==='function'?_knowlTreeBoostMul(bro):1);
+    if(!bro._down&&bro.hp<bro.maxHp&&!((bro._flameT||0)>0||(bro._trynBurn||0)>0)){ bro._lifeRegenT=(bro._lifeRegenT||0)+(typeof _knowlTreeBoostMul==='function'?_knowlTreeBoostMul(bro):1);
       if(bro._lifeRegenT>=(bro.hero==='venture'?LIFE_REGEN_FRAMES_VEN:LIFE_REGEN_FRAMES)){ bro._lifeRegenT=0; bro.hp=Math.min(bro.maxHp,bro.hp+PLAYER_HIT_DMG); if(typeof _syncLivesFromHp==='function') _syncLivesFromHp(bro); } }
     if(bro.og&&!bro._down&&!wetBody(bro.x+SW/2,feetOf(bro))&&standable(Math.floor((bro.x+SW/2)/T()),Math.round(feetOf(bro)/T()))) bro.safe={x:bro.x,y:bro.y};
     // its own Isolator from the crate (one each)
