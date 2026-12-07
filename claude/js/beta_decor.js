@@ -141,6 +141,51 @@
     return (_dirtDeep[k]=c);
   }
 
+  // T694 (Paulo, Dec 7: the Midjourney Mind & Venture floor): a lush grass lip that stands up past the
+  // tile edge, with small flowers, and a soil face with cracks and round embedded pebbles. Baked once.
+  const TURF_UP=14, _turf=[], _soilFx=[];
+  function turfTex(v){
+    if(_turf[v]) return _turf[v];
+    const c=document.createElement('canvas'); c.width=T; c.height=T+TURF_UP; const g=c.getContext('2d');
+    let sd=v*977+13; const rnd=()=>{ sd=(sd*16807)%2147483647; return sd/2147483647; };
+    const b=TURF_UP+7;                                    // where the blades root
+    const bg=g.createLinearGradient(0,TURF_UP-2,0,b+3); bg.addColorStop(0,'#3f8a2e'); bg.addColorStop(1,'#1f4a1a');
+    g.fillStyle=bg; g.fillRect(0,TURF_UP,T,b+3-TURF_UP);
+    g.fillStyle='rgba(10,20,6,0.45)'; g.fillRect(0,b+2,T,2);   // the shade line under the turf
+    for(let i=0;i<46;i++){
+      const x=rnd()*T, h=5+rnd()*(TURF_UP+2), lean=(rnd()-0.5)*5, lit=rnd();
+      g.strokeStyle=lit<0.25?'#9ad86a':lit<0.6?'#5aa83c':lit<0.85?'#3a7c28':'#24561c'; g.lineWidth=1+rnd()*0.8;
+      g.beginPath(); g.moveTo(x,b+1); g.quadraticCurveTo(x+lean*0.3,b-h*0.5,x+lean,b-h); g.stroke();
+    }
+    if(rnd()<0.32){                                       // a small flower on a stem
+      const x=4+rnd()*(T-8), y=TURF_UP-2-rnd()*6, col=['#ff6a8a','#e85a6a','#b07ae8','#ff8fb0'][(rnd()*4)|0];
+      g.strokeStyle='#2e6a22'; g.lineWidth=1; g.beginPath(); g.moveTo(x,b); g.lineTo(x,y); g.stroke();
+      g.fillStyle=col; for(let k=0;k<5;k++){ const a=k*1.2566; g.beginPath(); g.arc(x+Math.cos(a)*1.8,y+Math.sin(a)*1.8,1.5,0,Math.PI*2); g.fill(); }
+      g.fillStyle='#ffe07a'; g.beginPath(); g.arc(x,y,1,0,Math.PI*2); g.fill();
+    }
+    return (_turf[v]=c);
+  }
+  function soilFx(v){
+    if(_soilFx[v]) return _soilFx[v];
+    const c=document.createElement('canvas'); c.width=c.height=T; const g=c.getContext('2d');
+    let sd=v*7919+3; const rnd=()=>{ sd=(sd*16807)%2147483647; return sd/2147483647; };
+    if(rnd()<0.5){                                        // a crack: dark line, a lit lip under it
+      let x=rnd()*T, y=rnd()*6; const pts=[[x,y]];
+      for(let k=0;k<4;k++){ x+=(rnd()-0.5)*9; y+=5+rnd()*5; pts.push([x,y]); }
+      g.lineWidth=1.4; g.strokeStyle='rgba(14,6,4,0.6)'; g.beginPath(); pts.forEach((q,i)=>i?g.lineTo(q[0],q[1]):g.moveTo(q[0],q[1])); g.stroke();
+      g.lineWidth=0.8; g.strokeStyle='rgba(220,170,120,0.16)'; g.beginPath(); pts.forEach((q,i)=>i?g.lineTo(q[0]+1,q[1]+1):g.moveTo(q[0]+1,q[1]+1)); g.stroke();
+    }
+    const n=(rnd()*3)|0;
+    for(let k=0;k<n;k++){                                 // round pebbles set in the soil, lit from above
+      const x=3+rnd()*(T-6), y=3+rnd()*(T-6), r=1.6+rnd()*1.8;
+      g.fillStyle='rgba(10,6,4,0.45)'; g.beginPath(); g.arc(x+0.8,y+1,r+0.6,0,Math.PI*2); g.fill();
+      const pg=g.createRadialGradient(x-r*0.4,y-r*0.5,0.2,x,y,r);
+      pg.addColorStop(0,'#9a9088'); pg.addColorStop(0.5,'#5e5650'); pg.addColorStop(1,'#2e2824');
+      g.fillStyle=pg; g.beginPath(); g.arc(x,y,r,0,Math.PI*2); g.fill();
+    }
+    return (_soilFx[v]=c);
+  }
+
   // ── T571: the generated 1.1 suburban tileset ─────────────────────────
   // assets/tiles/tiles-1-1.png is 16px art in a 16-column grid (grass, soil,
   // slopes, pavement, roofs, walls, window, door, fence, palm, flowers...).
@@ -285,6 +330,7 @@
     const bt=((fr+x*3)%900)/900; if(bt<0.25){ bird(X(x-10+bt*4*(w+20)),Y(y+h*0.3+Math.sin(bt*30)*3),fr*0.4); }
     ctx.restore();
     rect(x+w/2-1.5,y,3,h,P.woodD); rect(x,y+h/2-1.5,w,3,P.woodD);
+    if(window.MV_LIGHT&&MV_LIGHT.src) MV_LIGHT.src(X(x+w/2),Y(y+h/2),25,null,'window',{w:S(w),h:S(h)});   // T693: daylight or moonlight through the glass
     if(curtains){
       const sway=Math.sin(fr*0.03+x)*2;
       rect(x-10,y-6,14+sway,h+14,P.curtain); rect(x+w-4-sway,y-6,14+sway,h+14,P.curtain);
@@ -298,7 +344,7 @@
     const lx=x+Math.sin(a)*len, ly=y+Math.cos(a)*len;
     ctx.strokeStyle=P.woodD; ctx.lineWidth=S(2); ctx.beginPath(); ctx.moveTo(X(x),Y(y)); ctx.lineTo(X(lx),Y(ly)); ctx.stroke();
     glow(lx,ly+6,72,0.22+0.04*Math.sin(fr*0.07+x));
-    if(window.MV_LIGHT&&MV_LIGHT.beam) MV_LIGHT.beam(X(lx),Y(ly+8),78,'255,186,96',0.34);
+    if(window.MV_LIGHT&&MV_LIGHT.src) MV_LIGHT.src(X(lx),Y(ly+8),800,'255,180,107','lamp');   // T693: a 60 W shaded pendant, 2700 K
     ctx.fillStyle=P.goldD; ctx.beginPath(); ctx.moveTo(X(lx-12),Y(ly+6)); ctx.lineTo(X(lx+12),Y(ly+6)); ctx.lineTo(X(lx+6),Y(ly)); ctx.lineTo(X(lx-6),Y(ly)); ctx.fill();
     ctx.fillStyle=P.lamp; ctx.beginPath(); ctx.arc(X(lx),Y(ly+8),S(4),0,Math.PI*2); ctx.fill();
   }
@@ -340,7 +386,7 @@
     const breathe=0.38+0.12*Math.sin(fr*0.11)+0.06*Math.sin(fr*0.37);
     glow(x+29,floor-24,46,breathe*0.28,'rgba(255,140,50,');
     glow(x+29,floor-24,16,breathe,'rgba(255,200,80,');
-    if(window.MV_LIGHT&&MV_LIGHT.soft) MV_LIGHT.soft(X(x+29),Y(floor-24),40,'255,150,40',0.14*breathe);
+    if(window.MV_LIGHT&&MV_LIGHT.src) MV_LIGHT.src(X(x+29),Y(floor-24),700,'255,137,40','fire');   // T693: wood fire behind stove glass, 1900 K
     if(window.MV_GORE_FX&&MV_GORE_FX.hot) MV_GORE_FX.hot(x+29,floor-24,80);
     for(let i=0;i<5;i++){
       const fx=x+12+i*8, h=12+8*Math.abs(Math.sin(fr*0.21+i*1.9))+4*Math.sin(fr*0.53+i);
@@ -382,7 +428,7 @@
     const f=Math.sin(fr*0.4+x)*1.2;
     glow(x,floor-20,24,0.1+0.04*Math.sin(fr*0.3+x));
     glow(x,floor-20,7,0.45+0.1*Math.sin(fr*0.3+x),'rgba(255,220,120,');
-    if(window.MV_LIGHT&&MV_LIGHT.soft) MV_LIGHT.soft(X(x),Y(floor-20),22,'255,190,70',0.12);
+    if(window.MV_LIGHT&&MV_LIGHT.src) MV_LIGHT.src(X(x),Y(floor-20),12,'255,147,41','candle');   // T693: one candle, 1850 K
     ctx.fillStyle='#ffcf6a'; ctx.beginPath(); ctx.ellipse(X(x+f*0.4),Y(floor-19),S(2.4),S(4+Math.abs(f)),0,0,Math.PI*2); ctx.fill();
     ctx.fillStyle='#fff6d0'; ctx.beginPath(); ctx.ellipse(X(x+f*0.3),Y(floor-20),S(1.1),S(2.2),0,0,Math.PI*2); ctx.fill();
     if(window.MV_GORE_FX&&MV_GORE_FX.hot) MV_GORE_FX.hot(x,floor-20,26);
@@ -445,6 +491,7 @@
     if(window.MV_LIGHT&&MV_LIGHT.beam){
       const cool=((x/96)|0)%3===1;
       MV_LIGHT.beam(X(x),Y(floor-113),74, cool?'110,220,255':'255,196,120', 0.32);
+      if(MV_LIGHT.src) MV_LIGHT.src(X(x),Y(floor-113),1600, cool?'150,215,255':'255,190,120','lamp');
     }
     for(let i=0;i<3;i++){ const a=fr*0.04+i*2.1+x; ctx.fillStyle='rgba(255,240,180,0.7)'; ctx.fillRect(X(x+Math.cos(a)*18),Y(floor-114+Math.sin(a*1.3)*12),S(2),S(2)); }   // moths
   }
@@ -528,34 +575,48 @@
         for(let i=2;i<L.length;i+=2) g.lineTo(L[i],L[i+1]);
         for(let i=R.length-2;i>=0;i-=2) g.lineTo(R[i],R[i+1]);
         g.closePath(); g.fillStyle=fill; g.fill();
-        g.strokeStyle='rgba(198,240,214,0.34)'; g.lineWidth=Math.max(0.8,w0*0.08);
+        g.strokeStyle='rgba(196,218,244,0.3)'; g.lineWidth=Math.max(0.8,w0*0.08);
         g.beginPath(); g.moveTo(L[0],L[1]);
         for(let i=2;i<L.length;i+=2) g.lineTo(L[i],L[i+1]); g.stroke();
       };
       // buttress roots gripping the ground, left and right of the trunk
       for(const side of [-1,1]){
-        ribbon(cx+side*16, base-48, cx+side*70, base-16, cx+side*128, base-10, 26, 9, '#122c2a');
-        ribbon(cx+side*24, base-36, cx+side*110, base-8, cx+side*188, base-4, 16, 6, '#163430');
-        ribbon(cx+side*8, base-28, cx+side*40, base-6, cx+side*72, base-2, 12, 5, '#1c3c38');
+        ribbon(cx+side*16, base-48, cx+side*70, base-16, cx+side*128, base-10, 26, 9, '#1a2a40');
+        ribbon(cx+side*24, base-36, cx+side*110, base-8, cx+side*188, base-4, 16, 6, '#22344c');
+        ribbon(cx+side*8, base-28, cx+side*40, base-6, cx+side*72, base-2, 12, 5, '#2a3e58');
       }
 
       // ── TRUNK: a solid, twisting column with real bark volume ──
       const trunkPath=()=>{ g.beginPath(); g.moveTo(cx-72,base-4);
         g.bezierCurveTo(cx-40,base-150,cx-76,base-280,cx-30,base-TREE.TRUNK);
         g.lineTo(cx+32,base-TREE.TRUNK); g.bezierCurveTo(cx+78,base-280,cx+40,base-150,cx+72,base-4); g.closePath(); };
+      // T694 (Paulo, Dec 7: the glowing-tree render): pale blue-grey bark, braided strands, cobbled knots
       const tg=g.createLinearGradient(cx-72,0,cx+72,0);
-      tg.addColorStop(0,'#0d262b'); tg.addColorStop(0.28,'#2c5a59'); tg.addColorStop(0.52,'#4a8380'); tg.addColorStop(0.78,'#214949'); tg.addColorStop(1,'#0a2026');
+      tg.addColorStop(0,'#101c2c'); tg.addColorStop(0.28,'#4a6684'); tg.addColorStop(0.5,'#86a6c4'); tg.addColorStop(0.78,'#34506e'); tg.addColorStop(1,'#0c1624');
       trunkPath(); g.fillStyle=tg; g.fill();
       g.save(); trunkPath(); g.clip();
+      for(let s=0;s<3;s++){                              // three strands twisting round each other
+        g.strokeStyle='rgba(6,12,22,0.26)'; g.lineWidth=7;
+        g.beginPath();
+        for(let k=0;k<=40;k++){ const t=k/40, yy=base-4-t*TREE.TRUNK, xx=cx+Math.sin(t*7.5+s*2.1)*(56-t*26)+(t<0.3?(1-t/0.3)*(s-1)*18:0);
+          k?g.lineTo(xx,yy):g.moveTo(xx,yy); }
+        g.stroke();
+      }
+      for(let i=0;i<120;i++){                            // rounded knots, lit from the canopy above-left
+        const yy=base-10-hash(i,71)*(TREE.TRUNK-6), half=72-(base-yy)/TREE.TRUNK*40, xx=cx+(hash(i,72)-0.5)*half*1.8, r=3+hash(i,73)*6;
+        g.fillStyle='rgba(8,16,30,0.35)'; g.beginPath(); g.ellipse(xx+1.5,yy+1.5,r,r*0.8,0,0,Math.PI*2); g.fill();
+        g.fillStyle=hash(i,74)<0.5?'rgba(150,182,214,0.35)':'rgba(96,128,166,0.4)'; g.beginPath(); g.ellipse(xx,yy,r,r*0.8,0,0,Math.PI*2); g.fill();
+        g.fillStyle='rgba(214,232,250,0.22)'; g.beginPath(); g.ellipse(xx-r*0.3,yy-r*0.35,r*0.45,r*0.3,0,0,Math.PI*2); g.fill();
+      }
       const lf=g.createLinearGradient(cx-60,0,cx+20,0);
-      lf.addColorStop(0,'rgba(190,244,214,0.20)'); lf.addColorStop(1,'rgba(190,244,214,0)');
+      lf.addColorStop(0,'rgba(200,226,255,0.20)'); lf.addColorStop(1,'rgba(200,226,255,0)');
       g.fillStyle=lf; g.fillRect(cx-80,base-TREE.TRUNK-10,110,TREE.TRUNK+20);
       const sf=g.createLinearGradient(cx+30,0,cx+80,0);
       sf.addColorStop(0,'rgba(2,14,20,0)'); sf.addColorStop(1,'rgba(2,14,20,0.62)');
       g.fillStyle=sf; g.fillRect(cx+20,base-TREE.TRUNK-10,70,TREE.TRUNK+20);
       // bark splits, knots and fine pencil hatching
       for(let i=0;i<15;i++){ const x0=cx-56+i*8, al=0.18+hash(i,61)*0.34;
-        g.strokeStyle='rgba(5,24,28,'+al+')'; g.lineWidth=0.8+hash(i,62)*2;
+        g.strokeStyle='rgba(6,14,28,'+al+')'; g.lineWidth=0.8+hash(i,62)*2;
         g.beginPath(); g.moveTo(x0,base-8);
         g.bezierCurveTo(x0+13,base-130,x0-13,base-250,x0+6,base-TREE.TRUNK+6); g.stroke(); }
       for(let i=0;i<3;i++){ const kx=cx-30+i*30, ky=base-90-i*46;
@@ -574,7 +635,7 @@
         g.beginPath(); g.moveTo(s,0);
         g.bezierCurveTo(s*0.4,s*0.55,-s*0.2,s*0.38,-s*0.9,0);
         g.bezierCurveTo(-s*0.2,-s*0.38,s*0.4,-s*0.55,s,0); g.fill();
-        g.strokeStyle='rgba(230,255,236,0.45)'; g.lineWidth=0.7;
+        g.strokeStyle='rgba(240,236,226,0.3)'; g.lineWidth=0.6;
         g.beginPath(); g.moveTo(-s*0.55,0); g.lineTo(s*0.62,0); g.stroke();
         g.restore();
       };
@@ -595,13 +656,13 @@
         y1=Math.max(24,Math.min(TREE.H-24,y1));
         const cpx=(x+x1)/2+Math.cos(a+Math.PI/2)*len*bend*0.4;
         const cpy=(y+y1)/2+Math.sin(a+Math.PI/2)*len*bend*0.4;
-        const bark=gen<1?'#14322e':gen<2?'#1c463e':gen<3?'#27584c':'#316858';
+        const bark=gen<1?'#2c4462':gen<2?'#3a5676':gen<3?'#46648a':'#52729a';
         ribbon(x,y,cpx,cpy,x1,y1,w,Math.max(1.8,w*0.52),bark);
         if(gen>=3||w<4.5){
           const n=6+((rnd()*5)|0);
           for(let i=0;i<n;i++){
             const la=a-0.8+(rnd()-0.15)*2.2, ls=8+rnd()*9;
-            const col=rnd()<0.16?'#e4f0a8':rnd()<0.42?'#8ae8c8':rnd()<0.72?'#249876':'#0e5848';
+            const col=rnd()<0.2?'#ffc890':rnd()<0.42?'#7898bc':rnd()<0.72?'#3e5e86':'#1e3452';
             leaves.push([x1+Math.cos(la)*(4+rnd()*14), y1+Math.sin(la)*(4+rnd()*12), la, ls, col]);
           }
           if(rnd()<0.8) fruits.push([x1+Math.sin(a)*4, y1+10+rnd()*8, 5.5+rnd()*3.2, rnd()<0.38]);
@@ -621,6 +682,24 @@
       grow(cx+14,neck+16,-Math.PI/2+0.95,160,13,0);
       grow(cx-6,neck+10,-Math.PI/2-0.2,140,11,0);
       grow(cx+6,neck+10,-Math.PI/2+0.2,140,11,0);
+      // T694: a full dome of small leaves. Warm amber where the canopy glows (top and rim, in clusters),
+      // cool slate-blue inside and underneath, where the glow can't reach.
+      const domeY=base-TREE.CY-30, RX=TREE.W*0.47, RY=250;
+      const clusters=[]; for(let i=0;i<16;i++){ const a=-Math.PI*(0.08+0.84*hash(i,81)), rr=0.45+0.5*hash(i,82);
+        clusters.push([cx+Math.cos(a)*RX*rr, domeY+Math.sin(a)*RY*rr*0.9+40, 50+hash(i,83)*50]); }
+      TREE.clusters=clusters;
+      const warmAt=(x,y)=>{ let w=0; for(const c of clusters){ const d=Math.hypot(x-c[0],y-c[1])/c[2]; if(d<1) w=Math.max(w,1-d*d); }
+        const up=Math.max(0,(domeY+RY*0.5-y)/(RY*1.5)); return Math.min(1,w*0.9+up*0.35); };
+      const warm=['#ffd6a8','#ffc088','#f6a46a','#ffe4c4'], cool=['#5a7ca4','#3e5e86','#2a4668','#7898bc','#1e3452'];
+      for(let i=0;i<2400;i++){
+        const a=rnd()*Math.PI*2, rr=Math.sqrt(rnd());
+        const x=cx+Math.cos(a)*RX*rr, y=domeY+Math.sin(a)*RY*rr*(Math.sin(a)>0?0.78:1);
+        if(y>base-TREE.TRUNK+60) continue;
+        const wv=warmAt(x,y), edge=rr;
+        const col=rnd()<wv*(0.55+edge*0.5)?warm[(rnd()*4)|0]:cool[(rnd()*5)|0];
+        leaves.push([x,y,rnd()*Math.PI*2,4+rnd()*4.5,col]);
+      }
+      leaves.sort((p,q)=>(p[4][1]==='f'?1:0)-(q[4][1]==='f'?1:0));   // warm leaves sit on top of the shade
       for(const L of leaves) leaf(L[0],L[1],L[2],L[3],L[4]);
       for(const F of fruits) fruit(F[0],F[1],F[2],F[3]);
 
@@ -838,19 +917,34 @@
     ctx.globalCompositeOperation='source-over';
     ctx.drawImage(treeImg, ix, iy, iw, ih);
     const gx=X(bx), gy=Y(by-TREE.CY), RR=S(210);
-    const spill=0.012+tb.beat*0.015;
     ctx.save();
     ctx.globalCompositeOperation='lighter';
-    const sg=ctx.createRadialGradient(gx,gy,S(36),gx,gy,RR);
-    sg.addColorStop(0,'rgba(170,255,220,'+spill.toFixed(3)+')');
-    sg.addColorStop(1,'rgba(170,255,220,0)');
-    ctx.fillStyle=sg; ctx.fillRect(gx-RR,gy-RR,RR*2,RR*2);
+    // T694: the canopy's warm clusters glow (breathing with the groove); the root heart glows cyan
+    const ox=bx-TREE.W/2, oy=by-TREE.H;
+    for(const c of (TREE.clusters||[])){
+      const cxs=X(ox+c[0]), cys=Y(oy+c[1]), r=S(c[2]*1.5), a=0.07+tb.beat*0.05;
+      const cg=ctx.createRadialGradient(cxs,cys,0,cxs,cys,r);
+      cg.addColorStop(0,'rgba(255,196,130,'+a.toFixed(3)+')'); cg.addColorStop(0.5,'rgba(255,150,80,'+(a*0.4).toFixed(3)+')'); cg.addColorStop(1,'rgba(255,140,70,0)');
+      ctx.fillStyle=cg; ctx.fillRect(cxs-r,cys-r,r*2,r*2);
+    }
+    const ry=Y(by-6), rr=S(170), ra=0.1+tb.beat*0.06;
+    const rg=ctx.createRadialGradient(gx,ry,0,gx,ry,rr);
+    rg.addColorStop(0,'rgba(140,220,255,'+ra.toFixed(3)+')'); rg.addColorStop(0.35,'rgba(90,170,255,'+(ra*0.35).toFixed(3)+')'); rg.addColorStop(1,'rgba(60,120,255,0)');
+    ctx.fillStyle=rg; ctx.fillRect(gx-rr,ry-rr,rr*2,rr*2);
+    const wl=ctx.createLinearGradient(X(bx-200),0,X(bx+200),0);   // the thin glowing waterline on the floor
+    wl.addColorStop(0,'rgba(150,230,255,0)'); wl.addColorStop(0.5,'rgba(190,240,255,'+(0.5+tb.beat*0.3).toFixed(3)+')'); wl.addColorStop(1,'rgba(150,230,255,0)');
+    ctx.fillStyle=wl; ctx.fillRect(X(bx-200),Y(by-2),S(400),Math.max(1,S(2.5)));
     ctx.restore();
-    if(window.MV_LIGHT) MV_LIGHT.tree={x:gx, y:gy, R:RR, a:0.08+tb.beat*0.1, col:'160,255,210', f:fr};
-    for(let i=0;i<24;i++){
-      const t=((fr*0.004+hash(i,41))%1), x=bx+(hash(i,42)-0.5)*460+Math.sin(t*10+i)*14, y=by-10-t*560, tw=treeBeat();
+    if(window.MV_LIGHT){
+      MV_LIGHT.tree={x:gx, y:gy, R:RR, a:0.06+tb.beat*0.06, col:'255,196,140', f:fr};
+      if(MV_LIGHT.src){ MV_LIGHT.src(gx,gy,420,'255,190,130','glow'); MV_LIGHT.src(gx,ry,260,'140,215,255','glow'); }   // canopy (warm) + root heart (cool)
+    }
+    for(let i=0;i<40;i++){
+      const t=((fr*0.003+hash(i,41))%1), x=bx+(hash(i,42)-0.5)*720+Math.sin(t*10+i)*16, y=by-60-t*620, tw=treeBeat();
       if(y<cb.y) continue;
-      ctx.fillStyle='rgba(160,255,220,'+(Math.sin(t*Math.PI)*(0.35+0.55*tw.beat))+')'; ctx.fillRect(X(x),Y(y),S(2.5),S(2.5));
+      const a=Math.sin(t*Math.PI)*(0.4+0.5*tw.beat), amber=hash(i,43)<0.75;
+      ctx.fillStyle=amber?'rgba(255,200,130,'+a+')':'rgba(160,230,255,'+a+')'; ctx.fillRect(X(x),Y(y),S(2.5),S(2.5));
+      if(hash(i,44)<0.25){ ctx.fillStyle=amber?'rgba(255,170,90,'+(a*0.25)+')':'rgba(120,200,255,'+(a*0.25)+')'; ctx.fillRect(X(x-2),Y(y-2),S(6.5),S(6.5)); }
     }
     ctx.restore();
     treePressVines(cb, bx, by);
@@ -878,9 +972,9 @@
       for(let i=Rx.length-1;i>=0;i--) ctx.lineTo(X(Rx[i]),Y(Ry[i]));
       ctx.closePath(); ctx.fillStyle=fill; ctx.fill();
       const tb=treeBeat();
-      ctx.save(); ctx.globalCompositeOperation='lighter'; ctx.globalAlpha=0.16+tb.beat*0.4;
-      ctx.fillStyle='#c8fff0'; ctx.fill(); ctx.restore();
-      ctx.strokeStyle='rgba(190,236,210,0.28)'; ctx.lineWidth=Math.max(1,S(w0*0.08));
+      ctx.save(); ctx.globalCompositeOperation='lighter'; ctx.globalAlpha=0.03+tb.beat*0.05;
+      ctx.fillStyle='#9fe6ff'; ctx.fill(); ctx.restore();
+      ctx.strokeStyle='rgba(190,214,240,0.28)'; ctx.lineWidth=Math.max(1,S(w0*0.08));
       ctx.beginPath(); ctx.moveTo(X(Lx[0]),Y(Ly[0]));
       for(let i=1;i<Lx.length;i++) ctx.lineTo(X(Lx[i]),Y(Ly[i])); ctx.stroke();
     };
@@ -888,9 +982,9 @@
     for(const [ang,len,w] of specs){
       const x1=bx+Math.sin(ang)*len, y1=by+Math.cos(ang)*len*0.62;
       const mx=bx+Math.sin(ang)*len*0.42, my=by+22+len*0.12;
-      wood(bx,by-8,mx,my,x1,y1,w,Math.max(4,w*0.32),'#142e2c');
+      wood(bx,by-8,mx,my,x1,y1,w,Math.max(4,w*0.32),'#1a2c42');
       const fx=bx+(x1-bx)*0.58, fy=by+(y1-by)*0.58, side=ang<0?-1:1;
-      wood(fx,fy,fx+side*36,fy+48,fx+side*78,fy+96,w*0.48,3.5,'#1c403c');
+      wood(fx,fy,fx+side*36,fy+48,fx+side*78,fy+96,w*0.48,3.5,'#24384e');
     }
     const tb=treeBeat();
     ctx.globalCompositeOperation='lighter';
@@ -1694,9 +1788,11 @@
       const depth=r-(B.surfRow[c]||r);
       if(art1){ artBlitImg(depth>1?artSoil((c*5+r*3)&7,depth):artTile(top?TILE.grass:TILE.soil),c,r); }
       else blit(depth>1?dirtDeep((c*5+r*3)&7,depth):tex.dirt[(c*5+r*3)&7],c,r);
+      if((s===0||s===undefined)&&!window._mvNoSoilFx) ctx.drawImage(soilFx((c*7+r*13)&15),X(c*T),Y(r*T),S(T)+1,S(T)+1);
       if(top&&sk(c,r-1)===0&&r<=(B.horizonRow+12)){
         if(art1){ rect(c*T,r*T,T,2,'rgba(180,240,150,0.35)'); flowers(c,r); }
         else { rect(c*T,r*T,T,6,P.grass); rect(c*T,r*T+5,T,2,P.grassD); flowers(c,r); }
+        if(!B.stageId||B.stageId==='1.1'||B.stageId==='1.2') ctx.drawImage(turfTex((c*5+r)&7),X(c*T),Y(r*T-TURF_UP),S(T)+1,S(T+TURF_UP));
       }
     }
     edges(B,cells,r0,r1,c0,c1);

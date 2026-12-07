@@ -19,13 +19,15 @@
   // pellets from the previous frame, plus a soft key from above so a round
   // body still has a highlight when the room is fully lit.
   L.celestial=[];
-  L.sample=function(x,y){
+  L.sample=function(x,y,self){
     let sx=-0.25, sy=-0.8, best=0;
     const lists=[L.frame||[], L.celestial||[]];
     for(let n=0;n<lists.length;n++){
       const lights=lists[n];
       for(let i=0;i<lights.length;i++){
-        const l=lights[i], dx=l.x-x, dy=l.y-y, d=Math.hypot(dx,dy)||1;
+        const l=lights[i];
+        if(self&&l.pl===self) continue;                // nobody is lit by their own bulb
+        const dx=l.x-x, dy=l.y-y, d=Math.hypot(dx,dy)||1;
         const w=(l.f!=null?l.f:1)*Math.pow(Math.max(0,1-d/(l.R||180)),2.6);
         if(w<=0) continue;
         sx+=(dx/d)*w; sy+=(dy/d)*w; if(w>best) best=w;
@@ -45,7 +47,13 @@
   }
   L.spots=[];
   L.beams=[];
-  L.head=function(pl,x,y){ const s=bitmapPoint(x,y); if(L.heads.length>12) L.heads.shift(); L.heads.push({pl,x:s.x,y:s.y,bit:1}); };
+  L.head=function(pl,x,y,r){
+    const s=bitmapPoint(x,y); if(L.heads.length>12) L.heads.shift();
+    // T693: Mind's wide brim holds the bulb's light underneath; nothing of his own lights the crown.
+    let brim=null;
+    try{ if(r>0&&typeof _actorHatStyle==='function'&&_actorHatStyle(pl)==='gaucho') brim=s.y+(-r+3)*s.sc; }catch(e){}
+    L.heads.push({pl,x:s.x,y:s.y,bit:1,brim});
+  };
   L.tank=function(pl,x,y,w,h){ const s=bitmapPoint(x+w/2,y+h/2); if(L.tanks.length>12) L.tanks.shift(); L.tanks.push({pl,x:s.x,y:s.y,w:w*s.sc,h:h*s.sc,bit:1,center:1}); };
   L.soft=function(x,y,R,col,a){ const s=bitmapPoint(x,y); if(L.spots.length>80) L.spots.shift(); L.spots.push({x:s.x,y:s.y,R:(R||28)*s.sc,col,a}); };
   // A laser or a plasma beam: the same colored pool at the start, the middle and the end.
@@ -56,6 +64,29 @@
   };
   // A hanging lamp or street lamp: colored pool plus a short downward shaft. Coords are baked.
   L.beam=function(x,y,R,col,a){ const s=bitmapPoint(x,y); if(L.beams.length>24) L.beams.shift(); L.beams.push({x:s.x,y:s.y,R:Math.max(12,(R||70)*s.sc),col:col||'255,196,120',a:a==null?0.3:a}); };
+  // T693 (Paulo, Dec 7): every real source lights the room by its real strength.
+  // Reach follows the inverse-square law (radius ~ sqrt(lumens)); brightness falls as
+  // 1/(1+(d/d0)^2). Colours are the source's colour temperature. Reference outputs:
+  //   candle 12 lm (1850 K) · wood stove fire ~900 lm (1900 K, flickers) · ceiling lamp 60 W ~800 lm (2700 K)
+  //   window: daylight thousands of lm, moonlight ~25 lm (cool) · open door: more than a window
+  //   head bulb ~450 lm at a full tank · Knowl tank ~12 lm · item charge bar LED ~3 lm · street lamp ~1600 lm
+  // kind: 'fire' | 'candle' | 'lamp' (shaded, throws down) | 'window' / 'door' (area, opt w,h) | 'glow' | 'led'
+  L.srcs=[];
+  L.src=function(x,y,lm,col,kind,opt){
+    if(!(lm>0)||L.srcs.length>80) return;
+    const s=bitmapPoint(x,y), o=opt||{};
+    L.srcs.push({x:s.x,y:s.y,sc:s.sc,lm,col:col||'255,180,107',kind:kind||'glow',w:(o.w||0)*s.sc,h:(o.h||0)*s.sc,id:o.id});
+  };
+  L.LUX_R=250;                                     // reach in px of an 800 lm bulb at zoom 1
+  L.reach=(lm,sc)=>L.LUX_R*Math.sqrt(lm/800)*(sc||1);
+  L.flick=function(kind,seed){
+    const t=typeof fr==='number'?fr:0, s=seed||0;
+    if(kind==='fire') return 0.82+0.08*Math.sin(t*0.31+s)+0.06*Math.sin(t*0.73+s*1.7)+0.04*Math.sin(t*1.9+s*0.3);
+    if(kind==='candle') return 0.9+0.06*Math.sin(t*0.45+s)+0.04*Math.sin(t*1.3+s*2.1);
+    return 1;
+  };
+  // daylight 0 (night) .. 1 (noon), from the 67-floor mood
+  L.day=function(){ const m=(window.MV_SKY&&typeof MV_SKY.mood==='number')?MV_SKY.mood:0.3; return smooth(clamp01((m+0.25)/1.0)); };
 
   const shutting=()=>typeof _shutdownTimer!=='undefined'&&_shutdownTimer>0;
   L.reviving=()=>L.rv>0;
@@ -125,22 +156,106 @@
     for(const h of heads){
       const pl=h.pl; if(!pl) continue;
       const thp=pl===p?hp:tankHp(pl);
-      lights.push({x:h.x,y:h.y,hp:thp,pl,bit:h.bit});
+      lights.push({x:h.x,y:h.y,hp:thp,pl,bit:h.bit,brim:h.brim});
     }
     const extra=L.extra.splice(0,L.extra.length);
     const reach=Math.hypot(W,H);
-    const frame=lights.map(function(l){ return {x:l.x,y:l.y,f:Math.max(0.05,flickOf(l.hp)),R:bulbR(l.hp,reach),bit:l.bit?1:0}; });
+    const m=ctx.getTransform();
+    const place=(x,y)=>({x:x*m.a+m.e, y:y*m.d+m.f});
+    const day=L.day();
+    // Rooms (B.rooms) in bitmap space: indoors only the sources light the room.
+    const indoor=[];
+    try{
+      const B=window.MV_BETA;
+      if(B&&B.rooms&&typeof sx==='function') for(const rm of B.rooms){
+        if(!rm||!(rm.w>0)) continue;
+        const a=place(sx(rm.x),sy(rm.y)), b=place(sx(rm.x+rm.w),sy(rm.y+rm.h));
+        const x0=Math.min(a.x,b.x), y0=Math.min(a.y,b.y), x1=Math.max(a.x,b.x), y1=Math.max(a.y,b.y);
+        if(x1<0||y1<0||x0>W||y0>H) continue;
+        indoor.push({x0,y0,x1,y1,rm});
+      }
+    }catch(e){}
+    // Open doors pour the outside in: daylight by day, a thin blue by night.
+    try{
+      const D=window.MV_DOORS, B=window.MV_BETA;
+      if(D&&D.doors&&B&&B.rooms&&typeof sx==='function') for(const d of D.doors){
+        if(!d||(d.st!=='open'&&d.st!=='smashed')) continue;
+        const wx=d.c*32+16, y0=d.r0*32, y1=(d.r1+1)*32;
+        let inside=0;
+        for(const rm of B.rooms){
+          if(!rm||y1<rm.y||y0>rm.y+rm.h) continue;
+          const inL=wx-40>=rm.x&&wx-40<=rm.x+rm.w, inR=wx+40>=rm.x&&wx+40<=rm.x+rm.w;
+          if(inL!==inR){ inside=inR?1:-1; break; }
+        }
+        if(!inside) continue;
+        const s=bitmapPoint(sx(wx),sy((y0+y1)/2));
+        L.srcs.push({x:s.x,y:s.y,sc:s.sc,lm:60+7000*day,col:day>0.35?'236,240,255':'150,172,235',kind:'door',w:32*s.sc,h:(y1-y0)*s.sc,dir:inside});
+      }
+    }catch(e){}
+    for(const t of tanks){                              // the Knowl juice tank: a faint green glow (~12 lm at full)
+      const thp=t.pl===p?hp:tankHp(t.pl);
+      if(thp>1) L.srcs.push({x:t.x,y:t.y,sc:Math.hypot(m.a,m.b)||1,lm:12*Math.min(1,thp/100)+2,col:'90,255,140',kind:'glow'});
+    }
+    const srcs=L.srcs.splice(0,L.srcs.length);
+    for(const s of srcs){
+      if(s.kind==='window'){ s.lm=25+3000*day; s.col=day>0.35?'226,236,255':'140,160,230'; }
+      s.fl=L.flick(s.kind, s.x*0.013);
+      s.R=Math.min(reach*0.8, L.reach(s.lm*s.fl, s.sc));
+      s.I=Math.min(1, 0.32+0.24*Math.log10(1+s.lm/40))*s.fl;     // perceived (log) brightness at the core
+    }
+    const frame=lights.map(function(l){ return {x:l.x,y:l.y,f:Math.max(0.05,flickOf(l.hp)),R:bulbR(l.hp,reach),bit:l.bit?1:0,pl:l.pl}; });
     for(let i=0;i<extra.length;i++) frame.push(extra[i]);
+    for(const s of srcs) if(s.lm>=40) frame.push({x:s.x,y:s.y,f:s.I,R:s.R,bit:1,warm:s.kind==='fire'||s.kind==='lamp'||s.kind==='candle'?1:0});
     L.frame=frame;
     if(!off||off.width!==W||off.height!==H){ off=document.createElement('canvas'); off.width=W; off.height=H; octx=off.getContext('2d'); }
     const g=octx;
-    const m=ctx.getTransform();
-    const place=(x,y)=>({x:x*m.a+m.e, y:y*m.d+m.f});
     const dusk=room>0.25?0.30*smooth((room-0.25)/0.75):0;
     const amb=Math.max(1-room, dusk)*(1-hi*0.62);
+    // Indoors: a shut room at night is near black; by day the walls still bounce some light in.
+    const ambIn=Math.max(1-room, 0.82-0.42*day)*(1-hi*0.4);
     g.globalCompositeOperation='source-over'; g.clearRect(0,0,W,H);
     g.fillStyle='rgba(0,0,0,'+amb.toFixed(3)+')'; g.fillRect(0,0,W,H);
+    if(indoor.length){
+      g.fillStyle='rgba(0,0,0,'+ambIn.toFixed(3)+')';
+      for(const r of indoor){ g.clearRect(r.x0,r.y0,r.x1-r.x0,r.y1-r.y0); g.fillRect(r.x0,r.y0,r.x1-r.x0,r.y1-r.y0); }
+    }
+    L.indoor=indoor;
     g.globalCompositeOperation='destination-out';
+    // inverse-square carve: 1/(1+(d/d0)^2), d0 = R/6, faded to zero at R
+    function phys(x,y,R,I){
+      if(R<4||I<0.02) return;
+      const gr=g.createRadialGradient(x,y,0,x,y,R);
+      for(const t of [0,0.08,0.17,0.3,0.5,0.75,1]){
+        const d=t*6, e=1/(1+d*d)*(1-t*t);
+        gr.addColorStop(t,'rgba(0,0,0,'+Math.min(0.97,I*e*1.15).toFixed(3)+')');
+      }
+      g.fillStyle=gr; g.fillRect(x-R,y-R,R*2,R*2);
+    }
+    function carveSrc(s){
+      const R=s.R, I=s.I;
+      if(s.kind==='lamp'){
+        // a shaded pendant: a little up-light on the ceiling, most of it thrown down
+        phys(s.x,s.y,R*0.35,I*0.7);
+        g.save(); g.beginPath(); g.moveTo(s.x-6*s.sc,s.y); g.lineTo(s.x+6*s.sc,s.y); g.lineTo(s.x+R*0.9,s.y+R); g.lineTo(s.x-R*0.9,s.y+R); g.closePath(); g.clip();
+        phys(s.x,s.y+4*s.sc,R,I); g.restore();
+        phys(s.x,s.y+R*0.55,R*0.45,I*0.35);
+      }else if(s.kind==='window'||s.kind==='door'){
+        const w=Math.max(6,s.w), h=Math.max(6,s.h);
+        g.fillStyle='rgba(0,0,0,'+Math.min(0.95,I).toFixed(3)+')'; g.fillRect(s.x-w/2,s.y-h/2,w,h);
+        // the shaft: from the opening down and away from the sky body (or into the room through a door)
+        let dx=0.35;
+        if(s.kind==='door') dx=(s.dir||1)*1.4;
+        else{ const sky=L.celestial||[]; let best=null; for(const l of sky) if(!best||(l.f||0)>(best.f||0)) best=l;
+          if(best){ const bp=place(best.x,best.y); dx=Math.max(-0.9,Math.min(0.9,(s.x-bp.x)/W*1.6)); } }
+        const len=Math.min(R, 260*s.sc), x0=s.x-w/2, x1=s.x+w/2, yT=s.kind==='door'?s.y-h/2:s.y-h*0.1, yB=s.y+h/2;
+        const gr=g.createLinearGradient(s.x,yT,s.x+dx*len,yB+len*0.6);
+        gr.addColorStop(0,'rgba(0,0,0,'+Math.min(0.8,I*0.85).toFixed(3)+')'); gr.addColorStop(1,'rgba(0,0,0,0)');
+        g.fillStyle=gr; g.beginPath();
+        g.moveTo(x0,yT); g.lineTo(x1,yT); g.lineTo(x1+dx*len,yB+len*0.6); g.lineTo(x0+dx*len,yB+len*0.6); g.closePath(); g.fill();
+        phys(s.x,s.y,R*0.6,I*0.45);
+      }else phys(s.x,s.y,R,I);
+    }
+    for(const s of srcs) carveSrc(s);
     function sharp(x,y,R,hot){
       if(R<6||hot<0.03) return;
       const gr=g.createRadialGradient(x,y,Math.max(2,R*0.06),x,y,R);
@@ -171,7 +286,9 @@
       const pxy=l.bit?l:place(l.x,l.y);
       if(behindDoor(pxy.x,pxy.y)) continue;
       const R=bulbR(l.hp, reach)*(goreNow?1.7:1);
+      if(l.brim!=null){ g.save(); g.beginPath(); g.rect(0,l.brim,W,H); g.clip(); }
       sharp(pxy.x,pxy.y+8,R*(1+hi*0.22),Math.min(1,(goreNow?1:flickOf(l.hp))*(1+hi*1.25)));
+      if(l.brim!=null) g.restore();
     }
     if(L.rv>0&&hp>2.5){
       const a=Math.min(1, hp/18);
@@ -195,11 +312,18 @@
     }
     const sky=L.celestial||[];
     if(room>0.1){
+      g.save();
+      if(indoor.length){                                 // sun and moon stop at the walls; they come in by windows and doors
+        g.beginPath(); g.rect(0,0,W,H);
+        for(const r of indoor) g.rect(r.x0,r.y0,r.x1-r.x0,r.y1-r.y0);
+        g.clip('evenodd');
+      }
       for(let i=0;i<sky.length;i++){
         const l=sky[i], pxy=place(l.x,l.y), R=Math.min(l.R||260, reach*0.7);
         const a=Math.min(1, (l.f||0.4))*Math.max(0, (room-0.15)/0.85);
         sharp(pxy.x,pxy.y,R*(1+hi*0.16),Math.min(1,a*(1+hi*1.1)));
       }
+      g.restore();
     }
     g.globalCompositeOperation='source-over';
     if(amb>0.04&&window.MV_DOORS&&MV_DOORS.doors&&MV_DOORS.leafSpan){
@@ -267,7 +391,7 @@
     const tr=L.tree;
     if(tr&&tr.f===fr) put(tr.x, tr.y, tr.R||200, tr.col||'160,255,210', goreNow?(tr.a||0.1)*1.6:(tr.a||0.1), {soft:1});
     const beams=L.beams.splice(0,L.beams.length);
-    paintLook(place, lights, tanks, spots, extra, sky, tr, beams, room, goreNow);
+    paintLook(place, lights, tanks, spots, extra, sky, tr, beams, room, goreNow, srcs);
     if(typeof KDROP!=='undefined'&&typeof sx==='function'){
       for(const k of KDROP){
         if(!k||k.got) continue;
@@ -280,7 +404,7 @@
   // Colored pools and a few shafts, in the spirit of a lantern room and a moon through trees.
   // Overlay shifts the bricks and the ground toward the lamp color. Screen shafts stay thin.
   // The bright core of the bulb and the crystal stays in the sprite, drawn before this.
-  function paintLook(place, lights, tanks, spots, extra, sky, tr, beams, room, goreNow){
+  function paintLook(place, lights, tanks, spots, extra, sky, tr, beams, room, goreNow, srcs){
     if(room<0.12) return;
     const k=Math.max(0, Math.min(1, (room-0.12)/0.5));
     let sway=1;
@@ -305,8 +429,17 @@
       const mind=!(l.pl&&l.pl.hero==='venture');
       const col=mind?'186,140,255':'255,118,108';
       const fl=l.hp<=2.5?0.45:1;
+      if(l.brim!=null){ ctx.save(); ctx.beginPath(); ctx.rect(0,l.brim,W,H); ctx.clip(); }
       tint(l.x, l.y-4, Math.min(280, 120+l.hp*1.4), col, (goreNow?0.2:0.14)*fl);
+      if(l.brim!=null) ctx.restore();
       pool(l.x, l.y+52, goreNow?110:92, 22, col, (goreNow?0.34:0.22)*fl);
+    }
+    // the colour each real source throws, scaled by its (log) brightness
+    for(const s of (srcs||[])){
+      const a=Math.min(0.5, 0.05+0.2*Math.log10(1+s.lm/40))*s.fl;
+      if(s.kind==='lamp'){ tint(s.x, s.y+s.R*0.3, s.R*0.7, s.col, a*0.8); pool(s.x, s.y+s.R*0.62, s.R*0.5, s.R*0.12, s.col, a*0.7); }
+      else if(s.kind==='window'||s.kind==='door') tint(s.x, s.y+s.h*0.4, Math.max(40,s.R*0.6), s.col, a*0.6);
+      else tint(s.x, s.y, Math.max(10, s.R*0.75), s.col, s.kind==='led'?Math.min(0.4,a*2.5):a);
     }
     for(let i=0;i<tanks.length;i++){
       const t=tanks[i];

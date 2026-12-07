@@ -120,7 +120,7 @@
     const cx=bx+bw/2, cy=by+bh/2;
     const L=window.MV_LIGHT;
     let lx=-0.3, ly=-0.85;
-    if(L&&L.sample){ try{ const s=L.sample(cx,cy); lx=s.x; ly=s.y; }catch(e){} }
+    if(L&&L.sample){ try{ const s=L.sample(cx,cy,a); lx=s.x; ly=s.y; }catch(e){} }
     const room=L&&L.room!=null?L.room:1;
     const k=0.35+0.65*clamp(room,0,1);
     const R=Math.max(8,Math.hypot(bw,bh)*0.55);

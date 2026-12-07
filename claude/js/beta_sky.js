@@ -320,9 +320,37 @@
       if(id==='1.2'){ g.fillStyle=lit; for(let i=0;i<30;i++) g.fillRect(Math.floor(hash(i,325)*w),Math.floor(hash(i,326)*60),1,1); }
     });
   }
+  // T694 (Paulo, Dec 7: the Midjourney Mind & Venture background): an out-of-focus band of buildings
+  // with lit windows of uneven brightness, mostly warm, a few cool and red. Baked once at full
+  // resolution with a real blur. The windows are a second canvas so they can light up at night.
+  function bokehTex(th, id){
+    const w=2048, h=id==='1.3'?300:220, tall=id==='1.3'?1:id==='1.2'?0.55:0.7;
+    const sil=document.createElement('canvas'); sil.width=w; sil.height=h;
+    const win=document.createElement('canvas'); win.width=w; win.height=h;
+    const raw=document.createElement('canvas'); raw.width=w; raw.height=h;
+    const rawW=document.createElement('canvas'); rawW.width=w; rawW.height=h;
+    const g=raw.getContext('2d'), gw=rawW.getContext('2d');
+    const body=mixHex(th.pine||'#20302a','#05060c',0.62);
+    let x=0, i=0;
+    while(x<w){
+      const bw=60+Math.floor(hash(i,401)*110), bh=Math.floor((50+hash(i,402)*(h-60))*tall);
+      g.fillStyle=hash(i,403)<0.5?body:mixHex(body,'#000000',0.3); g.fillRect(x,h-bh,bw,bh);
+      for(let yy=h-bh+10; yy<h-8; yy+=16) for(let xx=x+8; xx<x+bw-10; xx+=14){
+        const r=hash(xx*0.37+i,yy*0.71);
+        if(r<0.42) continue;
+        const k=hash(xx,yy+i);
+        gw.fillStyle=k<0.06?'rgba(255,70,60,0.9)':k<0.18?'rgba(170,215,255,0.85)':'rgba(255,'+(196+Math.floor(k*40))+','+(110+Math.floor(k*60))+','+(0.35+r*0.6).toFixed(2)+')';
+        gw.fillRect(xx,yy,8,9);
+      }
+      x+=bw+Math.floor(hash(i,404)*14); i++;
+    }
+    const s=sil.getContext('2d'); s.filter='blur(3px)'; s.drawImage(raw,0,0);
+    const ww=win.getContext('2d'); ww.filter='blur(5px)'; ww.drawImage(rawW,0,0); ww.filter='blur(1.5px)'; ww.globalCompositeOperation='lighter'; ww.drawImage(rawW,0,0);
+    return {sil, win};
+  }
   function get(id){
     const th=THEMES[id]||THEMES.default;
-    if(!cache[id]) cache[id]={th, sky:skyTex(th), far:farTex(th), town:townTex(th), aurora:auroraTex(th), cloud:cloudTex(th), mid:midTex(th), ridge:ridgeTex(th), row:rowTex(th), yard:yardTex(th,id), hedge:hedgeTex(th,id), grove:groveTex(th,id)};
+    if(!cache[id]) cache[id]={th, sky:skyTex(th), far:farTex(th), town:townTex(th), aurora:auroraTex(th), cloud:cloudTex(th), mid:midTex(th), ridge:ridgeTex(th), row:rowTex(th), yard:yardTex(th,id), hedge:hedgeTex(th,id), grove:groveTex(th,id), bokeh:bokehTex(th,id)};
     return cache[id];
   }
   let shoot=null, flock=null;
@@ -479,6 +507,13 @@
     tile(L.mid,cx*0.17,horizon-L.mid.height*PXS+56,PXS);
     haze(horizon-10,40,0.035,th);
     tile(L.row,cx*0.26,horizon-L.row.height*PXS+64,PXS);
+    if(L.bokeh){
+      const by=horizon+70-L.bokeh.sil.height, night=Math.max(0,Math.min(1,(0.55-mood)/1.1));
+      ctx.globalAlpha=0.85; tile(L.bokeh.sil,cx*0.31,by,1);
+      ctx.globalAlpha=0.25+0.75*night; tile(L.bokeh.win,cx*0.31,by,1);
+      ctx.globalAlpha=1;
+      haze(horizon+30,50,0.04,th);
+    }
     tile(L.town,cx*0.38,horizon-L.town.height*PXS+70,PXS);
     tile(L.yard,cx*0.56,horizon-L.yard.height*PXS+78,PXS);
     lifeBits(cx, horizon, B.stageId||'1.1');

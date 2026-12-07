@@ -308,6 +308,7 @@
         ctx.setLineDash([]);
       }
     }
+    if(f>0&&window.MV_LIGHT&&MV_LIGHT.src) MV_LIGHT.src(item===2?6.5:2, 0, 0.5+2.5*f, c[0]+','+c[1]+','+c[2], 'led');   // T693: the charge bar is a tiny LED (~3 lm)
     ctx.restore();
   }
   let inMind=false; const _dch=window.drawCharacter;

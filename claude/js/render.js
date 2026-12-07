@@ -1,4 +1,4 @@
-﻿// ============================================================
+// ============================================================
 //  Mind & Venture — render.js
 //  Character/world canvas drawing, sprites, FX, enemies on screen.
 // ============================================================
@@ -1924,7 +1924,7 @@ function drawCharacter(){
     drawHead(_headFollow.x,_headFollow.y,p.pupilX,p.pupilY,headTuckVis,p.hero,peekAmt,chargeInfo,hatTX,hatTY,landHeadTuck,false);
   }
   window._mindHeadDmg=0;
-  if(window.MV_LIGHT) MV_LIGHT.head(p,_headFollow.x,_headFollow.y);
+  if(window.MV_LIGHT) MV_LIGHT.head(p,_headFollow.x,_headFollow.y,headR);
 
   // 4. BODY BOX â€” in front of glove arm + head
   drawBody(wcx,bTopS,fc,0);
