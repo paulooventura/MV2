@@ -758,6 +758,72 @@
     }
     ctx.restore();
   }
+  // Left side stays whole. The ceiling and the right wall still stop the canopy.
+  function clipTreeRightTop(cb, bx, by){
+    ctx.beginPath();
+    const rows=cb.rows;
+    const left=bx-TREE.W/2-8, floor=by+2;
+    if(!rows||rows.length<2){
+      ctx.rect(X(left),Y(cb.y),S(Math.max(8,(cb.x+cb.w)-left)),S(Math.max(8,floor-cb.y)));
+      ctx.clip(); return;
+    }
+    const top=rows[0];
+    ctx.moveTo(X(left),Y(top.y));
+    ctx.lineTo(X(top.x+top.w),Y(top.y));
+    for(let i=1;i<rows.length;i++){
+      const prev=rows[i-1], cur=rows[i];
+      ctx.lineTo(X(prev.x+prev.w),Y(cur.y));
+      ctx.lineTo(X(cur.x+cur.w),Y(cur.y));
+    }
+    const last=rows[rows.length-1];
+    ctx.lineTo(X(last.x+last.w),Y(floor));
+    ctx.lineTo(X(left),Y(floor));
+    ctx.closePath();
+    ctx.clip();
+  }
+  // Where the crown meets a solid, a few short vines try to grow through it.
+  function treePressVines(cb, bx, by){
+    const rows=cb.rows; if(!rows||!rows.length) return;
+    ctx.save(); ctx.lineCap='round'; ctx.lineJoin='round';
+    const top=rows[0], ceil=top.y;
+    const crownL=bx-300, crownR=Math.min(bx+320, top.x+top.w+4);
+    if(ceil>by-TREE.H+24 && ceil<by-90){
+      for(let i=0;i<12;i++){
+        const x=crownL+(crownR-crownL)*((i+0.45)/12);
+        if(x<top.x+10||x>top.x+top.w-4) continue;
+        const up=9+hash(i,111)*16, curl=(hash(i,112)-0.5)*18;
+        const x2=x+curl, y2=ceil-up;
+        ctx.strokeStyle='#1c463e'; ctx.lineWidth=Math.max(1.1,S(1.3+hash(i,113)*0.8));
+        ctx.beginPath(); ctx.moveTo(X(x),Y(ceil+5));
+        ctx.quadraticCurveTo(X(x+curl*0.25),Y(ceil-up*0.4),X(x2),Y(y2)); ctx.stroke();
+        if(hash(i,116)<0.55){
+          ctx.strokeStyle='#27584c'; ctx.lineWidth=Math.max(1,S(1.1));
+          ctx.beginPath(); ctx.moveTo(X(x+curl*0.35),Y(ceil-up*0.45));
+          ctx.quadraticCurveTo(X(x2+4),Y(ceil-up*0.7),X(x2+(hash(i,117)-0.5)*8),Y(y2+3)); ctx.stroke();
+        }
+        const ls=3+hash(i,114)*2.2;
+        ctx.fillStyle=hash(i,115)<0.5?'#8ae8c8':'#249876';
+        ctx.beginPath(); ctx.ellipse(X(x2),Y(y2),S(ls*1.15),S(ls*0.42),curl*0.03,0,Math.PI*2); ctx.fill();
+      }
+    }
+    const canopyTop=by-TREE.H+50, canopyBot=by-TREE.TRUNK+10;
+    for(let r=0;r<rows.length;r++){
+      const row=rows[r], y=row.y+T*0.45;
+      if(y<canopyTop||y>canopyBot) continue;
+      if(hash(r,120)<0.35) continue;
+      const wall=row.x+row.w;
+      if(bx+TREE.W/2-36<wall) continue;
+      const into=8+hash(r,121)*14, droop=(hash(r,122)-0.35)*12;
+      const x1=wall+into, y1=y+droop;
+      ctx.strokeStyle='#27584c'; ctx.lineWidth=Math.max(1.1,S(1.35));
+      ctx.beginPath(); ctx.moveTo(X(wall-8),Y(y));
+      ctx.quadraticCurveTo(X(wall+into*0.45),Y(y-5),X(x1),Y(y1)); ctx.stroke();
+      const ls=2.8+hash(r,123)*2;
+      ctx.fillStyle=hash(r,124)<0.5?'#8ae8c8':'#1c7048';
+      ctx.beginPath(); ctx.ellipse(X(x1),Y(y1),S(ls*1.25),S(ls*0.48),0.5,0,Math.PI*2); ctx.fill();
+    }
+    ctx.restore();
+  }
   function knowlTree(d){
     if(!treeImg) buildTree();
     const bx=d.x+T/2, by=d.y;                           // anchor = middle of the floor cell's top edge
@@ -765,8 +831,8 @@
     const B=window.MV_BETA;
     const cb=treeChamber(B,d);
     ctx.save();
-    // The full canopy draws. The image ends at the floor line, so it does not
-    // sink into the ground under the roots.
+    // Left branches stay whole. Ceiling and the right wall still stop the crown.
+    clipTreeRightTop(cb, bx, by);
     const tb=treeBeat();
     const ix=X(bx-TREE.W/2), iy=Y(by-TREE.H), iw=S(TREE.W), ih=S(TREE.H);
     ctx.globalCompositeOperation='source-over';
@@ -795,6 +861,7 @@
       ctx.fillStyle='rgba(160,255,220,'+(Math.sin(t*Math.PI)*(0.35+0.55*tw.beat))+')'; ctx.fillRect(X(x),Y(y),S(2.5),S(2.5));
     }
     ctx.restore();
+    treePressVines(cb, bx, by);
     try{ treeSeekCeiling(B,d,cb,bx,by); }catch(e){}
   }
   // Woody roots into the earth, drawn after the dirt so they read in the soil.
