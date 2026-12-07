@@ -746,7 +746,7 @@ const STORY_ART_Q=[];
 const TITLE_FRAME_N=12;
 let TITLE_FRAMES=null;
 let _titleAnimReady=false, _titleStaticReady=false;
-const TITLE_STATIC=(()=>{ const im=new Image(); im.onload=()=>{_titleStaticReady=true;}; im.onerror=()=>{console.warn('title art failed');}; im.src='assets/ui/title-capsule.jpg?v=445'; return im; })();   // home screen (Paulo, Nov 27 2026): the store key art, both robots, gold MIND & VENTURE 2 (scripts/make_title_capsule.py). title-home.jpg (the speaker on a wheel) stays in assets/ui/
+const TITLE_STATIC=(()=>{ const im=new Image(); im.onload=()=>{_titleStaticReady=true;}; im.onerror=()=>{console.warn('title art failed');}; im.src='assets/ui/title-plate.jpg?v=562'; return im; })();   // home screen: both robots, no wordmark painted in. The limestone lockup is drawn on top. title-capsule.jpg still has the old gold, for the store.
 const TITLE_STONE=(()=>{ const im=new Image(); im.src='assets/ui/title-limestone.png?v=561'; return im; })();   // limestone and chrome wordmark (the one that stays)
 if(TITLE_STATIC.complete&&TITLE_STATIC.naturalWidth) _titleStaticReady=true;
 function _titleArtMap(){
@@ -1553,38 +1553,15 @@ function _titleArtCursor(map,sx,sy){
   ctx.fillStyle='#c6ff9a';
   ctx.beginPath(); ctx.moveTo(x,y); ctx.lineTo(x,y+16*s); ctx.lineTo(x+22*s,y+8*s); ctx.closePath(); ctx.fill();
 }
-// The title's menu (Paulo, Nov 18): STORY MODE · OPTIONS · TEST MODE, drawn in the
-// art's own phosphor-green lettering on a dark glass plate that covers the words
-// painted into the art. LOCAL PLAY / CREATIVE MODE were removed from the title.
-// The key art still has the old gold serif wordmark painted on. The title
-// itself is the face we chose for the screen: MV Pixel, the same letters
-// uiLogo already draws everywhere else.
+// One title: the limestone lockup, in the slot the gold wordmark used to occupy
+// (low, across the wheels). The plate behind it has no letters of its own.
 function _drawTitleWordmark(map){
-  const label='MIND & VENTURE 2';
-  const n=_titleMenuItems().length;
-  const menuTop=H-12-n*(n>3?32:40);
-  let px=Math.round(Math.min(W*0.046,H*0.07));
-  ctx.save();
-  ctx.font=Math.round(px*1.25)+'px "MV Pixel", monospace';
-  if(ctx.letterSpacing!==undefined) ctx.letterSpacing=(px*0.04)+'px';
-  const tw=ctx.measureText(label).width||1;
-  ctx.restore();
-  px=Math.max(22, Math.round(px*Math.min(W*0.9, map.im.naturalWidth*map.s*0.86)/tw));
-  const bandTop=map.dy+map.im.naturalHeight*map.s*0.28;
-  const bandBot=Math.min(map.dy+map.im.naturalHeight*map.s*0.78, menuTop-6);
-  const cy=(bandTop+bandBot)/2;
-  ctx.save();
-  const g=ctx.createLinearGradient(0,bandTop,0,bandBot);
-  g.addColorStop(0,'rgba(5,1,12,0)');
-  g.addColorStop(0.1,'rgba(5,1,12,1)');
-  g.addColorStop(0.9,'rgba(5,1,12,1)');
-  g.addColorStop(1,'rgba(5,1,12,0)');
-  ctx.fillStyle=g; ctx.fillRect(0,bandTop-8,W,Math.max(8,bandBot-bandTop)+16);
-  ctx.restore();
-  if(TITLE_STONE.complete&&TITLE_STONE.naturalWidth){
-    const iw=Math.min(W*0.78, 760), ih=iw*(TITLE_STONE.naturalHeight/TITLE_STONE.naturalWidth);
-    ctx.drawImage(TITLE_STONE,(W-iw)/2,cy-ih*0.55,iw,ih);
-  }
+  if(!(TITLE_STONE.complete&&TITLE_STONE.naturalWidth)) return;
+  const artW=map.im.naturalWidth*map.s;
+  const iw=Math.min(artW*0.78, W*0.86);
+  const ih=iw*(TITLE_STONE.naturalHeight/TITLE_STONE.naturalWidth);
+  const cy=map.dy+map.im.naturalHeight*map.s*0.705;
+  ctx.drawImage(TITLE_STONE,(W-iw)/2,cy-ih/2,iw,ih);
 }
 function _drawTitleMenuOverArt(map){
   const rows=_titleMenuGeom(); if(!rows.length) return;
