@@ -103,8 +103,13 @@
     if(hp<=10) return 28+reach*0.04;
     return 34+reach*0.07*smooth((hp-10)/90);
   }
+  function cardUp(){
+    const B=window.MV_BETA;
+    return !!(B&&(B.results||B.ending));
+  }
   L.draw=function(){
     const heads=L.heads, tanks=L.tanks; L.heads=[]; L.tanks=[];
+    if(cardUp()){ L.room=1; L.glow=[]; L.spots.length=0; L.beams.length=0; L.frame=[]; return; }
     if(!L.on||typeof _gameState==='undefined'||(_gameState!=='game'&&_gameState!=='paused')){ L.room=1; L.glow=[]; L.spots.length=0; L.beams.length=0; return; }
     if(typeof p==='undefined'||!p||(typeof _gameOver!=='undefined'&&_gameOver&&!shutting())){ L.room=1; L.glow=[]; L.spots.length=0; L.beams.length=0; return; }
     const hp=tankHp(p), room=roomOf(hp);
@@ -120,7 +125,7 @@
     for(const h of heads){
       const pl=h.pl; if(!pl) continue;
       const thp=pl===p?hp:tankHp(pl);
-      lights.push({x:h.x,y:h.y,hp:thp,pl});
+      lights.push({x:h.x,y:h.y,hp:thp,pl,bit:h.bit});
     }
     const extra=L.extra.splice(0,L.extra.length);
     const reach=Math.hypot(W,H);
@@ -146,10 +151,27 @@
       g.fillStyle=gr; g.fillRect(x-R,y-R,R*2,R*2);
     }
     const goreNow=(window.MV_CONSOLE&&MV_CONSOLE.mode==='gore')||(window.MV_LIFT&&(MV_LIFT.pull||0)<-0.2);
+    function behindDoor(x,y){
+      const D=window.MV_DOORS;
+      if(!D||!D.doors||!D.leafSpan) return false;
+      for(let i=0;i<D.doors.length;i++){
+        const d=D.doors[i];
+        if(!d||d.st==='open'||d.st==='smashed') continue;
+        let span; try{ span=D.leafSpan(d); }catch(e){ span=null; }
+        if(!span||span.wv<8) continue;
+        const a=bitmapPoint(sx(span.px), sy(d.r0*32)), b=bitmapPoint(sx(span.px+span.wv), sy((d.r1+1)*32));
+        const x0=Math.min(a.x,b.x), y0=Math.min(a.y,b.y), x1=Math.max(a.x,b.x), y1=Math.max(a.y,b.y);
+        if(x>=x0&&x<=x1&&y>=y0&&y<=y1) return true;
+      }
+      return false;
+    }
     for(const l of lights){
+      const pl=l.pl;
+      if(pl&&(pl.crouchAmt||0)>0.62) continue;
       const pxy=l.bit?l:place(l.x,l.y);
+      if(behindDoor(pxy.x,pxy.y)) continue;
       const R=bulbR(l.hp, reach)*(goreNow?1.7:1);
-      sharp(pxy.x,pxy.y,R*(1+hi*0.22),Math.min(1,(goreNow?1:flickOf(l.hp))*(1+hi*1.25)));
+      sharp(pxy.x,pxy.y+8,R*(1+hi*0.22),Math.min(1,(goreNow?1:flickOf(l.hp))*(1+hi*1.25)));
     }
     if(L.rv>0&&hp>2.5){
       const a=Math.min(1, hp/18);
@@ -180,6 +202,19 @@
       }
     }
     g.globalCompositeOperation='source-over';
+    if(amb>0.04&&window.MV_DOORS&&MV_DOORS.doors&&MV_DOORS.leafSpan){
+      g.fillStyle='rgba(0,0,0,'+amb.toFixed(3)+')';
+      const doors=MV_DOORS.doors;
+      for(let i=0;i<doors.length;i++){
+        const d=doors[i];
+        if(!d||d.st==='open'||d.st==='smashed') continue;
+        let span; try{ span=MV_DOORS.leafSpan(d); }catch(e){ span=null; }
+        if(!span||span.wv<8) continue;
+        const a=bitmapPoint(sx(span.px), sy(d.r0*32)), b=bitmapPoint(sx(span.px+span.wv), sy((d.r1+1)*32));
+        const x=Math.min(a.x,b.x), y=Math.min(a.y,b.y);
+        g.fillRect(x,y,Math.abs(b.x-a.x),Math.abs(b.y-a.y));
+      }
+    }
     ctx.save();
     ctx.setTransform(1,0,0,1,0,0);
     ctx.globalAlpha=1;
@@ -196,10 +231,8 @@
     const glow=[];
     const put=(x,y,R,col,a,box)=>{ const s=place(x,y); glow.push({x:s.x,y:s.y,R,col,a,hw:box?box.hw:0,hh:box?box.hh:0,soft:!!(box&&box.soft)}); };
     const putBit=(x,y,R,col,a)=>{ glow.push({x,y,R,col,a,soft:1}); };
-    for(const l of lights){
-      const mind=!(l.pl&&l.pl.hero==='venture');
-      putBit(l.x,l.y, goreNow?34:22, mind?'210,180,255':'255,150,140', goreNow?0.55:0.46);
-    }
+    // The glass rim is drawn with the head, under the hat and the body.
+    // A disc here would paint back over both, and over a door in front.
     for(const t of tanks){
       const cx=t.center?t.x:t.x+t.w/2, cy=t.center?t.y:t.y+t.h/2;
       putBit(cx,cy, Math.max(10, Math.max(t.w,t.h)*0.55), '140,255,150', goreNow?0.1:0.06);
@@ -272,8 +305,7 @@
       const mind=!(l.pl&&l.pl.hero==='venture');
       const col=mind?'186,140,255':'255,118,108';
       const fl=l.hp<=2.5?0.45:1;
-      tint(l.x, l.y+4, 26, col, 0.42*fl);
-      pool(l.x, l.y+46, goreNow?78:64, 22, col, (goreNow?0.46:0.36)*fl);
+      pool(l.x, l.y+52, goreNow?78:64, 18, col, (goreNow?0.4:0.28)*fl);
     }
     for(let i=0;i<tanks.length;i++){
       const t=tanks[i];
@@ -399,6 +431,8 @@
   if(document.readyState==='loading') document.addEventListener('DOMContentLoaded', mountLamps); else mountLamps();
   function paintLampOverlay(){
     const game=document.getElementById('c');
+    const B=window.MV_BETA;
+    if(B&&(B.results||B.ending)){ if(lampCv.style.display!=='none') lampCv.style.display='none'; return; }
     const glow=L.glow||[];
     if(!game||!glow.length){ if(lampCv.style.display!=='none') lampCv.style.display='none'; return; }
     mountLamps();

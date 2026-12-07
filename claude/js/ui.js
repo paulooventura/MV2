@@ -1259,7 +1259,7 @@ function drawAtmosphere(){
   // The picture is the inside of the bulb. A clear round core falls off to a
   // dim glass edge. The glare stays on the horizontal middle and rides up or
   // down with wherever he is looking. Menus keep the old soft frame.
-  const playing=_gameState==='game'&&!_paused;
+  const playing=_gameState==='game'&&!_paused&&!(window.MV_BETA&&(MV_BETA.results||MV_BETA.ending));
   if(!playing){
     if(!_vigCanvas||_vigCanvas.width!==W||_vigCanvas.height!==H){
       _vigCanvas=document.createElement('canvas'); _vigCanvas.width=W; _vigCanvas.height=H;

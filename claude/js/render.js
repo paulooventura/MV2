@@ -796,6 +796,20 @@ function drawHead(cx,cy,pupilX,pupilY,ca2=0,hero='mind',peek=0,charge=null,hatTX
   for(let i=0;i<3;i++){ctx.fillStyle='#4e5660';ctx.fillRect(cx-12,baseY+1.5+i*1.5,24,0.8);}
   ctx.fillStyle='#5a6270';ctx.fillRect(cx-14,baseY+5,28,4);
   ctx.fillStyle='#6a7280';ctx.fillRect(cx-13,baseY+6,26,2.5);
+  // The glass edge is the lamp. Drawn before the hat, so the brim cuts the light,
+  // and before the body, so a tucked head keeps this glow behind the cabinet.
+  if(!hostile){
+    const rim=MIR?'255,214,90':(tone&&tone.glow?tone.glow:(isVen?'255,90,120':'196,140,255'));
+    ctx.save();
+    ctx.globalCompositeOperation='lighter';
+    ctx.shadowColor='rgba('+rim+',0.95)'; ctx.shadowBlur=18;
+    ctx.strokeStyle='rgba('+rim+',0.98)'; ctx.lineWidth=3.4; ctx.lineCap='round';
+    ctx.beginPath(); ctx.ellipse(cx,drawY,R+1.4,R+3.4,0,0,Math.PI*2); ctx.stroke();
+    ctx.shadowBlur=8;
+    ctx.strokeStyle='rgba(255,255,255,0.82)'; ctx.lineWidth=1.35;
+    ctx.beginPath(); ctx.ellipse(cx,drawY,R-0.6,R+1.2,0,0,Math.PI*2); ctx.stroke();
+    ctx.restore();
+  }
   if(hostile&&window._mirrorHat){ window._hatStill=true; try{ _drawMindWideHat(cx,drawY,R,0,0); } finally{ window._hatStill=false; } }   // the mirror enemy wears MIND's own hat
   if(!hostile){
     const htx=unifiedHat?0:hatTX, hty=unifiedHat?0:hatTY;
