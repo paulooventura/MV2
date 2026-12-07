@@ -2503,23 +2503,23 @@
       const near=Math.abs(dx)<120&&dy<80;
       L.moving=false;
       if(near){
-        L.face=dx>0?1:-1;
+        L.face=dx>0?1:-1; L.vx=0; L.moving=false;
         // A new story owes Laitu's opening. Standing beside him must not spend that on a toast.
         if(!L.opened && B.storySlot!=null && B.stageId==='1.1'){ L.moving=false; L.vx=0; }
         else if(!L.met){ L.met=true; L.talkT=200;
           if(typeof uiShowToast==='function') uiShowToast('LAITU: THEY TOOK THE ELDERS. FOLLOW THE KNOWL SEEDS, MIND!'); }
         else if(L.talkT<=0){ L.line=(L.line+1)%LAITU_TALK.length; L.talkT=200; }
-      }else if(L.pause>0){ L.pause--; L.face=L.dir; }
+      }else if(L.pause>0){ L.pause--; L.face=L.dir; L.vx=0; L.moving=false; }
       else{
-        L.x+=L.dir*0.7; L.stepT+=0.18; L.moving=true; L.face=L.dir;
-        if(L.x<=L.mn||L.x>=L.mx){ L.x=Math.max(L.mn,Math.min(L.mx,L.x)); L.dir=-L.dir; L.pause=50+Math.random()*70|0; }
-        else if(Math.random()<0.004) L.pause=40+Math.random()*60|0;      // stops to look around now and then
+        L.vx=(L.dir||1)*1.05; L.stepT+=0.18; L.moving=true; L.face=L.dir;
+        if(L.x<=L.mn||L.x>=L.mx){ L.dir=-(L.dir||1); L.vx=L.dir*1.05; L.pause=50+Math.random()*70|0; }
+        else if(Math.random()<0.004){ L.pause=40+Math.random()*60|0; L.vx=0; L.moving=false; }
       }
       if(L.talkT>0) L.talkT--;
       B.talking=L.talkT>0;
       if(window.MV_BETA_AUDIO&&MV_BETA_AUDIO.talk) MV_BETA_AUDIO.talk(B.talking);
     }else if(!L||!L.route) B.talking=false;
-    if(L) plantLaitu(L);
+    if(L) stepLaitu(L);
     b1PunchWatch();
   };
 
@@ -3420,16 +3420,40 @@
   }
   function plantLaitu(L){
     if(!L||L._held) return;
+    const x=L.x;
     let feet=L.feet;
-    if(bodyInGround(L.x, feet)){
-      const up=typeof gridStandY==='function'?gridStandY(L.x, feet-80, {maxUp:40, maxDrop:200}):null;
-      if(up!=null&&!bodyInGround(L.x, up)) feet=up;
-      else feet=openFloor(L.x);
+    if(typeof gridStandY==='function'){
+      const gy=gridStandY(x, feet, {maxUp:(typeof T==='number'?T:32)+8, maxDrop:(typeof T==='number'?T:32)*6});
+      if(gy!=null) feet=gy;
     }
-    if(bodyInGround(L.x, feet)){
-      for(let up=8; up<=280; up+=8){ if(!bodyInGround(L.x, feet-up)){ feet=feet-up; break; } }
+    // A point exactly on the tile top is the hero's sole. Anything lower is inside the floor.
+    if(typeof gridWorldSolid==='function'){
+      let up=0;
+      while(up<96 && gridWorldSolid(x, feet-1)){ feet-=2; up+=2; }
     }
     L.feet=feet;
+  }
+  function laituBody(L){
+    const sw=typeof SW!=='undefined'?SW:48, fo=typeof FEET_OFF!=='undefined'?FEET_OFF:88;
+    if(!L._b) L._b={og:true,vx:0,vy:0,hero:'mind',fc:false,crouchAmt:0};
+    const b=L._b;
+    b.x=L.x-sw/2; b.y=(L.feet||0)-fo; b.vx=L.vx||0; b.vy=L.vy||0; b.og=L.og!==false; b.fc=(L.face||1)<0;
+    return b;
+  }
+  function stepLaitu(L){
+    if(!L||L._held||L._lift) return;
+    plantLaitu(L);
+    if(typeof _movePlayerWithColl!=='function') return;
+    const b=laituBody(L);
+    b.vy=Math.min((b.vy||0)+(typeof GRAV==='number'?GRAV:0.52), 14);
+    _movePlayerWithColl(b, b.vx||0, b.vy||0);
+    if(b.og&&(b.vy||0)>0) b.vy=0;
+    const sw=typeof SW!=='undefined'?SW:48, fo=typeof FEET_OFF!=='undefined'?FEET_OFF:88;
+    L.x=b.x+sw/2; L.feet=b.y+fo; L.vx=b.vx; L.vy=b.vy; L.og=!!b.og;
+    if(!L.route){
+      if(L.mn!=null&&L.x<=L.mn){ L.x=L.mn; L.dir=1; if((L.vx||0)<0) L.vx=0; }
+      if(L.mx!=null&&L.x>=L.mx){ L.x=L.mx; L.dir=-1; if((L.vx||0)>0) L.vx=0; }
+    }
   }
   function laituGoHome(L){
     // From the living room, out our door, up the hill, into his.
@@ -3445,6 +3469,7 @@
     L.ri=0; L.vx=0; L.met=true; L.opened=true; L.talkT=0; L.pause=0;
   }
   function laituRouteTick(L){
+    L._lift=false;
     const job=L.route&&L.route[L.ri];
     if(!job){ L.route=null; L.moving=false; B.talking=false; return; }
     const D=window.MV_DOORS;
@@ -3452,19 +3477,16 @@
       L.moving=false; L.vx=0; D.nudge(job.open,true); L.face=Math.sign((job.at||job.x)-L.x)||1; return;
     }
     const dx=job.x-L.x, ad=Math.abs(dx);
+    L._lift=false;
     L.vx=Math.min(2.15,(L.vx||0)+0.07);
-    if(ad>3){ L.x+=Math.sign(dx)*Math.min(L.vx,ad); L.face=dx>0?1:-1; L.moving=true; L.stepT+=job.lift?0.16:0.28; }
-    else L.moving=false;
+    if(ad>3){ L.vx=Math.sign(dx)*Math.min(Math.abs(L.vx),ad); L.face=dx>0?1:-1; L.moving=true; L.stepT+=job.lift?0.16:0.28; }
+    else { L.moving=false; L.vx=0; }
     if(job.lift){
+      L._lift=true; L.vx=0;
       L.feet+=(job.y-L.feet)*0.08;
-      if(Math.abs(L.feet-job.y)<4&&ad<8){ L.feet=job.y; L.ri++; }
+      if(Math.abs(L.feet-job.y)<4&&ad<8){ L.feet=job.y; L.ri++; L._lift=false; }
       return;
     }
-    if(typeof gridStandY==='function'){
-      const gy=gridStandY(L.x, L.feet, {maxUp:16, maxDrop:8});
-      if(gy!=null&&!bodyInGround(L.x, gy)) L.feet+=(gy-L.feet)*0.45;
-    }
-    plantLaitu(L);
     if(ad<8&&Math.abs(L.feet-job.y)<48){
       if(job.close&&D&&D.nudge) D.nudge(job.close,false);
       if(job.done){ L.route=null; L.moving=false; L.x=job.x; L.pause=40; L.mn=Math.min(L.mn,L.x-70); L.mx=Math.max(L.mx,L.x+70); B.talking=false;

@@ -1823,7 +1823,7 @@ function drawLaituFigure(cx,feetY,scale,opts={}){
   const metalD='#252830',metalM='#3d434c',metalH='#6a7380',metalE='#959eaa';
   const woodD='#5a3d22',woodM='#7a5230',woodH='#a07040';
   ctx.save();
-  ctx.translate(cx,feetY+bob*s);
+  ctx.translate(cx,feetY+bob*s-4*s);
   if(!faceR) ctx.scale(-1,1);
   if(stepping) ctx.rotate(swing*0.07);
   ctx.scale(s,s);
