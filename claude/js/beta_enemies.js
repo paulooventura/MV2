@@ -649,7 +649,7 @@
     const sh=notchShape(e); if(!sh){ e.tumble=null; return; }
     if(tb.f0==null) tb.f0=e._flips||0;
     const over=(e._flips||0)!==tb.f0, h=Math.PI/sh.n;
-    if(!over&&tb.t<70) e._heave=tb.dir*notchK(sh)*Math.sin(h)*(e._ai==='tri'?2.0:2.2);
+    if(!over&&tb.t<70) e._heave=tb.dir*notchK(sh)*Math.sin(h)*(e._ai==='tri'?(e._tryn?1.15:2.0):2.2);
     const grounded=floorUnder(e.x,e.w,e.y+e.h+3)||platUnder(e.x,e.w,e.y+e.h+3);
     if(over&&!grounded){ e.tumble=null; e.og=false; e.vy=0; e._falling=true; e._plat=null; return; }   // stepped off onto MIND
     const settled=over&&Math.abs(e._w||0)<0.004&&Math.abs(e._lift||0)<0.6;
@@ -919,8 +919,8 @@
     if(cooling){
       e.cool--; e.heat=0;
       if(e.cool%5===0) PFXS.push({x:c.x+(Math.random()-0.5)*e.w*0.6,y:e.y+4,vx:(Math.random()-0.5)*0.6,vy:-0.8-Math.random()*0.6,life:24,maxLife:24,r:3+Math.random()*3,col:'rgba(220,220,230,0.6)'});
-    }else if(e._ai==='circle'){
-      e.heat=0; e.fuse=0;                                 // the circle's own mind: no heat bomb
+    }else if(e._ai==='circle'||e._tryn){
+      e.heat=0; e.fuse=0;                                 // the circle and TrynGlow: no heat bomb
     }else{
       const want=(near||gore)?Math.max(0,Math.min(1,((gore?HEAT_FAR+T:HEAT_FAR)-gap)/((gore?HEAT_FAR+T:HEAT_FAR)-T))):0;
       e.heat+=(want-e.heat)*(gore?0.09:0.06);
@@ -938,7 +938,7 @@
     }
     // rope (square + triangle)
     // rope him from range (it can't be dodged by just standing back), then reel
-    if(!cooling&&e._ai!=='circle'&&los&&!e.fuse&&e.ropeCd<=0&&!ropeOf(e)&&dist<(gore?ROPE_R+2*T:ROPE_R)+e.w/2&&gap>T*1.5&&!(B.hasIsolator&&B.mindWet>0.3)&&!(window.MV_LIFT&&(MV_LIFT.sealed||MV_LIFT.hold))){
+    if(!e._tryn&&!cooling&&e._ai!=='circle'&&los&&!e.fuse&&e.ropeCd<=0&&!ropeOf(e)&&dist<(gore?ROPE_R+2*T:ROPE_R)+e.w/2&&gap>T*1.5&&!(B.hasIsolator&&B.mindWet>0.3)&&!(window.MV_LIFT&&(MV_LIFT.sealed||MV_LIFT.hold))){
       throwRope(e,m.x,m.y,'mind');
       e.ropeCd=Math.max(8,Math.round((DIFF()===1?300:DIFF()===2?220:160)*(gore?0.55:1))-(gore?(e._atkStagger||0):0));
     }
@@ -959,7 +959,8 @@
     slopeRest(e);
     if(e._ai==='circle'){ rollTick(e,hunt,gface); return; }
     if(--e.stepCd<=0){
-      const dir=hunt?gface:e.dir, below=m.y>e.y+e.h+T, above=m.y<e.y-T;
+      let dir=hunt?gface:e.dir; if(e._tryn&&e._trynAway) dir=-dir;
+      const below=m.y>e.y+e.h+T, above=m.y<e.y-T;
       // C drops off its ledge on purpose when MIND is right below — to land on him
       if(e.aware&&e._ai==='square'&&below&&Math.abs(dx)<e.w*1.6&&sees(e)&&startTumble(e,dir,true)){}
       else if(e.aware&&Math.abs(dx)<e.w*0.5+T&&(above||below)&&ropeTravel(e,dir,m)){}   // he's over / under it: rope to his floor
@@ -1147,6 +1148,7 @@
     if(!e.og&&e._ai!=='circle') e.ang=(e.ang||0)+(e.vx||0)*0.035; else if(e._ai==='circle') e.roll=(e.roll||0)+(e.vx||0)/(e.w/2);
     if(e._thrownF<=1&&!notchShape(e)) e.ang=0;
   }
+  B.startTumble=startTumble;
   B.enemyAITick=function(){
     if(!p) return;
     for(const e of ENEMS){
@@ -1224,7 +1226,7 @@
     if((e._faceT||0)>0){ e._faceT--; if(!e._faceT && e._face==='hit') e._face=''; }
     try{
       const charging=typeof p!=='undefined'&&p&&((p.pCharging&&(p.pCharge||0)>8)||(p.laserCharging&&(p.laserCharge||0)>8));
-      if(charging && e._face!=='hit'){
+      if(charging && e._face!=='hit' && e._face!=='laugh' && e._face!=='talk'){
         const dx=(p.x||0)-(e.x||0), dy=(p.y||0)-(e.y||0);
         if(dx*dx+dy*dy<36864) e._face='scare';
       }else if(e._face==='scare') e._face='';
@@ -1362,7 +1364,7 @@
   function drawAi(e){
     const off=!e.alive, heat=off?0:e.heat||0, flash=e.fuse&&(e.fuse>>2)%2===0;
     const cool=Math.min(1,(e.cool||0)/20);
-    const ball=e._ai==='circle'?ballLook(e):(e._foe==='tryn'?trynLook(e):null);
+    const ball=e._ai==='circle'?ballLook(e):(e._tryn?trynLook(e):null);
     const fill=ball?ball.fill:(off?'#6a6470':flash?'#ffffff':cool>0?lerpCol(lerpCol('f6efe2','e8392a',heat).match(/\d+/g).map(v=>(+v).toString(16).padStart(2,'0')).join(''),'8a8696',cool):lerpCol('f6efe2','e8392a',heat));
     const ink=ball?ball.ink:(off?'#2a2830':heat>0.55?'#fff4e0':INK);
     const cx=sx(e.x+e.w/2), cy=sy(e.y+e.h/2), s=sw(e.w);
@@ -1407,7 +1409,7 @@
     // The ink used to be stroked on the path, so half of it hung outside the
     // fill and read as a second triangle shifted off the foe. Clip to the
     // silhouette and stroke at double width: the ink's outer edge IS the art.
-    if(e._foe==='tryn'&&!off&&ball){
+    if(e._tryn&&!off&&ball){
       ctx.save(); ctx.shadowColor=ball.ink; ctx.shadowBlur=Math.max(8,s*0.22);
       ctx.strokeStyle=ball.ink; ctx.lineWidth=Math.max(2.2,s*0.05); shape(); ctx.stroke(); ctx.restore();
     }
@@ -1426,7 +1428,7 @@
       g.addColorStop(1,'rgba(0,0,0,'+(0.62+0.34*(1-lit.lum)).toFixed(3)+')');
       ctx.fillStyle=g; ctx.beginPath(); ctx.arc(0,0,s/2,0,Math.PI*2); ctx.fill();
       ctx.restore();
-    }else if(e._foe==='tryn'){
+    }else if(e._tryn){
       const lit=(window.MV_LIGHT&&MV_LIGHT.sample)?MV_LIGHT.sample(cx,cy):{x:-0.2,y:-0.85,lum:0.7};
       const hx=(lit.x||0)*s*0.22, hy=(lit.y||0)*s*0.16;
       const g=ctx.createRadialGradient(hx,hy,s*0.02,hx*0.15,hy*0.15,s*0.72);
