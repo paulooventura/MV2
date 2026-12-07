@@ -2278,9 +2278,18 @@
     if(B.actorOwns&&B.actorOwns(who||p,d.item)&&!d._knocked) return false;
     it.taken=true;
     const left=(B.crateLoose?B.crateLoose(d):[]).filter(q=>q&&!q.taken);
-    if(!left.length) d.got=true;
+    if(!left.length){ d.got=true; if((d.item|0)===4) d.re=1800; }   // last Isolator ring: the crate grows back later
     B._itemWho=who||p;
-    if(who&&who._aiBro){ who._ownMask=(who._ownMask|0)|ITEM_UNLOCK_BITS[d.item]; who.item=d.item; who.itemStamina=100; try{ sfx('knowl_pickup'); }catch(e){} }
+    if((d.item|0)===4){
+      const other=who&&(who._aiBro||who._netPuppet||who._betaSib||(typeof p2!=='undefined'&&who===p2&&who!==p));
+      if(other) who._hasIso=true;
+      else {
+        B.hasIsolator=true; B.isoT=0;
+        if(!B.isoEver){ B.isoEver=true; if(B.stats) B.stats.items++; }
+        if(B.openPopup) B.openPopup(4);
+      }
+      try{ sfx('menu'); }catch(e){}
+    }else if(who&&who._aiBro){ who._ownMask=(who._ownMask|0)|ITEM_UNLOCK_BITS[d.item]; who.item=d.item; who.itemStamina=100; try{ sfx('knowl_pickup'); }catch(e){} }
     else if(who&&typeof p2!=='undefined'&&who===p2&&!p2._aiCompanion){
       if(!unlocked) _grantPlayerItem(d.item);
       else { p2.item=d.item; p2.itemStamina=100; try{ sfx('knowl_pickup'); }catch(e){} }
@@ -2322,6 +2331,7 @@
   function cratePickups(){
     tryCrateTouch(p);
     if(p2&&(p2._aiBro||typeof _playerCount!=='undefined'&&_playerCount===2&&!p2._aiCompanion)) tryCrateTouch(p2);   // _aiBro: the AI brother claims jacks like P2
+    try{ const sib=B.sibBody&&B.sibBody(); if(sib&&sib!==p&&sib!==p2) tryCrateTouch(sib); }catch(e){}
   }
 
   // ── Fireworks in the sky once every crystal and every seed is in ──

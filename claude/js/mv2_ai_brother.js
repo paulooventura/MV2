@@ -667,7 +667,18 @@
     }
     else if(water(bc.x,feetOf(bro)-50)&&!bro._hasIso){ mode='escape'; goalK=nearestDry(); }
     else if(st.heat>0.62&&nearHero){ mode='shield'; }
-    else if(wantIso&&!crateOnFloor){ mode='gather'; st.cur=iso; goalK=nodeBelow(iso.x,iso.y-6,260); if(goalK<0) goalK=nodeAt(iso.x,iso.y+10,3); if(goalK<0){ st.skip.set(iso,FR()+3600); mode='follow'; } }   // the Isolator first: water is where he dies
+    else if(wantIso&&!crateOnFloor){   // the Isolator first: water is where he dies. Break it, take one ring, leave the spare.
+      const loose=(B.crateLoose?B.crateLoose(iso):[]).filter(it=>it&&!it.taken);
+      if(loose.length){
+        mode='collect'; const it=loose.find(q=>!(q.noPick>0))||loose[0];
+        st.loot=it; st.leadX=it.x; st.help=null;
+        goalK=nodeAt(it.x, it.y+16, 4); if(goalK<0) goalK=nodeBelow(it.x, it.y, 200);
+      }else{
+        mode='help'; st.loot=null; st.help={w:{x:iso.x-16,y:iso.y-32,w:32,h:32}, until:FR()+900};
+        goalK=nodeBelow(iso.x, iso.y, 260); if(goalK<0) goalK=nodeAt(iso.x, iso.y+10, 3);
+      }
+      if(goalK<0){ st.skip.set(iso,FR()+3600); mode='follow'; }
+    }
     else if(SOLO&&broHurt){ mode='recover'; goalK=-1; if(seen){ const c=eC(seen), sgn=Math.sign(bc.x-c.x)||1; for(const dd of [460,360,260]){ goalK=nodeAt(bc.x+sgn*dd,feetOf(bro),4); if(goalK>=0) break; } } }   // low on HP: walk away from the foe and let him regenerate                  // low on HP: back off, regen
     else if(seen&&!broHurt&&!wantCrate&&(!SOLO||closeFoe||!sgNow)){ mode='fight'; }
     else{
@@ -1111,7 +1122,7 @@
       if(bro._lifeRegenT>=(bro.hero==='venture'?LIFE_REGEN_FRAMES_VEN:LIFE_REGEN_FRAMES)){ bro._lifeRegenT=0; bro.hp=Math.min(bro.maxHp,bro.hp+PLAYER_HIT_DMG); if(typeof _syncLivesFromHp==='function') _syncLivesFromHp(bro); } }
     if(bro.og&&!bro._down&&!wetBody(bro.x+SW/2,feetOf(bro))&&standable(Math.floor((bro.x+SW/2)/T()),Math.round(feetOf(bro)/T()))) bro.safe={x:bro.x,y:bro.y};
     // its own Isolator from the crate (one each)
-    const iso=B.isoPickup; if(iso&&!bro._hasIso&&Math.abs(bro.x+SW/2-iso.x)<64&&feetOf(bro)>iso.y-150&&feetOf(bro)<iso.y+40){ bro._hasIso=true; st.iso=true; st.isoStage=B.stageId; stats.items++; try{ sfx('menu'); }catch(e){} }
+    if(bro._hasIso){ st.iso=true; st.isoStage=B.stageId; }
     if(B._itemWho===bro&&st._lastWho!==bro) stats.items++; st._lastWho=B._itemWho;
     st.dx=bro.x-x0; st.dy=bro.y-y0;
   }

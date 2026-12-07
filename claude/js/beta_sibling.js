@@ -961,14 +961,7 @@
     const iso=B.isoPickup; if(S._isoCd>0) S._isoCd--;
     if(sibIso()||!iso||iso.got) return;
     const c=centre(S), d=Math.hypot(iso.x-c.x,iso.y-20-c.y);
-    if(Math.abs(c.x-iso.x)<64&&c.y>iso.y-150&&c.y<iso.y+24){            // its body over the crate
-      S._hasIso=true; S._fly=false; B.sibIsoGot=(B.sibIsoGot|0)+1;
-      iso.pop=20;                                                     // its own taken, yours is still in the crate
-      for(let k=0;k<14;k++){ const a=Math.random()*Math.PI*2, s=1.4+Math.random()*2.6; PFXS.push({x:iso.x,y:iso.y-20,vx:Math.cos(a)*s,vy:Math.sin(a)*s-1.2,life:18,maxLife:18,r:2,col:'#ffa040'}); }
-      try{ sfx('menu'); }catch(e){}
-      speak('GOT MY OWN ISOLATOR! THERE\'S ONE IN THERE FOR YOU TOO.',200);
-      return;
-    }
+    // A loose ring is claimed in cratePickups. Standing on the closed crate does not take one.
     if(S._isoCd>0||S._fly||!p) return;
     const dm=Math.hypot(iso.x-(p.x+SW/2),iso.y-(p.y+FEET_OFF));
     if(d<560&&dm<760){
@@ -986,6 +979,7 @@
     ctx.restore();
   }
   B.sibIso=()=>sibIso();
+  B.sibBody=function(){ return S&&active()?S:null; };
   // ── T495 (Paulo, Nov 11): the companion is its own entity: it keeps clear of danger (deadly() keeps it
   //    out of water without the Isolator), and now and then a little balloon pops over its head, like
   //    Laitu's: heads-ups about threats, a word when you're hurt or charged, small talk when it's calm.

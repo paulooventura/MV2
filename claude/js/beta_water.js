@@ -61,7 +61,7 @@
         F.rects.push(r);
         B.waters.push({c0:r.c0, c1:r.c1, r0:r.r0, r1:r.r1, px0:r.c0*T, px1:(r.c1+1)*T, base:r.r0*T, plug:r.plug});
       }else if(id==='Isolator'){
-        B.isoPickup={x:g.c*T+T/2, y:(g.r+1)*T, got:false};
+        B.isoPickup={x:g.c*T+T/2, y:(g.r+1)*T, got:false, item:4};
       }
     }
   };
@@ -1647,15 +1647,8 @@
       if(iso.re<=0){ iso.got=false; iso.pop=20;
         for(let k=0;k<12;k++){ const a=Math.random()*Math.PI*2; PFXS.push({x:iso.x,y:iso.y-20,vx:Math.cos(a)*2,vy:Math.sin(a)*2-1,life:18,maxLife:18,r:2,col:'#ffa040'}); } }
     }
-    if(!iso||iso.got||!p||B.hasIsolator) return;
-    const core=playerCoreHB(p), feet=p.y+FEET_OFF;
-    const iR=B.crateRect?B.crateRect(iso):{x:iso.x-23,y:iso.y-40,w:46,h:40};   // boxed: break it open first
-    if(iR&&ov(core.x-4,core.y,core.w+8,feet+6-core.y,iR.x,iR.y,iR.w,iR.h)){
-      iso.got=true; iso.re=ISO_RESPAWN; B.hasIsolator=true; B.isoT=0;
-      if(!B.isoEver){ B.isoEver=true; B.stats.items++; }
-      for(let k=0;k<16;k++){ const a=Math.random()*Math.PI*2, s=1.6+Math.random()*3; PFXS.push({x:iso.x,y:iso.y-20,vx:Math.cos(a)*s,vy:Math.sin(a)*s-1.5,life:16+Math.random()*12|0,maxLife:28,r:2+Math.random()*2,col:'#ffa040'}); }
-      if(B.openPopup){ B._itemWho=p; B.openPopup(4); }
-    }
+    // The fallen rings are claimed one each in beta_level, the same way as TRS, RCA, XLR and MEG.
+    // Touching one used to mark the whole crate taken, so the brother's ring vanished.
   }
   // a lightning bolt into the water: the whole body goes live (beta_weather.js)
   B.strikeWater=function(x,y){

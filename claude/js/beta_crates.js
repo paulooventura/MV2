@@ -41,6 +41,8 @@
     if(typeof ITEM_DROPS!=='undefined') for(const d of ITEM_DROPS) if(d&&!d.got) out.push(d);
     const r=typeof _mapRopePickup!=='undefined'?_mapRopePickup:null;
     if(r&&!r.got){ if(r.item==null) r.item=1; if(out.indexOf(r)<0) out.push(r); }
+    const iso=B.isoPickup;
+    if(iso&&!iso.got){ if(iso.item==null) iso.item=4; if(out.indexOf(iso)<0) out.push(iso); }
     return out;
   };
 
@@ -48,7 +50,13 @@
   // jack to each player who does not have it yet (online: 5 players, 2 have it -> 3 jacks).
   const BIT=i=>(typeof ITEM_UNLOCK_BITS!=='undefined'?ITEM_UNLOCK_BITS[i]:(1<<i));
   B.actorOwns=function(a,idx){
-    if(idx<0||idx>3||!a) return false;
+    if(!a) return false;
+    if(idx===4){                                                         // the Isolator: one wrap each, not a shared flag
+      if(a._aiBro||a._netPuppet||a._betaSib) return !!a._hasIso;
+      if(typeof p2!=='undefined'&&a===p2&&a!==p) return !!a._hasIso;
+      return !!(B.hasIsolator||a._hasIso);
+    }
+    if(idx<0||idx>3) return false;
     if(a===p) return _itemUnlocked(idx);
     if(a._aiBro||a._netPuppet) return ((a._ownMask|0)&BIT(idx))!==0;       // the AI brother and remote players keep their own set
     return _itemUnlocked(idx);                                             // a local second player shares the unlock mask
@@ -61,6 +69,7 @@
     if(typeof p!=='undefined'&&p&&!p._aiBro) add(p);
     if(typeof p2!=='undefined'&&p2&&(p2._aiBro||p2._netPuppet||(typeof _playerCount!=='undefined'&&_playerCount===2&&!p2._aiCompanion))) add(p2);
     try{ if(window.MV_AIBRO&&MV_AIBRO.bro) add(MV_AIBRO.bro); }catch(e){}
+    try{ const sib=B.sibBody&&B.sibBody(); if(sib) add(sib); }catch(e){}
     const ex=window.MV_NET&&MV_NET.extras?MV_NET.extras():[];
     for(const e of ex) add(e);
     return out;
@@ -203,13 +212,13 @@
     const R=rectOf(c);
     splinter(c.cx,R.y+R.h/2,3+Math.round(amount/12),0.7,ang);
     if(b.hp>0){ S('wood_hit'); netCrate(c.o,b); return; }
-    // broken: TWO jacks pop out (Paulo 2026-11-27: standard so both co-op players can grab one).
-    // Isolator (idx 4) stays a single ring — it respawns on its own timer.
+    // One jack (or Isolator ring) for every player who does not already have that item.
+    // The crate grows back on its own timer only after the last ring is taken.
     b.broken=true;
     splinter(c.cx,R.y+R.h/2,26,1.15,ang);
     S('wood_break'); S('ping');
     if(B.shake!=null) B.shake=Math.max(B.shake||0,4);
-    const over=force, dual=c.idx>=0&&c.idx<=3;
+    const over=force, dual=c.idx>=0&&c.idx<=4;
     if(dual){
       const n=Math.min(8,B.crateWanted(c.idx)); b.items=[];
       for(let k=0;k<n;k++) b.items.push(makeLoose(c,ang,over,n===1?0:(k/(n-1))*2-1));   // one jack for every player who lacks it, spread side to side
