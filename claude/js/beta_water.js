@@ -19,8 +19,8 @@
 //    - shoot a plug of electro blocks and the room behind empties through
 //      the hole and spreads over the floor beyond;
 //    - the only ways out are falling off the bottom of the world, or
-//      burning off: a TRS shot into water boils some of it to vapor, and
-//      electrified water steams away while the charge lasts.
+//      burning off: a standing pool loses one boil (10, or 24 charged);
+//      an isolated film evaporates. Live water steams while the charge lasts.
 //  Electricity: MIND is a speaker — without the Isolator, water shorts him.
 //  Enemies short out the moment they are in water. A TRS shot electrifies
 //  the whole connected body of water for a moment.
@@ -42,6 +42,10 @@
   B.waterShortsEnemies=true;
   const ENEMY_SHORT_FR=40;                                   // frames in the water before an enemy shuts down for good
   const ELEC_BOIL=0.006, BOIL_SHOT=10, BOIL_CHARGED=24;
+  // Speck under 5% is not a surface, so it does not grab the wheel. Half a cell is a standing pool.
+  const SKIM=0.05, POOL=0.55, BODY_CAP=8000;
+  const NEAR_COL=[0,-1,1,-2,2,-3,3,-4,4], SKIM_COL=[0,-1,1,-2,2], SKID_OX=[-52,52,-72,72];
+  let _bodyMemo=null;
   function stable(t){ if(t<=1) return 1; if(t<2+MAXC) return (1+t*MAXC)/(1+MAXC); return (t+MAXC)/2; }
 
   // ── Level hooks ────────────────────────────────────────────────
@@ -399,9 +403,9 @@
   function surfaceNear(x,y){
     if(!F.ready) return null;
     const NX=F.NX, M=F.M, BLK=F.BLK, cx=cX(x), cy=Math.max(0,Math.min(F.NY-1,cY(y)));
-    for(const dx of [0,-1,1,-2,2,-3,3,-4,4]){ const xx=cx+dx; if(xx<0||xx>=NX) continue;
-      for(const dy of [0,-1,1,-2,2,-3,3,-4,4]){ const yy=cy+dy; if(yy<0||yy>=F.NY) continue; let i=yy*NX+xx; if(BLK[i]||M[i]<0.05) continue;
-        let y2=yy; while(y2>0&&!BLK[i-NX]&&M[i-NX]>0.05){ i-=NX; y2--; }
+    for(const dx of NEAR_COL){ const xx=cx+dx; if(xx<0||xx>=NX) continue;
+      for(const dy of NEAR_COL){ const yy=cy+dy; if(yy<0||yy>=F.NY) continue; let i=yy*NX+xx; if(BLK[i]||M[i]<SKIM) continue;
+        let y2=yy; while(y2>0&&!BLK[i-NX]&&M[i-NX]>SKIM){ i-=NX; y2--; }
         return {x:xx, y:y2, i, top:topOf(i,y2)};
       } }
     return null;
@@ -453,6 +457,14 @@
     if(m&&Math.abs(y0+FEET_OFF-m.y)<=4&&pl.y>y0+0.5){ pl.y=y0; flat(); }
     return r;
   };
+  function shaftClip(m){
+    if(m.clipT!=null||typeof gridSolid!=='function'||typeof MV_GRID==='undefined'||!MV_GRID) return;
+    const t=MV_GRID.tile, c=Math.floor((m.x+m.w/2)/t);
+    let r0=Math.floor((m.ya+m.yb)/2/t), r1=r0;
+    while(r0>0&&!gridSolid(c,r0-1)) r0--;
+    while(r1<MV_GRID.rows-1&&!gridSolid(c,r1+1)) r1++;
+    m.clipT=r0*t; m.clipB=(r1+1)*t;
+  }
   function platformTick(){
     for(const m of B.platforms){
       if(m.vert){
@@ -478,11 +490,7 @@
             else{ m.dir=dy>0?1:-1; m.y+=m.dir*m.spd; }
           }
           m.dx=0; m.dy=m.wrapped?0:m.y-y0; m.hidden=false;
-          if(m.clipT==null&&typeof gridSolid==='function'&&typeof MV_GRID!=='undefined'&&MV_GRID){
-            const t=MV_GRID.tile, c=Math.floor((m.x+m.w/2)/t); let r0=Math.floor((m.ya+m.yb)/2/t), r1=r0;
-            while(r0>0&&!gridSolid(c,r0-1)) r0--; while(r1<MV_GRID.rows-1&&!gridSolid(c,r1+1)) r1++;
-            m.clipT=r0*t; m.clipB=(r1+1)*t;
-          }
+          shaftClip(m);
           continue;
         }
         if(m.locked&&m.lockY!=null) m.y=m.lockY;
@@ -498,9 +506,7 @@
         // in the open it's drawn clipped to its shaft's air
         if(typeof gridWorldSolid==='function'&&typeof _gridReady==='function'&&_gridReady()){
           const cx=m.x+m.w/2; m.hidden=gridWorldSolid(cx,m.y+m.h/2);
-          if(m.clipT==null){ const t=MV_GRID.tile, c=Math.floor(cx/t); let r0=Math.floor((m.ya+m.yb)/2/t), r1=r0;
-            while(r0>0&&!gridSolid(c,r0-1)) r0--; while(r1<MV_GRID.rows-1&&!gridSolid(c,r1+1)) r1++;
-            m.clipT=r0*t; m.clipB=(r1+1)*t; }
+          shaftClip(m);
         }
         continue;
       }
@@ -1170,6 +1176,7 @@
         if(Math.random()<0.6) B.steam.push({x:(x+0.5)*CS+(Math.random()-0.5)*CS,y:(y+0.5)*CS,vx:(Math.random()-0.5)*0.8,vy:-0.6-Math.random()*1.2,r:6+Math.random()*8,life:60+Math.random()*40|0,max:100}); }
       for(const j of [i-NX,x>0?i-1:-1,x<NX-1?i+1:-1,i+NX]){ if(j<0||j>=M.length||seen.has(j)||BLK[j]||M[j]<0.02) continue; seen.add(j); Q[t++]=j; }
     }
+    if(_bodyMemo) _bodyMemo.clear();
   }
   // T434: boil the water right at a point (enemy F's spark bubbles pop at the surface): the cell
   // there, or the one just under it, and the water joined to it, up to `amt` cells' worth
@@ -1386,16 +1393,37 @@
     }
     return runs;
   }
-  // A floor film can be too thin to draw and still thick enough to report a surface,
-  // so the wheel skids on a pool that already looks empty (Paulo, Dec 7). A TRS shot
-  // only used to boil a cell its sample point was inside. The beam skips that sliver
-  // and dies in the brick. A skim is water that still grabs the wheel and is not a
-  // standing pool (no cell in the column is half full).
-  const SKIM=0.05, POOL=0.55;
+  // One walk of a connected body. pool: a half-full cell is joined, so the shot only boils.
+  // full: the walk saw the whole body under the cap, so an isolated film can be wiped from
+  // that list. Cells of a finished film share the answer until the mass changes.
+  function bodyMemoReset(){ _bodyMemo=new Map(); }
+  function bodyMemoDrop(){ _bodyMemo=null; }
+  function scanBody(i0, cap){
+    cap=cap||BODY_CAP;
+    if(cap===BODY_CAP&&_bodyMemo){ const hit=_bodyMemo.get(i0); if(hit) return hit; }
+    const {NX,M,BLK}=F, seen=new Set(), q=[i0], cells=[];
+    let n=0, pool=false;
+    while(q.length&&n<cap){
+      const i=q.pop();
+      if(seen.has(i)||i<0||i>=M.length) continue;
+      seen.add(i);
+      if((BLK[i]&1)||M[i]<=MINM) continue;
+      cells.push(i); n++;
+      if(M[i]>=POOL){ pool=true; break; }
+      const x=i%NX;
+      for(const j of [i-NX,i+NX,x>0?i-1:-1,x<NX-1?i+1:-1]) if(j>=0&&j<M.length&&!seen.has(j)) q.push(j);
+    }
+    const full=!pool&&n<cap, rec={pool, full, cells:full?cells:null};
+    if(cap===BODY_CAP&&_bodyMemo){
+      _bodyMemo.set(i0, rec);
+      if(full) for(let k=0;k<cells.length;k++) _bodyMemo.set(cells[k], rec);
+    }
+    return rec;
+  }
   function skimAt(x,y){
     if(!F.ready) return -1;
     const {NX,NY,M,BLK,CS}=F, cx0=Math.floor(x/CS);
-    for(const dx of [0,-1,1,-2,2]){
+    for(const dx of SKIM_COL){
       const cx=cx0+dx; if(cx<0||cx>=NX) continue;
       let cy=Math.max(0,Math.min(NY-1,Math.floor(y/CS))), guard=0;
       while(cy>0&&(BLK[cy*NX+cx]&1)&&guard++<8) cy--;
@@ -1407,61 +1435,36 @@
         if(M[i]>=POOL){ found=-1; deep=true; break; }
         if(found<0&&M[i]>=SKIM) found=i;
       }
-      if(!deep&&found>=0&&!bodyHasPool(found)) return found;
+      if(!deep&&found>=0&&!scanBody(found).pool) return found;
     }
     return -1;
-  }
-  // A thin edge of a real pool is still that pool. Only an isolated film
-  // (nothing half-full joined to it) is the leftover layer a shot may clear.
-  function bodyHasPool(i0){
-    const {NX,M,BLK}=F, seen=new Set(), q=[i0];
-    let n=0;
-    while(q.length&&n<8000){
-      const i=q.pop(); if(seen.has(i)||i<0||i>=M.length) continue; seen.add(i);
-      if(BLK[i]&1||M[i]<=MINM) continue;
-      n++; if(M[i]>=POOL) return true;
-      const x=i%NX;
-      for(const j of [i-NX,i+NX,x>0?i-1:-1,x<NX-1?i+1:-1]) if(j>=0&&j<M.length&&!seen.has(j)) q.push(j);
-    }
-    return false;
   }
   function skimAlong(x0,y0,x1,y1){
     const n=Math.max(1,Math.ceil(Math.hypot(x1-x0,y1-y0)/8));
     for(let k=0;k<=n;k++){ const t=k/n, i=skimAt(x0+(x1-x0)*t, y0+(y1-y0)*t); if(i>=0) return i; }
     return -1;
   }
-  // Once a shot has connected, a body that is only a film (nothing left that reads
-  // as a pool) all becomes vapor, wave included. A real pool only loses the boil.
   function evaporateSkim(i0){
-    const {NX,M,BLK}=F; if(i0<0||i0>=M.length) return 0;
-    const seen=new Set(), q=[i0], x0=i0%NX;
-    for(const j of [i0-NX,i0+NX,x0>0?i0-1:-1,x0<NX-1?i0+1:-1]) if(j>=0&&j<M.length) q.push(j);
-    const cells=[]; let deep=false;
-    while(q.length){
-      const i=q.pop(); if(seen.has(i)||i<0||i>=M.length) continue; seen.add(i);
-      if(BLK[i]&1||M[i]<=MINM) continue;
-      cells.push(i); if(M[i]>=POOL) deep=true;
-      const x=i%NX;
-      for(const j of [i-NX,i+NX,x>0?i-1:-1,x<NX-1?i+1:-1]) if(j>=0&&j<M.length&&!seen.has(j)) q.push(j);
-    }
-    if(deep||!cells.length) return 0;
+    const {M}=F; if(i0<0||i0>=M.length) return 0;
+    let rec=_bodyMemo&&_bodyMemo.get(i0);
+    if(!(rec&&rec.full&&!rec.pool)) rec=scanBody(i0, M.length+1);
+    const cells=rec.cells;
+    if(rec.pool||!cells||!cells.length) return 0;
     let gone=0; const cols=[];
     for(const i of cells){
       const t=M[i]; if(!(t>0)) continue;
-      M[i]=0; F.vapor+=t; gone+=t; cols.push(i%NX);
+      M[i]=0; F.vapor+=t; gone+=t; cols.push(i%F.NX);
       if(F.D1){ F.dyeLost=(F.dyeLost||0)+(F.D1[i]||0)+(F.D2[i]||0); F.D1[i]=0; F.D2[i]=0; }
     }
     for(const x of cols){ F.WH[x]=0; F.WV[x]=0; if(F._tops) F._tops[x]=-1; }
+    if(_bodyMemo) _bodyMemo.clear();
     return gone;
   }
   function consumeWaterShot(s,i){
     if(!s||s._evap||i<0) return false;
     s._evap=true;
     electrify(i,s.charged?90:55);
-    // A standing pool loses a boil's worth. An isolated film is the leftover
-    // layer: the whole of it goes, or the emptied cells would split it and
-    // leave a skim the next shot cannot walk across.
-    if(bodyHasPool(i)) boil(i,s.charged?BOIL_CHARGED:BOIL_SHOT);
+    if(scanBody(i).pool) boil(i,s.charged?BOIL_CHARGED:BOIL_SHOT);
     else evaporateSkim(i);
     s.life=0; zap(1); try{ sfxAt(s,'water_boil'); }catch(e){}
     for(let k=0;k<(s.charged?14:7);k++) B.steam.push({x:s.x+(Math.random()-0.5)*30,y:s.y-Math.random()*20,vx:(Math.random()-0.5)*1.2,vy:-1-Math.random()*1.5,r:8+Math.random()*10,life:70+Math.random()*40|0,max:110});
@@ -1472,9 +1475,8 @@
     isolatorTick();
     if(!F.ready&&!(F.rects.length&&fluidInit())) return;
     terrain();
-    // The beam hits the water where it is this frame, including a film the
-    // sample point is not inside. Doing it before the flow step keeps a skim
-    // from slipping out from under the shot.
+    // Before the flow step: a shot meets the film where it is, including a sliver the sample missed.
+    bodyMemoReset();
     for(const s of (p&&p.shots)||[]){
       if(s.type!=='laser'||s.life<=0||s._evap) continue;
       let i=cellFor(s.x,s.y), hit=wetCell(i,s.y);
@@ -1482,6 +1484,7 @@
       if(!hit) continue;
       consumeWaterShot(s,i);
     }
+    bodyMemoDrop();
     occupy();
     hookWaterTick(); magnetWater(); magWaterTick(); itemWater(); magCoreTick(); airBubbleTick(); ringsTick();
     for(let s=0;s<SUB;s++) step(!(s&1));
@@ -1599,16 +1602,19 @@
   // Liquids milestones 7 and 9: the cost of the liquid step is measured every frame (B.liquidMs = smoothed ms), and a
   // phone that cannot keep up drops to the cheap look (quality 0: dye as plain squares, every other cell) until it can.
   B.liquidMs=0; B.liquidQ=1; let _qSlow=0, _qFast=0;
-  // The beam often dies in the brick the same frame it crosses the film, before
-  // waterTick still has the shot. Catch that impact and evaporate the skim too.
+  // A shot that dies in the brick the same frame still evaporates the film it crossed.
   if(typeof updatePlayerShots==='function'&&!updatePlayerShots._skim){
     const _shots=updatePlayerShots;
     window.updatePlayerShots=function(){
       const before=p&&p.shots?p.shots.filter(s=>s&&s.type==='laser'&&s.life>0&&!s._evap).map(s=>({s,x:s.x,y:s.y})):[];
       const r=_shots.apply(this,arguments);
-      if(F.ready&&before.length) for(const b of before){
-        if(!p||!p.shots||p.shots.indexOf(b.s)>=0||b.s._evap) continue;
-        const i=skimAlong(b.x,b.y,b.s.x,b.s.y); if(i>=0) consumeWaterShot(b.s,i);
+      if(F.ready&&before.length){
+        bodyMemoReset();
+        for(const b of before){
+          if(!p||!p.shots||p.shots.indexOf(b.s)>=0||b.s._evap) continue;
+          const i=skimAlong(b.x,b.y,b.s.x,b.s.y); if(i>=0) consumeWaterShot(b.s,i);
+        }
+        bodyMemoDrop();
       }
       return r;
     };
@@ -1628,7 +1634,7 @@
     p._surfSkid=false;
     const feet=p.y+FEET_OFF, dir=(typeof isRt==='function'&&isRt()?1:0)-(typeof isLf==='function'&&isLf()?1:0);
     let surfY=null;                                                                       // the water's top just clear of his body (it displaces the water under it)
-    for(const ox of [-52,52,-72,72]){ const sf=surfaceNear(bx+ox,feet); if(sf&&isFinite(sf.top)&&(surfY==null||sf.top<surfY)) surfY=sf.top; }
+    for(const ox of SKID_OX){ const sf=surfaceNear(bx+ox,feet); if(sf&&isFinite(sf.top)&&(surfY==null||sf.top<surfY)) surfY=sf.top; }
     const wheelWet=surfY!=null&&feet>surfY-10&&feet<surfY+40;
     if(typeof isJumpJ==='function'&&isJumpJ()) B.skidJumpFr=fr;
     const S2=B.skid||(B.skid={on:false,t:0});
