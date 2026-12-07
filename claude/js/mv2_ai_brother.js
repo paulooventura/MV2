@@ -693,7 +693,9 @@
     }
     const broHurt=bro.hp<(bro.maxHp||100)*(st.heat>0.55?0.12:0.28);
     const closeFoe=seen&&Math.hypot(eC(seen).x-bc.x,eC(seen).y-bc.y)<560;   // a foe he can see: he leaves a seed or a wait and fights
-    const onHim=seen&&Math.hypot(eC(seen).x-bc.x,eC(seen).y-bc.y)<78;        // a foe he can already punch; anything farther waits until the jack is his
+    const onHim=seen&&Math.hypot(eC(seen).x-bc.x,eC(seen).y-bc.y)<160;       // close enough to punch or step aside
+    const foeHere=seen&&Math.hypot(eC(seen).x-bc.x,eC(seen).y-bc.y)<380;
+    const foeOnYou=seen&&Math.hypot(eC(seen).x-pc.x,eC(seen).y-pc.y)<300&&Math.abs(eC(seen).y-pc.y)<200;
     const sgNow=SOLO?soloGoal():null;
     const wantCrate=SOLO&&!onHim&&nextCrate();   // one of each kind he does not own yet; a second copy of a jack he has is skipped in nextCrate
     const iso=B.isoPickup, wantIso=SOLO&&iso&&!iso.got&&!bro._hasIso&&!closeFoe&&(st.skip.get(iso)||0)<=FR();    // no item yet: the crate comes before the fight
@@ -705,8 +707,13 @@
     const peek=nextCrate();
     const crateOnFloor=peek&&Math.abs((peek.d.y+(peek.d.h||16))-feetOf(bro))<220;
     const wj=whistleJob();
-    if(seen&&onHim&&!broHurt){ mode='fight'; }
+    if(seen&&!broHurt&&(onHim||foeHere||foeOnYou)){ mode=(foeOnYou&&!onHim)?'shield':'fight'; }
     else if(wj){ mode=wj.mode; goalK=wj.goalK; st.leadX=wj.lead; }
+    else if(feetOf(p)<feetOf(bro)-96&&(broOwns(1)||broOwns(2))){
+      mode='quest'; goalK=nodeAt(p.x+SW/2, feetOf(p), 6);
+      if(goalK<0) goalK=nodeBelow(p.x+SW/2, feetOf(p), 240);
+      st.leadX=p.x+SW/2;
+    }
     else if(up&&inHouse&&!crateOnFloor){
       // The jack on this floor is already his. Walk back down to the hero. Do not stand on the lip.
       mode='quest'; goalK=nodeAt(p.x+SW/2, feetOf(p), 4);
@@ -913,7 +920,16 @@
   function fight(){
     const e=st.target; if(!e) return false;
     const bc=ctr(bro), c=eC(e), dx=c.x-bc.x, dy=c.y-bc.y;
-    if(Math.abs(dx)>230||Math.abs(dy)>90||!bro.og) return false;
+    if(Math.abs(dx)>280||Math.abs(dy)>140) return false;
+    const gap0=Math.abs(dx)-e.w/2-26;
+    const lunging=(!!e.tumble||Math.abs(e.vx||0)>3.2)&&((e.vx||0)*Math.sign(-dx)>0.4);
+    if(lunging&&gap0<140){
+      const away=Math.sign(bc.x-c.x)||1;
+      if(away>0) pad.d.right=true; else pad.d.left=true;
+      if(bro.og){ pad.j.jump=true; pad.d.jump=true; }
+      return true;
+    }
+    if(!bro.og) return false;
     if(SOLO&&bro._hurtFr&&FR()-bro._hurtFr<18){
       const away=Math.sign(bc.x-c.x)||1;
       if(away>0) pad.d.right=true; else pad.d.left=true;
@@ -926,7 +942,9 @@
     const hasTrs=bro.item===0||broOwns(0);
     const ranged=big||hasTrs&&(bro.itemStamina==null||bro.itemStamina>8)&&clear(bc.x,bc.y,c.x,c.y);
     const keep=big?e.w/2+200:170;
-    const side=Math.sign(-dx)||1, stand=c.x+side*(ranged?Math.max(keep,Math.min(keep+60,Math.abs(dx))):e.w/2+AIM_LEN+(SOLO?-4:8));   // (-4: steerTo stops within 16 px, so he has to aim to arrive a little inside punch reach)
+    const heroIn=Math.hypot(c.x-(p.x+SW/2), c.y-(p.y+28))<260;
+    const side=heroIn?((Math.sign((p.x+SW/2)-c.x)||1)):(Math.sign(-dx)||1);
+    const stand=heroIn?c.x+side*(e.w/2+42):c.x+side*(ranged?Math.max(keep,Math.min(keep+60,Math.abs(dx))):e.w/2+AIM_LEN+(SOLO?-4:8));
     // only on flat ground on its own floor: kerbs, ledges and walls between go to the planner
     const t=T(), r=Math.round(feetOf(bro)/t), k=nodeAt(stand,feetOf(bro),0); if(k<0||KR(k)!==r) return false;
     for(let x=Math.min(bc.x,stand);x<=Math.max(bc.x,stand);x+=t/2){ const cc=Math.floor(x/t); if(!isFloor(cell(cc,r))||isSolid(cell(cc,r-1))||isSolid(cell(cc,r-2))||isSolid(cell(cc,r-3))) return false; }
@@ -995,11 +1013,14 @@
   }
   // A shot about to hit the hero: step onto the line, harder the lower his HP is.
   function coverHero(){
-    if((st.heat||0)<0.3||!bro.og||st.ph==='fly') return false;
-    if(Math.abs(feetOf(bro)-feetOf(p))>72) return false;
+    if(!bro.og||st.ph==='fly') return false;
+    if(Math.abs(feetOf(bro)-feetOf(p))>120) return false;
     const pc=ctr(p), list=[];
     if(typeof ESHOTS!=='undefined') for(const s of ESHOTS) if(s&&!s.deflected) list.push(s);
     for(const q of (B.frags||[])) if(q&&!q.dud&&!q.settle&&!q.cold) list.push(q);
+    try{ if(window.MV_TRYN&&MV_TRYN.pellets) for(const s of MV_TRYN.pellets) if(s&&!s.pop&&(s.heat>0.05||Math.hypot(s.vx||0,s.vy||0)>2)) list.push(s); }catch(e){}
+    try{ if(window.MV_CIRCLE&&MV_CIRCLE.pellets) for(const s of MV_CIRCLE.pellets) if(s&&!s.pop) list.push(s); }catch(e){}
+    if(!list.length) return false;
     for(const o of list){
       const vx=o.vx||0, vy=o.vy||0; if(!vx&&!vy) continue;
       let x=o.x, y=o.y, hit=false, hx=pc.x;
@@ -1022,6 +1043,56 @@
     }
     return hole;
   }
+  // The hero is a floor or more above him and the walk graph is not getting him there.
+  // Same buttons a player uses: charged jump, wall bounce, XLR aimed down, RCA into the ceiling.
+  function climbPad(){
+    if(!p||!bro||bro._down) return false;
+    if(st.mode==='fight'||st.mode==='shield'||st.mode==='recover'||st.mode==='whistle') return false;
+    if(feetOf(p)>=feetOf(bro)-96){ st.riseY=null; return false; }
+    if(st.riseY==null||bro.y<st.riseY-12){ st.riseY=bro.y; st.riseT=FR(); }
+    const rising=st.path&&st.goal>=0&&nodeF(st.goal)<feetOf(bro)-48;
+    if(rising&&FR()-(st.riseT||0)<70) return false;
+    const dx=Math.sign((p.x+SW/2)-(bro.x+SW/2))||(bro.fc?1:-1);
+    if(bro.hook&&bro.hook.st==='on'){
+      if(dx>0) pad.d.right=true; else pad.d.left=true;
+      return true;
+    }
+    if(broOwns(2)){
+      if(bro.item!==2){ pad.j.use=true; return true; }
+      if(bro.og){
+        if(dx>0) pad.d.right=true; else pad.d.left=true;
+        pad.j.jump=true; pad.d.jump=true;
+        return true;
+      }
+      pad.d.down=true; pad.d.swap=true;
+      if(dx>0) pad.d.right=true; else pad.d.left=true;
+      return true;
+    }
+    if(broOwns(1)){
+      if(bro.item!==1){ pad.j.use=true; return true; }
+      if(bro.og){
+        if(!bro.duckBoostReady){ pad.d.down=true; return true; }
+        pad.j.jump=true; pad.d.jump=true; pad.d.up=true;
+        if(dx>0) pad.d.right=true; else pad.d.left=true;
+        return true;
+      }
+      pad.d.up=true;
+      if((FR()%16)===0) pad.j.swap=true;
+      const wall=typeof _wallTouchInfo==='function'?_wallTouchInfo(bro):null;
+      if(wall&&wall.touch) pad.j.jump=true;
+      return true;
+    }
+    if(bro.og){
+      if(!bro.duckBoostReady){ pad.d.down=true; return true; }
+      pad.j.jump=true; pad.d.jump=true;
+      if(dx>0) pad.d.right=true; else pad.d.left=true;
+      return true;
+    }
+    const wall=typeof _wallTouchInfo==='function'?_wallTouchInfo(bro):null;
+    if(wall&&wall.touch){ pad.j.jump=true; return true; }
+    if(dx>0) pad.d.right=true; else pad.d.left=true;
+    return true;
+  }
   function drive(){
     padClear();
     if(bro._down||st.freeze) return;
@@ -1035,7 +1106,7 @@
       else pad.d.down=true;
     }
     if(st.mode==='escape'&&st.goal!=null&&st.goal>=0){ steerTo(nodeX(st.goal)); if(nodeF(st.goal)<feetOf(bro)-8){ if(bro.og) pad.j.jump=true; pad.d.jump=true; } return; }
-    if((st.heat||0)>0.55&&st.ph!=='fly'&&coverHero()) return;
+    if(st.ph!=='fly'&&coverHero()) return;
     if(SOLO&&(st.mode==='fight'||st.mode==='shield'||st.mode==='recover')){
       const idx=bro.item|0;
       if((idx===2||idx===3)&&broOwns(idx)){
@@ -1047,6 +1118,7 @@
     if((st.mode==='fight'||st.mode==='shield')&&st.ph!=='fly'&&fight()) return;
     if(SOLO&&st.mode==='fight'&&st.ph!=='fly'&&brawl()) return;
     if(SOLO&&st.mode==='recover'&&st.target&&!bro.og&&airPunch()) return;
+    if(st.ph!=='fly'&&climbPad()) return;
     if(st.target&&st.ph!=='fly') ranged();
     // solo: stuck on one spot with a plan to follow (a ledge the kerb hop cannot make): hop it like a player would, with a held jump and a double jump; after three tries that edge is dropped
     if(SOLO&&st.path&&st.pi<st.path.length&&st.ph==='go'&&!st.beacon&&!st.hop){

@@ -1545,9 +1545,31 @@ function updateCoopPlayer2(){
   if(p2.crouchAmt<0.02)p2.crouchAmt=0;
   if(p2.crouchAmt>0.98)p2.crouchAmt=1;
   const up2=_bindDown2('jump');                         // held jump (variable height)
+  const _dnHeld2=_bindDown2('down')&&!p2.magOn&&!p2.xlrOn;
+  if(_gnd2&&_dnHeld2){
+    p2.duckCharge=Math.min(90,(p2.duckCharge||0)+1);
+    if(p2.duckCharge>=60&&!p2.duckBoostReady){ p2.duckBoostReady=true; try{sfx('chargeReady');}catch(e){} }
+  }else if(_gnd2){
+    p2.duckCharge=Math.max(0,(p2.duckCharge||0)-2);
+    if(p2.duckCharge<40) p2.duckBoostReady=false;
+  }else if(_dnHeld2){
+    p2._airLoaded=true;
+    p2.duckCharge=Math.min(90,(p2.duckCharge||0)+2.5);
+    if(p2.duckCharge>=60) p2.duckBoostReady=true;
+  }else{ p2.duckCharge=0; p2.duckBoostReady=false; }
+  let _walled2=false;
+  if(!p2.og&&(!p2.hook||p2.hook.st==='idle')&&_bindJ2('jump')&&typeof _wallTouchInfo==='function'&&typeof _wallJumpOff==='function'){
+    const wall=_wallTouchInfo(p2);
+    if(wall&&wall.touch){ p2.wallDir=wall.dir; _wallJumpOff(p2); _walled2=true; }
+  }
   if(p2.og||(p2.hook&&p2.hook.st==='on')){ p2._airJumps=0; p2._airBoost=0; }
-  if(_bindJ2('jump')&&p2.og){p2.vy=JI;p2.jf=JMH;p2._airBoost=0;p2.og=false;sfx('jump');}
-  else if(_bindJ2('jump')&&!(p2._airJumps>0)&&!(p2.hook&&p2.hook.st==='on')
+  if(_bindJ2('jump')&&p2.og){
+    const ch=p2.duckBoostReady?Math.max(0,Math.min(1,(p2.duckCharge||0)/60)):0;
+    p2.vy=JI*(1+1.05*ch); p2.jf=Math.round(JMH+10*ch); p2._airBoost=0; p2.og=false;
+    p2.duckBoostReady=false; p2.duckCharge=0;
+    try{ sfx(ch>=0.92?'jump_spring':'jump'); }catch(e){}
+  }
+  else if(!_walled2&&_bindJ2('jump')&&!(p2._airJumps>0)&&!(p2.hook&&p2.hook.st==='on')
           &&!(window.MV_BETA&&MV_BETA.inWater&&MV_BETA.inWater(p2.x+SW/2,p2.y+FEET_OFF-30))){
     p2._airJumps=1; p2._airBoost=1; p2._airStall=1;
     p2.vy=Math.min(p2.vy,0); p2.jf=AIR_JUMP_HOLD;
