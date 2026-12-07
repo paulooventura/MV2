@@ -123,11 +123,11 @@
     const sx=(s.vx||0)/n, sy=(s.vy||0)/n;
     for(let k=0;k<n;k++){
       const nx=s.x+sx;
-      if(sx&&solidAt(nx+Math.sign(sx)*PEL_R,s.y)){ s.vx=-(s.vx||0)*0.55; break; }
+      if(sx&&solidAt(nx+Math.sign(sx)*PEL_R,s.y)){ s.vx=-(s.vx||0)*0.32; break; }
       s.x=nx;
       const ny=s.y+sy, down=sy>=0;
       if(solidAt(s.x,ny+(down?PEL_R:-PEL_R))){
-        if(down){ let g=0; while(solidAt(s.x,s.y+PEL_R)&&g++<16) s.y-=1; s.vy=(s.vy>1.4)?-s.vy*0.42:0; s.vx*=0.86; s.ground=1; }
+        if(down){ let g=0; while(solidAt(s.x,s.y+PEL_R)&&g++<16) s.y-=1; s.vy=(s.vy>2.2)?-s.vy*0.28:0; s.vx*=0.9; s.ground=1; }
         else s.vy=Math.abs(s.vy||0)*0.3;
         break;
       }
@@ -144,20 +144,29 @@
     for(let i=PELS.length-1;i>=0;i--){
       const s=PELS[i];
       s.t=(s.t||0)+1;
-      s.heat=Math.max(0,(s.heat==null?1:s.heat)-((s.ground)?0.004:0.0016));
-      if(s.y>8000||s.t>1100||(s.heat<=0&&s.ground)){ PELS.splice(i,1); continue; }
-      s.vy=(s.vy||0)+0.24;
+      if(s.pop){ s.pop++; if(s.pop>16) PELS.splice(i,1); continue; }
+      const hot=s.t<300;
+      s.heat=hot?Math.max(0.08,1-s.t/300):0;
+      if(s.t>=300+1800){ s.pop=1; s.vx=0; s.vy=0; continue; }
+      if(s.y>8000){ PELS.splice(i,1); continue; }
+      if(hot||Math.hypot(s.vx||0,s.vy||0)>1.2) s.vy=(s.vy||0)+0.24;
       movePellet(s);
-      if(s.t>6&&h&&pelletHits(s,h,16)){
-        hurtBurn(h); s.vx*=-0.4; s.vy=-Math.abs(s.vy||1)*0.5;
+      if(hot&&s.ground&&Math.hypot(s.vx||0,s.vy||0)>0.4){ s.trail=s.trail||[]; s.trail.push({x:s.x,y:s.y,life:36}); if(s.trail.length>18) s.trail.shift(); }
+      if(!hot&&s.ground&&Math.hypot(s.vx||0,s.vy||0)<1.4){ s.vx=0; s.vy=0; }
+      if(s.trail) for(let q=s.trail.length-1;q>=0;q--){ if(--s.trail[q].life<=0) s.trail.splice(q,1); }
+      const speed=Math.hypot(s.vx||0,s.vy||0);
+      const canHurt=hot||speed>5.5;
+      if(canHurt&&s.t>6&&h&&pelletHits(s,h,16)){
+        if(hot) hurtBurn(h); else if(typeof applyPlayerHit==='function') applyPlayerHit(Math.sign(s.vx||1)*2,-0.4,8);
+        s.vx*=-0.35; s.vy=-Math.abs(s.vy||1)*0.35;
         if(s.owner&&s.owner.alive) say(s.owner,'mock');
       }else if(s.t>10&&h&&!s._dodged&&Math.hypot(s.x-(h.x+16),s.y-(h.y+28))<48&&Math.abs(h.vy||0)>1.2){
         s._dodged=1; if(s.owner&&s.owner.alive) say(s.owner,'dodge');
       }
-      if(typeof ENEMS!=='undefined'){
+      if(canHurt&&typeof ENEMS!=='undefined'){
         for(let k=0;k<ENEMS.length;k++){
           const e=ENEMS[k]; if(!e||e===s.owner||!e.alive) continue;
-          if(pelletHits(s,e,e.w*0.3)){ hurtBurn(e); s.vx*=-0.35; break; }
+          if(pelletHits(s,e,e.w*0.3)){ if(hot) hurtBurn(e); else if(typeof _damageEnemy==='function') _damageEnemy(e,8,s.x,s.y,0.3); s.vx*=-0.3; break; }
         }
       }
     }
@@ -168,7 +177,7 @@
         for(let i=0;i<PELS.length;i++){
           const s=PELS[i], dx=s.x-ox, dy=s.y-oy, d=Math.hypot(dx,dy)||1;
           if(d>170||blocked(ox,oy,s.x,s.y)) continue;
-          s.vx+=sign*(dx/d)*0.9; s.vy+=sign*(dy/d)*0.9;
+          s.vx+=sign*(dx/d)*0.42; s.vy+=sign*(dy/d)*0.42;
         }
       }
     }
@@ -393,11 +402,30 @@
     ctx.fillStyle='rgba(255,220,140,'+(0.8*hot)+')'; ctx.fill();
   }
   function paintPellet(s){
-    const x=sx(s.x), y=sy(s.y), r=sw(s.r||12), hot=s.heat==null?1:s.heat;
-    const trail=Math.atan2(-(s.vy||0),-(s.vx||0));
-    for(let i=0;i<5;i++) flame(x,y,trail+i*0.4-0.8,sw(16+hot*18),hot*(1-i*0.12));
-    const g=ctx.createRadialGradient(x-r*0.3,y-r*0.3,r*0.1,x,y,r);
-    g.addColorStop(0,'#fff1c4'); g.addColorStop(0.45,'#ff7a18'); g.addColorStop(1,'#4a1008');
+    const x=sx(s.x), y=sy(s.y), r=sw(s.r||12);
+    if(s.pop){
+      const k=s.pop/16;
+      ctx.strokeStyle='rgba(186,196,206,'+(1-k)+')'; ctx.lineWidth=2;
+      ctx.beginPath(); ctx.arc(x,y,r*(1+k*2.4),0,Math.PI*2); ctx.stroke();
+      return;
+    }
+    if(s.trail){
+      for(let i=0;i<s.trail.length;i++){
+        const m=s.trail[i], a=Math.max(0,m.life/36);
+        ctx.fillStyle='rgba(255,110,24,'+(0.4*a)+')';
+        ctx.beginPath(); ctx.ellipse(sx(m.x),sy(m.y)+sw(5),sw(8*a+2),sw(3),0,0,Math.PI*2); ctx.fill();
+      }
+    }
+    const hot=s.heat==null?1:s.heat;
+    if(hot>0.04){
+      const trail=Math.atan2(-(s.vy||0),-(s.vx||0.01));
+      const tall=6+hot*30;
+      for(let i=0;i<4;i++) flame(x,y,-Math.PI/2+i*0.22-0.3,sw(tall*(1-i*0.16)),hot*(1-i*0.14));
+      if(Math.hypot(s.vx||0,s.vy||0)>0.6) flame(x,y,trail,sw(tall*0.7),hot*0.8);
+    }
+    const g=ctx.createRadialGradient(x-r*0.35,y-r*0.35,r*0.08,x,y,r);
+    if(hot>0.04){ g.addColorStop(0,'#fff1c4'); g.addColorStop(0.45,'#ff7a18'); g.addColorStop(1,'#4a1008'); }
+    else { g.addColorStop(0,'#f7f9fc'); g.addColorStop(0.42,'#9aa4b0'); g.addColorStop(1,'#242b32'); }
     ctx.fillStyle=g; ctx.beginPath(); ctx.arc(x,y,r,0,Math.PI*2); ctx.fill();
   }
   function paintLine(e){

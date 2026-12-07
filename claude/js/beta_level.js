@@ -323,7 +323,8 @@
     const lv=raw.levels[0];
     B.sky=(F(lv,'skyRows')|0)||0;
     B.horizonRow=F(lv,'horizonRow')!=null?F(lv,'horizonRow'):B.sky+13;
-    B.stageName=F(lv,'stageName')||'AWDJOO TOWN 1.1'; B.stageSub=F(lv,'stageSub')||'The Journey Begins';
+    const PLACE={'1.1':'AWDJOO NEIGHBORHOOD','1.2':'AWDJOO TOWN','1.3':'AWDJOO CITY'};
+    B.stageName=PLACE[B.stageId]||F(lv,'stageName')||'AWDJOO NEIGHBORHOOD'; B.stageSub=F(lv,'stageSub')||'The Journey Begins';
     B.music=F(lv,'music')||'stage'; B.surfRow=null; B.laitu=null;
     if(B.onLevelStart) B.onLevelStart(lv);
     if(B.onLevelStartEnemies) B.onLevelStartEnemies();
@@ -1515,7 +1516,7 @@
       if(!k||k._carried||(k.got&&!k._fly&&!k._anchored)) continue;
       const h=knowlHull(k), m=knowlMass(k), f=hit(k.x+h.ox,k.y+h.oy,m);
       if(!f||f.s<0.08+0.04*m) continue;
-      if(k._anchored){ if(f.s<0.14+0.05*m) continue; detachKnowl(k,f.ax*10,f.ay*10-0.8); }
+      if(k._anchored){ if(f.s<0.03) continue; detachKnowl(k,f.ax*8,Math.min(-0.2,f.ay*8)-0.6); }
       else if(k._fly){ k.vx=(k.vx||0)+f.ax*1.5; k.vy=(k.vy||0)+f.ay*1.5; }
       else if(f.s>0.12+0.05*m) detachKnowl(k,f.ax*9,f.ay*9-0.6);
     }
@@ -1694,7 +1695,7 @@
       const h=knowlHull(k), m=knowlMass(k);
       const f=hit(k.x+h.ox,k.y+h.oy,m);
       if(!f||f.s<0.08+0.04*m||!losClear(k.x,k.y)) continue;
-      if(k._anchored){ if(f.s<0.14+0.05*m) continue; detachKnowl(k,f.ax*10,f.ay*10-0.8); continue; }
+      if(k._anchored){ if(f.s<0.03) continue; detachKnowl(k,f.ax*8,Math.min(-0.2,f.ay*8)-0.6); continue; }
       if(k._fly){ k.vx=(k.vx||0)+f.ax*1.5; k.vy=(k.vy||0)+f.ay*1.5; }
       else if(f.s>0.12+0.05*m) detachKnowl(k,f.ax*9,f.ay*9-0.6);
     }
@@ -2061,7 +2062,7 @@
       if(e._glowF>0) e._glowF--;
       // count each fall
       if(e._wasAlive!==false&&!e.alive){ e._downs=(e._downs||0)+1; e._revT=0; B.stats.shutdowns++;
-        if(e._downs>=SHUT_LIMIT_BETA){ e._permOff=true; B.stats.permOff++; } }
+        if(e._tryn||e._downs>=SHUT_LIMIT_BETA){ e._permOff=true; e._stayDown=!!e._tryn; B.stats.permOff++; } }
       e._wasAlive=e.alive;
       if(!e.alive&&!e._permOff&&!e._shorted&&!e._betaHeld){
         e._revT=(e._revT||0)+1;
@@ -2073,7 +2074,7 @@
       if(e._reCenter&&(e._thrownF||0)<=0&&e.alive&&e.og){ e.mn=Math.floor(e.x-110); e.mx=Math.floor(e.x+e.w+110); e._reCenter=false; }
       if(e._newHome&&(e._thrownF||0)<=0&&e.og){ e._newHome=false; e.homeX=e.x+e.w/2; e._spawnAt={x:e.x, y:e.y, mn:e.mn, mx:e.mx, dir:e.dir, hp:e.mhp||e.hp}; }   // dropped by the MAG: home is here now
       if(e._reCenter&&!e.alive&&e._shutSettled&&(e._thrownF||0)<=0){ e.mn=Math.floor(e.x-110); e.mx=Math.floor(e.x+e.w+110); e._reCenter=false; }
-      if(tree&&Math.hypot(e.x+e.w/2-tx,e.y+e.h/2-ty)<TREE_R&&(!e.alive||e.hp<e.mhp||e._downs)) energize(e,'tree');
+      if(tree&&!(e._tryn&&!e.alive)&&Math.hypot(e.x+e.w/2-tx,e.y+e.h/2-ty)<TREE_R&&(e.alive&&e.hp<e.mhp||(!e._tryn&&(!e.alive||e._downs)))) energize(e,'tree');
     }
     if(tree&&p&&Math.hypot(p.x+SW/2-tx,p.y+FEET_OFF-60-ty)<TREE_R&&p.hp<p.maxHp){
       p.hp=Math.min(p.maxHp,p.hp+1.5); if(typeof _syncLivesFromHp==='function') _syncLivesFromHp(p);
@@ -2114,7 +2115,7 @@
         const d=Math.hypot(p.x+SW/2-f.x,p.y+FEET_OFF-40-f.y);
         if(d<FRAG.R+20){
           f.pcd=FRAG.CD;
-          if(!B.hasIsolator&&typeof applyPlayerHit==='function'){ applyPlayerHit(Math.sign(p.x+SW/2-f.x||1)*3,-2,FRAG.DMG); B.shortT=Math.max(B.shortT||0,20); if(B.electrify) B.electrify(); else try{ sfx('hit',0.6); }catch(e){} }   // T485: charged for 16 s
+          if(!B.hasIsolator&&typeof applyPlayerHit==='function'){ window._noBleed=true; try{ applyPlayerHit(Math.sign(p.x+SW/2-f.x||1)*3,-2,FRAG.DMG); } finally{ window._noBleed=false; } B.shortT=Math.max(B.shortT||0,20); if(B.electrify) B.electrify(); else try{ sfx('hit',0.6); }catch(e){} }   // T485: charged for 16 s. Electro does not bleed.
         }
       }
       if(f.pcd>0) f.pcd--;
@@ -2125,7 +2126,7 @@
         const last=f.cd.get(e)||-999; if(f.t-last<FRAG.CD) continue;
         f.cd.set(e,f.t);
         e._shortT=(e._shortT||0)+10;
-        if(typeof _damageEnemy==='function') _damageEnemy(e,FRAG.DMG+1,f.x,f.y,0.4);
+        window._noBleed=true; try{ if(typeof _damageEnemy==='function') _damageEnemy(e,FRAG.DMG+1,f.x,f.y,0.4); } finally{ window._noBleed=false; }
       }
       // the companion
       if(B.sibHurtAt&&f.t%FRAG.CD===0) B.sibHurtAt(f.x,f.y,FRAG.R+14,FRAG.DMG*0.6);
@@ -3453,6 +3454,12 @@
     if(!L.route){
       if(L.mn!=null&&L.x<=L.mn){ L.x=L.mn; L.dir=1; if((L.vx||0)<0) L.vx=0; }
       if(L.mx!=null&&L.x>=L.mx){ L.x=L.mx; L.dir=-1; if((L.vx||0)>0) L.vx=0; }
+      const moved=Math.abs(L.x-(L._px||L.x));
+      if(!(L.pause>0)&&moved<0.35){
+        L._stuck=(L._stuck||0)+1;
+        if(L._stuck>18){ L.dir=-(L.dir||1); L.vx=L.dir*1.4; L._stuck=0; if(L.og){ L.vy=-4.4; L.og=false; } }
+      }else L._stuck=0;
+      L._px=L.x;
     }
   }
   function laituGoHome(L){
@@ -3566,6 +3573,7 @@
     if(/^savrah$/i.test(bare)) return '#e8c0ff';
     if(/^isolator$/i.test(bare)) return '#ffa040';
     if(/^knowl$/i.test(bare)) return '#7dffa8';
+    if(/^(elders?)$/i.test(bare)) return '#ffd0a8';
     if(/^(tradzkul|laitu|awdjoo|mind|venture)$/i.test(bare)) return '#ffd0a8';
     return '#f4efe4';
   }
@@ -3581,7 +3589,16 @@
     }
   }
   function drawSpeechBox(who, txt, extra){
-    const bw=W-48, bh=Math.round(H*(extra?0.52:0.48)), bx=24, by=H-bh-18;
+    const bw=W-48, bx=24;
+    ctx.font=TALK_FONT;
+    const maxW=bw-72, words=String(txt||'').split(' ');
+    let line='', lines=[];
+    for(const w of words){ const t=line?line+' '+w:w; if(ctx.measureText(t).width>maxW&&line){ lines.push(line); line=w; } else line=t; }
+    if(line) lines.push(line);
+    if(!lines.length) lines=[''];
+    const lh=52, btnH=extra?156:64;
+    const bh=Math.min(Math.round(H*0.62), Math.max(168, 96+lines.length*lh+btnH));
+    const by=H-bh-18;
     ctx.save();
     ctx.shadowColor='rgba(0,0,0,0.55)'; ctx.shadowBlur=22; ctx.shadowOffsetY=8;
     const bg=ctx.createLinearGradient(0,by,0,by+bh);
@@ -3598,11 +3615,8 @@
     for(const [sx0,sy0,col] of studs){ ctx.fillStyle=col; ctx.beginPath(); ctx.arc(sx0,sy0,5,0,Math.PI*2); ctx.fill(); ctx.strokeStyle='rgba(0,0,0,0.45)'; ctx.lineWidth=1; ctx.stroke(); }
     ctx.fillStyle='#ffe39a'; ctx.font=STAMP_FONT; ctx.textAlign='left'; ctx.fillText(who,bx+36,by+48);
     ctx.font=TALK_FONT;
-    const maxW=bw-72, words=String(txt||'').split(' '); let line='', y=by+108; const lines=[];
-    for(const w of words){ const t=line?line+' '+w:w; if(ctx.measureText(t).width>maxW&&line){ lines.push(line); line=w; } else line=t; }
-    if(line) lines.push(line);
-    const lh=52;
-    for(const l of lines){ if(y>by+bh-(extra?150:72)) break; paintTalkLine(l,bx+36,y); y+=lh; }
+    let y=by+100;
+    for(const l of lines){ if(y>by+bh-(extra?148:56)) break; paintTalkLine(l,bx+36,y); y+=lh; }
     ctx.restore();
     return {bx,by,bw,bh,y};
   }

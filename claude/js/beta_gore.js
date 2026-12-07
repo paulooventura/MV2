@@ -872,7 +872,7 @@
   // (Paulo, Nov 13) "We also bleed if we get hit": a spray off MIND on every hit that hurts him
   window.addEventListener('load',()=>{ const _h=window.applyPlayerHit; if(typeof _h!=='function') return;
     window.applyPlayerHit=function(kx,ky,dmg){ const hp0=typeof p!=='undefined'&&p?p.hp:0; const r=_h.apply(this,arguments);
-      try{ if(p&&p.hp<hp0) p._bledFr=fr; if(p&&p.hp<hp0&&playing()){ const n=Math.min(30,6+Math.round((hp0-p.hp)*0.7)); const k0=drops.length; spray(p.x+SW/2,p.y+FEET_OFF-55,n,Math.atan2((ky||-1),(kx||0))||-Math.PI/2); for(let j=k0;j<drops.length;j++) drops[j].own=true; } }catch(e){}
+      try{ if(window._noBleed) return r; if(p&&p.hp<hp0) p._bledFr=fr; if(p&&p.hp<hp0&&playing()){ const n=Math.min(30,6+Math.round((hp0-p.hp)*0.7)); const k0=drops.length; spray(p.x+SW/2,p.y+FEET_OFF-55,n,Math.atan2((ky||-1),(kx||0))||-Math.PI/2); for(let j=k0;j<drops.length;j++) drops[j].own=true; } }catch(e){}
       return r; }; });
   // Paulo, Nov 13: Ink & Vinyl gets its own words, wholesome ones, in a dreamy cloud: a soft good-night when a foe
   // is off for good, a sleepy "not yet" on a 1st / 2nd shutdown
@@ -1033,6 +1033,7 @@
     w._goreBlood=true; window[name]=w;
   }
   hook('applyPlayerHit',function(){
+    if(window._noBleed) return;
     if(typeof p==='undefined'||!p) return;
     const x=p.x+(typeof SW==='number'?SW:40)*0.5, y=p.y+(typeof FEET_OFF==='number'?FEET_OFF:48)-26;
     spray(x,y,70,Math.PI/2);
@@ -1048,7 +1049,7 @@
     wrapped._goreMetal=true; window.sfx=wrapped;
   }
   hook('_damageEnemy',function(e){
-    if(!e) return;
+    if(window._noBleed||!e) return;
     const dir=(typeof p!=='undefined'&&p&&p.fc)?0:Math.PI;
     spray((e.x||0)+(e.w||32)*0.5, (e.y||0)+(e.h||32)*0.4, e.hp<=0?105:55, dir);
   });

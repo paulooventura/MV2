@@ -18,7 +18,7 @@
   'use strict';
   const B=window.MV_BETA; if(!B) return;
   const KEY='mv2.story.slots.v1', OLD='mv2.story.v1', N=5;
-  const NAMES={'1.1':'AWDJOO TOWN 1.1','1.2':'AWDJOO TOWN 1.2'};
+  const NAMES={'1.1':'AWDJOO NEIGHBORHOOD','1.2':'AWDJOO TOWN','1.3':'AWDJOO CITY'};
 
   function slots(){
     let s=null; try{ s=JSON.parse(localStorage.getItem(KEY)||'null'); }catch(e){}
@@ -53,7 +53,7 @@
   let lastLevel=null;
   setInterval(()=>{
     if(!B.on||_gameState!=='game'||!B.level||B.level===lastLevel||B.trans) return;
-    lastLevel=B.level; savepoint();
+    lastLevel=B.level; savepoint(true);
   },250);
   // the end of the story counts too (the last arch is cleared)
   const _quit=B.quitToTitle;
@@ -272,12 +272,13 @@
       const s=S[i], X=g.x+28;
       drawText('FILE '+(i+1),X,y-8,sel?'#ffe39a':'#d8ffc8',3);
       if(s){
-        drawText((NAMES[s.stageId]||('STAGE '+s.stageId))+'  '+ago(s.t||Date.now()),X+150,y-8,sel?'#ffffff':'#d8ffc8',2);
+        const shown=(sel&&Array.isArray(s.timeline)&&s.timeline.length&&(pick.ti|0)>=0)?s.timeline[s.timeline.length-1-pick.ti]:s;
+        drawText((NAMES[shown.stageId]||('STAGE '+shown.stageId))+'  '+ago(shown.t||s.t||Date.now()),X+150,y-8,sel?'#ffffff':'#d8ffc8',2);
         drawText(pick.erase===i?'PRESS Y OR B AGAIN TO ERASE':summary(s),X,y+20,pick.erase===i?'#ff6a7a':'#7dffcf',2);
         const tl=Array.isArray(s.timeline)?s.timeline:[], n=tl.length;
         if(sel||n){
           let line=n+(n===1?' TIMELINE STATE':' TIMELINE STATES');
-          if(sel&&n){ const ti=pick.ti==null?-1:pick.ti; line=(ti<0?'LATEST SAVE':'STATE '+(ti+1)+' OF '+n+'  '+ago(tl[n-1-ti].t))+'     < >  CHOOSE A MOMENT'; }
+          if(sel&&n){ const ti=pick.ti==null?-1:pick.ti; const st=ti<0?s:tl[n-1-ti]; line=(ti<0?'LATEST SAVE':(NAMES[st.stageId]||('STAGE '+st.stageId))+' GATE')+'     < >  A STAGE YOU REACHED'; }
           drawText(line,X,y+42,sel?'#ffe39a':'#8fd78a',1);
         }
       }else{

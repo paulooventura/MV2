@@ -932,7 +932,7 @@
     const face=dx>=0?1:-1;
     // push when MIND is in front and close. GORE: roughly twice as often, and
     // the per-foe stagger keeps a pack from shoving in one synchronized spike.
-    if(e._ai!=='circle'&&!cooling&&near&&!e.fuse&&e.pushCd<=0&&Math.abs(dx)<PUSH_R+e.w/2&&Math.abs(m.y-c.y)<Math.max(2*T,e.h*0.6)){
+    if(!e._tryn&&e._ai!=='circle'&&!cooling&&near&&!e.fuse&&e.pushCd<=0&&Math.abs(dx)<PUSH_R+e.w/2&&Math.abs(m.y-c.y)<Math.max(2*T,e.h*0.6)){
       push(e,face);
       e.pushCd=Math.max(6,Math.round((DIFF()===1?220:DIFF()===2?160:110)*(gore?0.5:1))-(gore?(e._atkStagger||0):0));
     }
@@ -1168,6 +1168,10 @@
       if(!e.alive){ e.heat*=0.9; e.fuse=0; e.tumble=null; if(e._ai==='circle') e.ang=0; if(ropeOf(e)) releaseRope(e); deadTick(e); if(!e._iso) shortIfWet(e); liftOut(e); continue; }
       if(e._foe){ if(B.foeTick) B.foeTick(e); continue; }       // 1.3's E, F and the heptagon (beta_foes.js)
       think(e);
+      if(e.alive&&e.og&&!e.tumble&&!e._betaHeld&&Math.abs(e.vx||0)>0.45&&Math.abs(e._pdx||0)<0.2){
+        e._stuck=(e._stuck||0)+1;
+        if(e._stuck>28){ e.dir=-(e.dir||1); e.vx=e.dir*1.6; e.vy=-3.6; e.og=false; e._stuck=0; }
+      }else e._stuck=0;
     }
     ropeTick();
     for(const e of ENEMS){ if(e&&!e._betaHeld) notchTick(e); }
@@ -1444,11 +1448,12 @@
     }
     ctx.restore();
     { const spin=e._ai==='circle'?(e.roll||0):0;
-      if(spin) ctx.rotate(-spin);                         // the ball rolls; the face stays up so the mood can be read
+      const faceRides=!e.alive;
+      if(spin&&!faceRides) ctx.rotate(-spin);             // alive, the face stays up; shut down, it spins with the shell
       const rot=spin?0:((piv?e.ang:(!piv&&e.ang&&e._ai!=='circle'?e.ang:0))+(!piv&&e.og&&e._ai!=='circle'?(e.gAng||0):0));
       const lk=e.look||{x:0,y:0}, cr=Math.cos(-rot), sr=Math.sin(-rot);
       if(!(e.alive&&window.MV_CONSOLE&&MV_CONSOLE.mode==='gore')) inkFace(ctx,s,e._ai,ink,off,off?0:lk.x*cr-lk.y*sr,off?0:lk.x*sr+lk.y*cr,rot,e);   // (build 411) in GORE the mad face (gore_metal) replaces it, not stacked on it
-      if(spin) ctx.rotate(spin); }
+      if(spin&&!faceRides) ctx.rotate(spin); }
     if(e._iso){ ctx.strokeStyle='rgba(255,160,70,'+(0.55+0.2*Math.sin(fr*0.12))+')'; ctx.lineWidth=Math.max(3,s*0.07); ctx.save(); ctx.scale(1.12,1.12); shape(); ctx.stroke(); ctx.restore(); }
     ctx.restore();
   }

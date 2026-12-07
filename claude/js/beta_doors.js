@@ -218,8 +218,12 @@
       if(!hit) continue;
       // Same as a standing door: punch an open hatch to swing it shut. Not while someone is in the opening.
       if(t.st==='open'&&(t.t|0)>=12&&!trapBlocked(t)){
-        t.st='closing'; t.t=0; thud(0.9); creak(0.4);
-        dust((x0+x1)/2,(y0+y1)/2,8,'#8a6a44'); B.trapsClosed=(B.trapsClosed|0)+1; netTrap(t); return true;
+        t.shutHits=charged?3:(t.shutHits||0)+1; t.shake=10; thud(t.shutHits>=3?1.2:0.8);
+        if(t.shutHits>=3){
+          t.st='closing'; t.t=0; t.shutHits=0; creak(0.4);
+          dust((x0+x1)/2,(y0+y1)/2,8,'#8a6a44'); B.trapsClosed=(B.trapsClosed|0)+1;
+        }
+        netTrap(t); return true;
       }
       if(t.st!=='shut'||(t.t|0)<12) continue;
       {

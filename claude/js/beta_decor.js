@@ -483,7 +483,7 @@
   // ── The Knowl tree: an ancient, diamond-bright tree with roots that run
   // down into the earth toward Mother Nature. (canopy cached once) ──
   let treeImg=null, treeGlow=null;
-  const TREE={W:680, H:760, CY:470, TRUNK:360};   // canopy centre / trunk top, px above the roots
+  const TREE={W:920, H:760, CY:470, TRUNK:360};   // canopy centre / trunk top, px above the roots
   let _tbFr=-1, _tb=null;
   function treeBeat(){
     let ph=0, energy=0.5;
@@ -590,7 +590,9 @@
       };
       const grow=(x,y,ang,len,w,gen)=>{
         const bend=(rnd()-0.5)*0.85, a=ang+bend*0.28;
-        const x1=x+Math.cos(a)*len, y1=y+Math.sin(a)*len;
+        let x1=x+Math.cos(a)*len, y1=y+Math.sin(a)*len;
+        x1=Math.max(36,Math.min(TREE.W-36,x1));
+        y1=Math.max(24,Math.min(TREE.H-24,y1));
         const cpx=(x+x1)/2+Math.cos(a+Math.PI/2)*len*bend*0.4;
         const cpy=(y+y1)/2+Math.sin(a+Math.PI/2)*len*bend*0.4;
         const bark=gen<1?'#14322e':gen<2?'#1c463e':gen<3?'#27584c':'#316858';
@@ -763,9 +765,8 @@
     const B=window.MV_BETA;
     const cb=treeChamber(B,d);
     ctx.save();
-    // The canopy fills the open cave, row by row, and the tree's own light
-    // brightens that cave. It still does not paint across the floor above.
-    clipChamber(cb);
+    // The full canopy draws. The image ends at the floor line, so it does not
+    // sink into the ground under the roots.
     const tb=treeBeat();
     const ix=X(bx-TREE.W/2), iy=Y(by-TREE.H), iw=S(TREE.W), ih=S(TREE.H);
     ctx.globalCompositeOperation='source-over';

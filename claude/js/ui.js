@@ -1269,7 +1269,8 @@ function drawAtmosphere(){
     ctx.drawImage(_vigCanvas,0,0);
     return;
   }
-  const aim=(p&&typeof p.aimDY==='number')?Math.max(-1,Math.min(1,p.aimDY)):0;
+  const eye=(p&&typeof p.pupilY==='number')?p.pupilY/4.5:((p&&typeof p.aimDY==='number')?p.aimDY:0);
+  const aim=Math.max(-1,Math.min(1,eye));
   _bulbLook+=(aim-_bulbLook)*0.16;
   const gx=W*0.5, gy=H*0.5+_bulbLook*(H*0.26);
   const inner=Math.min(W,H)*0.30, outer=Math.hypot(W,H)*0.62;
