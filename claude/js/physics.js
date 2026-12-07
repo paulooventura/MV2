@@ -908,6 +908,7 @@ function _wheelSettle(pl,opts){
   if(!pl||(pl.hook&&pl.hook.st==='on')||pl.wallGrip>0) return null;
   if(pl._bwallFallGrace>0) return null;
   if(_ridingBwallTop(pl)) return null;
+  if((pl._launchT||0)>0&&!pl.og) return null;   // rally launch: fly till the grid lands it
   opts=opts||{};
   const feet=pl.y+FEET_OFF;
   const rising=pl.vy<-0.35;
@@ -2380,7 +2381,7 @@ function _stabilizePlayerCollision(pl){
       const body=gridPlayerBody(pl);
       if(gridDepenetrate(body)) gridWritePlayer(pl, body);
     }
-    if((pl.vy||0)>=-0.2){
+    if((pl.vy||0)>=-0.2&&!((pl._launchT||0)>0&&!pl.og)){
       const feet=pl.y+FEET_OFF;
       const cx=pl.x+SW*0.5;
       const t=MV_GRID&&MV_GRID.tile?MV_GRID.tile:32;
@@ -3331,6 +3332,7 @@ function _playerGrounded(pl){
   if(pl.hook&&pl.hook.st==='on') return false;
   if(pl.wallGrip>0) return false;
   if((pl.jf||0)>0) return false;
+  if((pl._launchT||0)>0&&!pl.og) return false;
   if((pl.vy||0)<-0.45) return false;
   const wc=playerWheelCol(pl);
   const feet=wc.cy+wc.r;

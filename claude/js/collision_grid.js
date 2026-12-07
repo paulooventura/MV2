@@ -1074,6 +1074,12 @@ function gridMoveY(body, dy){
   body.onGround=false;
   body.slopeAng=0;
   if(dy>0){
+    if(body._rallyFly){
+      // in a rally launch the side sensors sit under a wheel that is still in the air over a drop
+      const h=gridStandHit(body.x+body.w*0.5, prevFeet, {maxUp:2, maxDrop:dy+2});
+      if(h&&h.y!=null&&h.y<=body.feetY+0.5) gridSetFeet(body, h.y, h.ang||0);
+      return;
+    }
     const hit=gridBestFloor(body, prevFeet);
     if(hit){ gridSetFeet(body, hit.y, hit.ang); return; }
     const wedge=gridWheelWedge(body);
@@ -1263,9 +1269,16 @@ function gridResolvePlayer(pl, vx, vy, opts){
   const wasGrounded=!!pl.og;
   const body=gridPlayerBody(pl);
   body.vx=vx||0; body.vy=vy||0;
+  // Rally (Paulo, Dec 7): fast on the ground, the wheel keeps its own arc. If the floor falls away faster
+  // than that arc (a crest, the top of a ramp, the lip of a downslope) it leaves the floor and flies
+  // until gravity brings it back; it is not glued down the hill.
+  const rally=pl===p&&!swing&&!noCrest, feet0=body.feetY, launchT=pl._launchT||0, ang0=pl._slopeAngle||0;
+  if(launchT>0) pl._launchT=launchT-1;
   const sprint=pl===p&&((pl.runRamp||0)>0.45||Math.abs(pl.vx||0)>((typeof MOVE_WALK!=='undefined'?MOVE_WALK:10.5)*0.85));
   const torque=sprint||(pl.jf||0)>0;
+  body._rallyFly=rally&&launchT>0&&!wasGrounded;
   gridMoveSwept(body, vx||0, vy||0);
+  body._rallyFly=false;
   const wedge=gridWheelWedge(body);
   if(wedge&&(vy||0)>=0){
     const dir=Math.sign(body.vx||0);
@@ -1297,7 +1310,8 @@ function gridResolvePlayer(pl, vx, vy, opts){
   }
   gridDepenetrate(body, {swing});
   if(!swing){
-    if((vy||0)>=-0.2) gridFollowSlope(body, wasGrounded||body.onGround);
+    const flying=rally&&launchT>0&&!body.onGround;     // just launched: no reaching down for the slope
+    if((vy||0)>=-0.2&&!flying) gridFollowSlope(body, wasGrounded||body.onGround);
     if(body.onGround&&!noCrest){
       gridSlopeRelease(body);
       if(Math.abs(body.slopeAng||0)<0.06){
@@ -1318,7 +1332,33 @@ function gridResolvePlayer(pl, vx, vy, opts){
       }
     }
   }
+  let launched=false, spdKeep=0;
+  if(rally){
+    const spd=Math.max(Math.abs(vx||0),pl._rallySpd||0), feet1=body.feetY, sv=pl._surfVy||0;
+    const g=typeof GRAV==='number'?GRAV:0.52, MIN=(typeof MOVE_WALK_TOP==='number'?MOVE_WALK_TOP:7.8)*1.05;
+    if(wasGrounded&&body.onGround&&!body._wedged&&spd>=MIN&&launchT<=0&&feet0!=null&&feet1!=null){
+      const rise=pl._riseM||0;                          // the climb's lift, remembered through the wheel rounding the top
+      const svA=rise<-0.5?Math.min(sv,rise)*0.6:sv;    // a ramp's lift loses a little to the suspension
+      const arc=feet0+svA+g;
+      if(feet1>arc+2.5){
+        const keep={y:body.y,feetY:body.feetY,ang:body.slopeAng};
+        body.feetY=arc; body.y=arc-body.h;
+        if(gridOverlaps(body)){ body.y=keep.y; body.feetY=keep.feetY; }
+        else{
+          body.onGround=false; body._hitY=false; body._crestLaunch=true; body.slopeAng=0;
+          body.vy=Math.max(-9,svA+g); launched=true; spdKeep=Math.max(Math.abs(vx||0),pl._rallyVx||0);
+        }
+      }
+    }
+    pl._rallySpd=Math.abs(vx||0)/Math.max(0.6,Math.min(Math.cos(body.slopeAng||0),Math.cos(ang0))); pl._rallyVx=Math.abs(vx||0);
+    if(body.onGround&&!launched&&launchT>0) pl._launchT=0;
+    else if(!body.onGround&&launchT>0&&(pl._launchAge=(pl._launchAge||0)+1)<150) pl._launchT=Math.max(pl._launchT,2);   // flying till it lands
+    pl._surfVy=(body.onGround&&!launched&&feet0!=null&&feet1!=null)?Math.max(-14,Math.min(14,body.feetY-feet0)):0;
+    pl._riseM=pl._surfVy<0||(pl._riseM||0)<-0.5?Math.min(0,pl._surfVy,(pl._riseM||0)*0.8):0;
+    if(!body.onGround||launched) pl._riseM=0;
+  }
   gridWritePlayer(pl, body);
+  if(launched){ pl._launchT=10; pl._launchAge=0; pl.vx=Math.sign(pl.vx||vx||1)*Math.max(Math.abs(pl.vx||0),Math.min(spdKeep,16)); pl._groundHold=0; pl._onSlope=false; pl._slopeAngle=0; pl._groundSeg=null; }
   if(pl===p) pl._wedged=!!body._wedged;
   return true;
 }
