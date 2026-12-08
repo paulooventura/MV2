@@ -1216,6 +1216,7 @@ function _detachPlayerRope(h, how){
   h.st='idle'; h.ox=NaN; h.oy=NaN; h.tgt=null; h.plat=null;
   h._tight=false; h._slack=false; h._path=null; h._tension=0;
   h.pivots=null; h.vr=null; h._cord=null; h._cube=null; h._cubeChecked=false;
+  h._sox=h._soy=null; h._sHB=false;
   h._paid=false; h._slackHold=0; h._upWas=false; h._dnWas=false;
   try{
     if(how==='snap') sfxAt({x:ax,y:ay},'hook_off');
@@ -1314,6 +1315,41 @@ function _haulCatch(h, c, dist){
   else { b._awake=true; b._homing=false; }
   if(b._itemForceF!=null) b._itemForceF=Math.max(b._itemForceF||0, 8);
   return true;
+}
+// Paulo Dec 8: keep the latch on the body's surface (not its core) while it moves.
+function _hookStoreSurfaceOff(h, body, kind){
+  if(!h||!body) return;
+  if(kind==='enemy'&&typeof _enemyHookHB==='function'){
+    const hb=_enemyHookHB(body);
+    h._sox=h.ax-hb.x; h._soy=h.ay-hb.y; h._sHB=true;
+  }else{
+    h._sox=h.ax-(body.x||0); h._soy=h.ay-(body.y||0); h._sHB=false;
+  }
+}
+function _hookApplySurfaceOff(h, body, kind){
+  if(!h||!body||h._sox==null||h._soy==null) return false;
+  if(h._sHB&&kind==='enemy'&&typeof _enemyHookHB==='function'){
+    const hb=_enemyHookHB(body);
+    h.ax=hb.x+h._sox; h.ay=hb.y+h._soy;
+  }else{
+    h.ax=(body.x||0)+h._sox; h.ay=(body.y||0)+h._soy;
+  }
+  h.ex=h.ax; h.ey=h.ay;
+  return true;
+}
+function _hookMigrateToSurface(h, body, kind){
+  // Old saves / mid-session: was glued to the core — re-seat on the face toward MIND
+  if(!h||!body) return;
+  const a=typeof ropePlayerEndWorld==='function'?ropePlayerEndWorld():{x:p.x+SW/2,y:p.y+FEET_OFF*0.5};
+  let box=null;
+  if(kind==='enemy'&&typeof _enemyHookHB==='function') box=_enemyHookHB(body);
+  else box={x:body.x||0,y:body.y||0,w:body.w||32,h:body.h||32};
+  const cx=box.x+box.w/2, cy=box.y+box.h/2;
+  const hit=typeof _segAabbHit==='function'?_segAabbHit(a.x,a.y,cx,cy,box):null;
+  if(hit){ h.ax=hit.tx+(hit.nx||0)*2; h.ay=hit.ty+(hit.ny||0)*2; }
+  else { h.ax=cx; h.ay=cy; }
+  _hookStoreSurfaceOff(h, body, kind);
+  h.ex=h.ax; h.ey=h.ay;
 }
 // Flying hook: the first foe, block, crate or knowl the line crosses.
 function _hookBodyAlong(x1,y1,x2,y2){
@@ -1469,7 +1505,7 @@ function _releaseHookAim(ax,ay){
 
 function updateHook(){
   const h=p.hook;
-  const _hookOff=()=>{_dropRopeCatch(h);h.st='idle';h.ox=NaN;h.oy=NaN;h.tgt=null;h.plat=null;h._tight=false;h._slack=false;h._path=null;h._tension=0;h.pivots=null;h.vr=null;h._scorp=false;};
+  const _hookOff=()=>{_dropRopeCatch(h);h.st='idle';h.ox=NaN;h.oy=NaN;h.tgt=null;h.plat=null;h._tight=false;h._slack=false;h._path=null;h._tension=0;h.pivots=null;h.vr=null;h._scorp=false;h._sox=h._soy=null;h._sHB=false;};
   const _aimHook=(tx,ty)=>{
     const ox=p.x+SW*0.5, oy=p.y+FEET_OFF-STAND_H*0.5;
     p.aimDX=tx-ox; p.aimDY=ty-oy;
@@ -1541,6 +1577,8 @@ function updateHook(){
         h._cube=best.body; h._cubeChecked=true;
         h._cdx=h.ax-best.body.x; h._cdy=h.ay-best.body.y;
       }
+      // Paulo Dec 8: remember the surface hit so follow stays on the skin, not the core
+      if(best.body&&best.kind&&best.kind!=='knowl') _hookStoreSurfaceOff(h, best.body, best.kind==='enemy'?'enemy':best.kind);
       if(best.kind==='knowl'&&best.body&&window.MV_BETA&&MV_BETA.detachKnowl){
         MV_BETA.detachKnowl(best.body,0,0); best.body.vx=0; best.body.vy=0;
       }
@@ -1565,13 +1603,12 @@ function updateHook(){
     if(h.tgt){
       const gone=typeof _enemyBodyPresent==='function'?!_enemyBodyPresent(h.tgt):!_enemyCombatActive(h.tgt);
       if(gone){ _releaseHookAim(h.ax,h.ay); _hookOff(); return; }
-      const hb=_enemyHookHB(h.tgt);
-      h.ax=hb.x+hb.w/2; h.ay=hb.y+hb.h*0.42;
+      // stay on the face we first hit (was snapping to the foe's core every frame)
+      if(!_hookApplySurfaceOff(h, h.tgt, 'enemy')) _hookMigrateToSurface(h, h.tgt, 'enemy');
     }else if(h.catch&&h.catch.body&&h.catch.kind!=='cube'){
       const b=h.catch.body;
-      if(h.catch.kind==='knowl'){ h.ax=b.x; h.ay=b.y; }
-      else { h.ax=b.x+(b.w||32)/2; h.ay=b.y+(b.h||32)*0.45; }
-      h.ex=h.ax; h.ey=h.ay;
+      if(h.catch.kind==='knowl'){ h.ax=b.x; h.ay=b.y; h.ex=h.ax; h.ey=h.ay; }
+      else if(!_hookApplySurfaceOff(h, b, h.catch.kind)) _hookMigrateToSurface(h, b, h.catch.kind);
     }else if(h.plat){
       const plat=h.plat;
       const alive=(typeof APLAT!=='undefined'&&APLAT.includes(plat))||(typeof MPLAT!=='undefined'&&MPLAT.includes(plat));
