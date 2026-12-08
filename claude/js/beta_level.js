@@ -752,18 +752,18 @@
       B.xlrAim={x:p.aimDX,y:p.aimDY};
       const downTap=typeof _itemDownAim==='function'&&_itemDownAim(p)&&_playerOnGround(p)&&!blastCandidates().length;
       // Aimed down on ground with no cubes underfoot = self-launch (power from the bar).
+      // Paulo Dec 8: IHP is continuous hold-drain in main.js — no lump spend / no zeroing the bar here.
       if(downTap&&B.onXlrRelease){
         const ch=Math.max(0,Math.min(1,(p.itemStamina||0)/100));
         B.relPow=Math.min(1,ch/0.18); B.xlrAim={x:0,y:1};
         B.onXlrRelease(ch*(B.FEEL?B.FEEL.XLR_FULL:45));
-        p.itemStamina=0; p._itemRest=ITEM_REST; B._xlrTapped=true;
+        B._xlrTapped=true;
       }else{
         // Instant shove strength from current power (was "hold charge" on release).
         const held=8+Math.round(B.relPow*(B.FEEL?B.FEEL.XLR_FULL:45));
         fireCube('push',held); blastEnemies(held);
         if(B.onXlrRelease) B.onXlrRelease(held);
         if(B.forceFrags){ const t0=xlrTip(); B.forceFrags(t0.x,t0.y,Math.atan2(p.aimDY,p.aimDX),1,9*B.relPow+2*B.relPow,220); }
-        spend(ITEM_COST.XLR_BASE+ITEM_COST.XLR_CHARGE*B.relPow);
       }
       B.chX=0;
     }
@@ -784,7 +784,7 @@
       B.relPow=powNow();
       const held=8+Math.round(B.relPow*60);
       if(!B.mag.lockedThisHold) fireCube('pull',held);
-      spend(ITEM_COST.MAG_BASE+ITEM_COST.MAG_CHARGE*B.relPow);
+      // Paulo Dec 8: MEG IHP drains on hold in main.js — no lump spend on press.
       B.chM=0; B.mag.lockedThisHold=false;
     }
     B._magWasOn=magNow;

@@ -1926,6 +1926,16 @@ function drawCharacter(){
   }
   window._mindHeadDmg=0;
   if(window.MV_LIGHT) MV_LIGHT.head(p,_headFollow.x,_headFollow.y,headR);
+  // Paulo Dec 8: whistle bang — ! pops over the hero's head while he glances at his brother
+  if(p&&(p._whistleBangT||0)>0){
+    const t=p._whistleBangT, k=Math.min(1,t/42), pop=1-Math.min(1,(42-t)/8);
+    const bx=_headFollow.x, by=_headFollow.y-headR-sw(10)-sw(6)*pop;
+    ctx.save(); ctx.globalAlpha=Math.min(1,k*2.2);
+    ctx.fillStyle='#ff4a5a'; ctx.strokeStyle='#fff'; ctx.lineWidth=2;
+    ctx.beginPath(); ctx.arc(bx,by,Math.max(7,sw(10)),0,Math.PI*2); ctx.fill(); ctx.stroke();
+    if(typeof drawTextC==='function') drawTextC('!',bx,by-sw(7),'#ffffff',2);
+    ctx.restore();
+  }
 
   // 4. BODY BOX â€” in front of glove arm + head
   drawBody(wcx,bTopS,fc,0);

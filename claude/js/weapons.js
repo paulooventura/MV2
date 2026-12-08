@@ -1595,22 +1595,28 @@ function updateCoopPlayer2(){
     // withPlayerContext (P2's item becomes ITEM). That gives P2 the genuine
     // stamina drain, rising-edge sfx, pulses, push field and wall reaction —
     // not the old hand-rolled shove that ignored itemStamina / xlrOn / sfx.
+    // Paulo Dec 8 IHP: XLR 100→0 in 2s hold (~0.833/frame @60)
     const _enhX=typeof _itemEnhanced!=='undefined'&&!!_itemEnhanced[2];
     const wasOn=!!p2.xlrOn;
     p2.xlrOn=_p2SwapHeld&&(p2.itemStamina||0)>0;
     p2.magOn=false;
-    if(p2.xlrOn) p2.itemStamina=Math.max(0,(p2.itemStamina||0)-(_enhX?1.0:1.55));
+    const _xlrDrain=(100/(2*60))*(_enhX?0.85:1);
+    if(p2.xlrOn) p2.itemStamina=Math.max(0,(p2.itemStamina||0)-_xlrDrain);
+    else if((p2.itemStamina||0)<100) p2.itemStamina=Math.min(100,(p2.itemStamina||0)+100/(4*60));
     if(p2.xlrOn&&!wasOn){ try{sfx('xlr');}catch(e){} p2.flashF=9; }
     p2.xlrHeld=p2.xlrOn?(p2.xlrHeld||0)+1:0;
     withPlayerContext(p2,()=>updateXLR());
   }else if(p2.item===3&&_p2Ready(3)){
     // MEG state mirror for P2. Keep the inline pull below (it already runs on
     // p2's own state); do NOT call updateMAG — that drives P1's global magnet.
+    // Paulo Dec 8 IHP: MEG 100→0 in 5s hold, regen 5s.
     const _enhM=typeof _itemEnhanced!=='undefined'&&!!_itemEnhanced[3];
     const wasOn=!!p2.magOn;
     p2.magOn=_p2SwapHeld&&(p2.itemStamina||0)>0;
     p2.xlrOn=false;
-    if(p2.magOn) p2.itemStamina=Math.max(0,(p2.itemStamina||0)-(_enhM?1.0:1.55));
+    const _megDrain=(100/(5*60))*(_enhM?0.85:1);
+    if(p2.magOn) p2.itemStamina=Math.max(0,(p2.itemStamina||0)-_megDrain);
+    else if((p2.itemStamina||0)<100) p2.itemStamina=Math.min(100,(p2.itemStamina||0)+100/(5*60));
     if(p2.magOn&&!wasOn){ try{sfx('mag');}catch(e){} p2.flashF=7; }
     p2.magHeld=p2.magOn?(p2.magHeld||0)+1:0;
   }else{

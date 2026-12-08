@@ -864,7 +864,7 @@ function _updateBattleEye(pl){
     }
   }
   const dangerN=Math.max(0,Math.min(1,danger/1.35));
-  const near=best?Math.max(0,Math.min(1,1-Math.max(0,best.d-32)/LID_R)):0;
+  let near=best?Math.max(0,Math.min(1,1-Math.max(0,best.d-32)/LID_R)):0;
   const sport=(pl===p&&typeof isSprintHeld==='function'&&isSprintHeld())?0.4:0;
   let tx, ty;
   if(best){ const reach=4.5; tx=best.dx/best.d*reach; ty=best.dy/best.d*reach*0.8; }
@@ -893,13 +893,36 @@ function _updateBattleEye(pl){
       pl._idling=true;
     }else pl._idling=false;
   }
-  const k=best?0.3:(pl.og?0.18:0.07);
+  // Paulo Dec 8: whistle — snap eyes toward the brother for a beat
+  const whistleLooking=pl===p&&(pl._whistleLookT||0)>0;
+  if(whistleLooking){
+    pl._whistleLookT--;
+    const bro=_whistleBrotherBody();
+    if(bro){
+      const bx=bro.x+(typeof SW!=='undefined'?SW:48)/2, by=bro.y+(typeof FEET_OFF!=='undefined'?FEET_OFF:88)-40;
+      const dx=bx-ox, dy=by-oy, d=Math.hypot(dx,dy)||1;
+      tx=dx/d*5.2; ty=dy/d*4.2;
+      pl.fc=dx>=0; // face the brother
+      near=Math.max(near,0.55);
+    }
+  }
+  // bang ! timer ticks once here (drawCharacter can run twice / frame)
+  if(pl===p&&(pl._whistleBangT||0)>0) pl._whistleBangT--;
+  const k=(best||whistleLooking)?0.55:(pl.og?0.18:0.07);
   pl.pupilX+=(tx-pl.pupilX)*k; pl.pupilY+=(ty-pl.pupilY)*k;
   pl._eyeBot=(pl._eyeBot||0)+(Math.max(near,sport*0.9)-(pl._eyeBot||0))*0.16;
   pl._eyeTop=(pl._eyeTop||0)+(Math.max(dangerN,sport)-(pl._eyeTop||0))*0.12;
   const side=best?(Math.sign(best.dx)||(pl.fc?1:-1)):0;
   const slantT=side*(dangerN*0.95+near*0.3);
   pl._eyeSlant=(pl._eyeSlant||0)+(slantT-(pl._eyeSlant||0))*0.14;
+}
+function _whistleBrotherBody(){
+  try{
+    if(typeof p2!=='undefined'&&p2&&p2!==p&&!p2._down) return p2;
+    const S=window.MV_SIBLING;
+    if(S&&S.on&&typeof S.state==='function'){ const s=S.state(); if(s&&s!==p&&!s._down) return s; }
+  }catch(e){}
+  return null;
 }
 function update(){
   if(window.MV_TOUCH&&MV_TOUCH.refresh) MV_TOUCH.refresh();
@@ -1017,19 +1040,25 @@ function update(){
   if(p._swapHoldBlock&&!_bindDown('swap')) p._swapHoldBlock=false;   // switched items mid-hold (magnet park): the new item waits for a fresh press
   const _itemHeld=((_bindDown('swap')&&!_runQuiet)||_tapNow)&&!p._swapHoldBlock&&!(window.MV_LIFT&&MV_LIFT.sealed);   // no items inside a closed elevator (build 360)
 
-  // ── IHP (itemStamina) Paulo Dec 8: tap −2.5%; hold drains per item; more IHP = more power ──
+  // ── IHP (itemStamina) Paulo Dec 8 — single source of truth ──
+  // Spam/tap any jack: −2.5% IHP + crawl. Hold drains per item. Release recharges.
+  //   TRS  hold 100→0 / 30s · charged −5%/s · shot −10% · regen 0.5s
+  //   RCA  hold 100→0 / 30s (latched) · mid-flight unlatched 5s · regen 0.5s
+  //   XLR  hold 100→0 / 2s · regen 4s
+  //   MEG  hold 100→0 / 5s · regen 5s
   const _fireHeld=_itemHeld;
   const _treeBoost=_knowlTreeBoostMul(p);
   const _fps=60;
   const _ihpTap=2.5;
-  // hold drain per frame (100→0 in N seconds)
   const _ihpHold={0:100/(30*_fps), 1:100/(30*_fps), 2:100/(2*_fps), 3:100/(5*_fps)};
-  // recharge per frame when released
   const _ihpRegen={0:100/(0.5*_fps), 1:100/(0.5*_fps), 2:100/(4*_fps), 3:100/(5*_fps)};
   const _wasItemHeld=!!p._wasItemHeld; p._wasItemHeld=_fireHeld;
-  if(_fireHeld&&!_wasItemHeld&&_tapNow){ // spam/tap: tiny drain, crawl
+  const _ihpPress=_fireHeld&&!_wasItemHeld; // every rising edge (spam), not just _tapPulse
+  let _ihpDrained=false;
+  if(_ihpPress&&ITEM>=0&&ITEM<=3&&_itemUnlocked(ITEM)){
     p.itemStamina=Math.max(0,(p.itemStamina||0)-_ihpTap);
     p._itemSpamT=18;
+    _ihpDrained=true;
   }else if(p._itemSpamT>0) p._itemSpamT--;
 
   // ── TRS laser charge ──────────────────────────────────────────
@@ -1039,25 +1068,26 @@ function update(){
     const _cReady=_enhTrs?10:18;
     if(_runQuiet&&!_tapNow&&p.laserCharging){p.laserCharging=false;p.laserCharge=0;}
     else if(_itemHeld&&!p.laserCharging&&p.laserCd===0&&(p.itemStamina||0)>0){p.laserCharging=true;p.laserCharge=0;}
-    if(p.laserCharging){
+    if(p.laserCharging&&_itemHeld){
       p.laserCharge=Math.min(p.laserCharge+(_enhTrs?1.9:1),_cMax);
       if(p.laserCharge>4&&fr%6===0)sfx('laser_charge',p.laserCharge/_cMax);
-      // once charged enough, slow IHP bleed (−5/s); while still charging use hold drain
-      if(p.laserCharge>_cReady) p.itemStamina=Math.max(0,(p.itemStamina||0)-5/_fps);
-      else p.itemStamina=Math.max(0,(p.itemStamina||0)-_ihpHold[0]);
+      // hold drain every frame while charging (skip the press frame — already paid the tap)
+      if(!_ihpDrained&&(p.itemStamina||0)>0){
+        if(p.laserCharge>_cReady) p.itemStamina=Math.max(0,(p.itemStamina||0)-5/_fps);
+        else p.itemStamina=Math.max(0,(p.itemStamina||0)-_ihpHold[0]);
+      }
     }
     if(!_itemHeld&&p.laserCharging){
       const charged=p.laserCharge>_cReady; fireItem(charged);
-      if(charged) p.itemStamina=Math.max(0,(p.itemStamina||0)-10); // release charged projectile −10% IHP
+      if(charged) p.itemStamina=Math.max(0,(p.itemStamina||0)-10);
       p.laserCharging=false;p.laserCharge=0;p.laserCd=0;
     }
     if(p.laserCd>0)p.laserCd--;
   }else if(ITEM===1&&_itemUnlocked(1)){
     const _rcaHeld=_itemHeld;
     if(!_rcaHeld){ p._rcaArmed=false; }
-    else if(!p._rcaArmed){ fireItem(); p._rcaArmed=true; }
-    // hold: steer flight; IHP 100→0 in 30s while latched, or 5s while mid-flight unlatched
-    if(_rcaHeld&&(p.itemStamina||0)>0){
+    else if(!p._rcaArmed&&(p.itemStamina||0)>0){ fireItem(); p._rcaArmed=true; }
+    if(_rcaHeld&&(p.itemStamina||0)>0&&!_ihpDrained){
       const flying=!!(p.hook&&(p.hook.st==='fly'||p.hook.st==='out'));
       const latched=!!(p.hook&&p.hook.st==='on');
       if(flying&&!latched) p.itemStamina=Math.max(0,(p.itemStamina||0)-100/(5*_fps));
@@ -1067,16 +1097,24 @@ function update(){
   }
   else{p.laserCharging=false;p.laserCharge=0;}
 
-  // ── XLR / MAG hold ────────────────────────────────────────────
+  // ── XLR / MEG hold (continuous IHP only — no lump spend) ──────
   const _enhXlr=typeof _itemEnhanced!=='undefined'&&!!_itemEnhanced[2];
   const _enhMag=typeof _itemEnhanced!=='undefined'&&!!_itemEnhanced[3];
-  if(!_fireHeld){
-    const rate=_ihpRegen[ITEM]||_ihpRegen[0];
-    if((p.itemStamina||0)<100) p.itemStamina=Math.min(100,(p.itemStamina||0)+rate*_treeBoost);
+  if(!_fireHeld&&ITEM>=0&&ITEM<=3){
+    const rate=_ihpRegen[ITEM];
+    if(rate&&(p.itemStamina||0)<100) p.itemStamina=Math.min(100,(p.itemStamina||0)+rate*_treeBoost);
   }
-  if(ITEM===2&&_itemUnlocked(2)){const wasOn=p.xlrOn;p.xlrOn=_fireHeld&&p.itemStamina>0;p.magOn=false;if(p.xlrOn)p.itemStamina=Math.max(0,p.itemStamina-_ihpHold[2]*(_enhXlr?0.85:1));if(p.xlrOn&&!wasOn){sfx('xlr');p.flashF=9;}p.xlrHeld=p.xlrOn?(p.xlrHeld||0)+1:0;}
-  else if(ITEM===3&&_itemUnlocked(3)){const wasOn=p.magOn;p.magOn=_fireHeld&&p.itemStamina>0;p.xlrOn=false;if(p.magOn)p.itemStamina=Math.max(0,p.itemStamina-_ihpHold[3]*(_enhMag?0.85:1));if(p.magOn&&!wasOn){sfx('mag');p.flashF=7;}p.magHeld=p.magOn?(p.magHeld||0)+1:0;}
-  else{p.xlrOn=false;p.magOn=false;p.xlrHeld=0;p.magHeld=0;}
+  if(ITEM===2&&_itemUnlocked(2)){
+    const wasOn=p.xlrOn; p.xlrOn=_fireHeld&&(p.itemStamina||0)>0; p.magOn=false;
+    if(p.xlrOn&&!_ihpDrained) p.itemStamina=Math.max(0,(p.itemStamina||0)-_ihpHold[2]*(_enhXlr?0.85:1));
+    if(p.xlrOn&&!wasOn){sfx('xlr');p.flashF=9;}
+    p.xlrHeld=p.xlrOn?(p.xlrHeld||0)+1:0;
+  }else if(ITEM===3&&_itemUnlocked(3)){
+    const wasOn=p.magOn; p.magOn=_fireHeld&&(p.itemStamina||0)>0; p.xlrOn=false;
+    if(p.magOn&&!_ihpDrained) p.itemStamina=Math.max(0,(p.itemStamina||0)-_ihpHold[3]*(_enhMag?0.85:1));
+    if(p.magOn&&!wasOn){sfx('mag');p.flashF=7;}
+    p.magHeld=p.magOn?(p.magHeld||0)+1:0;
+  }else{p.xlrOn=false;p.magOn=false;p.xlrHeld=0;p.magHeld=0;}
 
   // ── Punch charge ──────────────────────────────────────────────
   // Whistle: tap punch, then hold punch right after. The hold calls the brother to this spot.
@@ -1095,6 +1133,15 @@ function update(){
       p._wHold=true; p._wFired=true; p._wTap=0;
       if(p.pCharging){ p.pCharging=false; p.pCharge=0; }
       if(window.MV_BETA) MV_BETA.whistle={x:p.x+(typeof SW==='number'?SW:48)/2, y:p.y+(typeof FEET_OFF==='number'?FEET_OFF:88), fr:fr, catch:false};
+      // Paulo Dec 8: glance at the brother + ! over our head
+      const bro=_whistleBrotherBody();
+      p._whistleLookT=38; p._whistleBangT=42;
+      if(bro){
+        const ox=p.x+(typeof SW==='number'?SW:48)/2, oy=p.y+(typeof FEET_OFF==='number'?FEET_OFF:88)-50;
+        const bx=bro.x+(typeof SW==='number'?SW:48)/2, by=bro.y+(typeof FEET_OFF==='number'?FEET_OFF:88)-40;
+        const dx=bx-ox, dy=by-oy, d=Math.hypot(dx,dy)||1;
+        p.pupilX=dx/d*5.2; p.pupilY=dy/d*4.2; p.fc=dx>=0;
+      }
       try{
         for(let i=0;i<8;i++) PFXS.push({x:p.x+24,y:p.y+18,vx:(Math.random()-0.2)*1.6,vy:-1.4-Math.random()*2.2,life:26,maxLife:26,r:2.2,col:i%2?'#fff2a0':'#9be8ff'});
       }catch(e){}
