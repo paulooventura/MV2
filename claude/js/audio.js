@@ -341,7 +341,7 @@ function _buildBGM(type){
   const sq=(t0,f,dur,amp,pan=0,slide=0)=>{
     const i0=Math.round(t0*sr),len=Math.min(Math.round(dur*sr),N-i0);
     for(let i=0;i<len;i++){
-      const t=i/sr,k=t/dur;
+      const t=i/sr,k=(t-t0)/dur;
       const ff=f*Math.pow(2,slide*k);
       const s=Math.sign(Math.sin(2*Math.PI*ff*t));
       const v=s*q(1-k*0.75)*amp;
