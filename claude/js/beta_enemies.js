@@ -1225,29 +1225,40 @@
   // ── drawing ────────────────────────────────────────────────────
   function lerpCol(a,b,k){ const pa=a.match(/\w\w/g).map(h=>parseInt(h,16)), pb=b.match(/\w\w/g).map(h=>parseInt(h,16)); return 'rgb('+pa.map((v,i)=>Math.round(v+(pb[i]-v)*k)).join(',')+')'; }
   function mixRgb(a,b,t){ return 'rgb('+a.map((v,i)=>Math.round(v+(b[i]-v)*t)).join(',')+')'; }
-  // The circle keeps its own body. Health only shifts that body: white with a
-  // red ink line at full, black with a green ink line when it is empty.
-  function ballLook(e){
-    if(!e.alive) return {fill:'#8a8a8a', ink:'#5c5c5c'};
-    const k=Math.max(0,Math.min(1,1-(e.hp||0)/(e.mhp||1)));
-    return {fill:mixRgb([255,255,255],[16,14,14],k), ink:mixRgb([196,40,36],[40,170,70],k)};
+  // Paulo Dec 8 — every foe's HP meter is its body colours (incl. boss):
+  // 100% = red outline + white interior · 50% = yellow outline + blue interior ·
+  // 0% = green outline + black interior · shut down = black outline + grey interior.
+  function foeHpLook(e){
+    if(!e||!e.alive) return {fill:'#8a8a8a', ink:'#1a1a1a', fillRGB:[138,138,138], inkRGB:[26,26,26], k:1, en:0, shut:true};
+    const en=Math.max(0,Math.min(1,(e.hp||0)/(e.mhp||1))), k=1-en;
+    const fillStops=[[255,255,255],[40,110,220],[10,10,12]]; // white → blue → black
+    const inkStops=[[220,36,28],[240,200,40],[36,190,72]];   // red → yellow → green
+    const ramp=(stops,t)=>{
+      if(t<=0.5){ const u=t/0.5; return stops[0].map((v,i)=>Math.round(v+(stops[1][i]-v)*u)); }
+      const u=(t-0.5)/0.5; return stops[1].map((v,i)=>Math.round(v+(stops[2][i]-v)*u));
+    };
+    const fillRGB=ramp(fillStops,k), inkRGB=ramp(inkStops,k);
+    return {fill:'rgb('+fillRGB.join(',')+')', ink:'rgb('+inkRGB.join(',')+')', fillRGB, inkRGB, k, en, shut:false};
   }
-  // TrynGlow (foe B). Same health fade as the circle, on the triangle:
-  // white body and a red tube at full HP, black body and a green tube at empty.
+  B.foeHpLook=foeHpLook;
+  function ballLook(e){ return foeHpLook(e); }
+  // TrynGlow (foe B): same HP colour meter + face/phase bookkeeping.
   function trynLook(e){
-    if(!e||!e.alive) return {fill:'#8d8d8d', ink:'#3e3e3e'};
-    const k=Math.max(0,Math.min(1,1-(e.hp||0)/(e.mhp||1)));
-    e._cPhase=k<1/3?1:k<2/3?2:3;
-    e._phaseName=e._cPhase===1?'X':e._cPhase===2?'Y':'Z';
-    if((e._faceT||0)>0){ e._faceT--; if(!e._faceT && e._face==='hit') e._face=''; }
-    try{
-      const charging=typeof p!=='undefined'&&p&&((p.pCharging&&(p.pCharge||0)>8)||(p.laserCharging&&(p.laserCharge||0)>8));
-      if(charging && e._face!=='hit' && e._face!=='laugh' && e._face!=='talk'){
-        const dx=(p.x||0)-(e.x||0), dy=(p.y||0)-(e.y||0);
-        if(dx*dx+dy*dy<36864) e._face='scare';
-      }else if(e._face==='scare') e._face='';
-    }catch(err){}
-    return {fill:mixRgb([255,255,255],[14,14,16],k), ink:mixRgb([220,36,28],[36,190,72],k)};
+    const look=foeHpLook(e);
+    if(e&&e.alive){
+      const k=look.k;
+      e._cPhase=k<1/3?1:k<2/3?2:3;
+      e._phaseName=e._cPhase===1?'X':e._cPhase===2?'Y':'Z';
+      if((e._faceT||0)>0){ e._faceT--; if(!e._faceT && e._face==='hit') e._face=''; }
+      try{
+        const charging=typeof p!=='undefined'&&p&&((p.pCharging&&(p.pCharge||0)>8)||(p.laserCharging&&(p.laserCharge||0)>8));
+        if(charging && e._face!=='hit' && e._face!=='laugh' && e._face!=='talk'){
+          const dx=(p.x||0)-(e.x||0), dy=(p.y||0)-(e.y||0);
+          if(dx*dx+dy*dy<36864) e._face='scare';
+        }else if(e._face==='scare') e._face='';
+      }catch(err){}
+    }
+    return look;
   }
   // The look follows Paulo's drawing: red-ink outlines and faces on a pale
   // body; the body fills red as MIND gets close, and flashes white on the fuse.
@@ -1380,9 +1391,12 @@
   function drawAi(e){
     const off=!e.alive, heat=off?0:e.heat||0, flash=e.fuse&&(e.fuse>>2)%2===0;
     const cool=Math.min(1,(e.cool||0)/20);
-    const ball=e._ai==='circle'?ballLook(e):(e._tryn?trynLook(e):null);
-    const fill=ball?ball.fill:(off?'#6a6470':flash?'#ffffff':cool>0?lerpCol(lerpCol('f6efe2','e8392a',heat).match(/\d+/g).map(v=>(+v).toString(16).padStart(2,'0')).join(''),'8a8696',cool):lerpCol('f6efe2','e8392a',heat));
-    const ink=ball?ball.ink:(off?'#2a2830':heat>0.55?'#fff4e0':INK);
+    // Paulo Dec 8: square joins circle/TrynGlow on the shared HP colour meter
+    const ball=e._ai==='circle'?ballLook(e):(e._tryn?trynLook(e):foeHpLook(e));
+    let fill=ball.fill, ink=ball.ink;
+    if(!off&&flash) fill='#ffffff';
+    else if(!off&&heat>0.55) ink='#fff4e0'; // fuse still flashes hot on top of the meter
+    else if(!off&&cool>0){ /* cool-off tint stays light — HP fill already set */ }
     const cx=sx(e.x+e.w/2), cy=sy(e.y+e.h/2), s=sw(e.w);
     if(e.og||Math.abs(e.vy||0)<1.4){
       const lit=(window.MV_LIGHT&&MV_LIGHT.sample)?MV_LIGHT.sample(cx,cy):{x:-0.35,y:-0.85};

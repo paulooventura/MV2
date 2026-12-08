@@ -152,6 +152,16 @@
   // smooth 0..1 energy fraction (low HP -> 0, full -> 1), and a colour mixer
   function foeEnergy(e){ const m=(e&&e.mhp)||1; return Math.max(0,Math.min(1,((e&&e.hp)||0)/m)); }
   const mixRGB=(a,b,t)=>'rgb('+a.map((v,i)=>Math.round(v+(b[i]-v)*t)).join(',')+')';
+  // Paulo Dec 8: shared HP colour meter (same stops as beta_enemies.foeHpLook)
+  function foeHpLook(e){
+    if(B.foeHpLook) return B.foeHpLook(e);
+    if(!e||!e.alive) return {fill:'#8a8a8a', ink:'#1a1a1a', fillRGB:[138,138,138], inkRGB:[26,26,26], k:1, en:0, shut:true};
+    const en=foeEnergy(e), k=1-en;
+    const fillStops=[[255,255,255],[40,110,220],[10,10,12]], inkStops=[[220,36,28],[240,200,40],[36,190,72]];
+    const ramp=(stops,t)=>{ if(t<=0.5){ const u=t/0.5; return stops[0].map((v,i)=>Math.round(v+(stops[1][i]-v)*u)); } const u=(t-0.5)/0.5; return stops[1].map((v,i)=>Math.round(v+(stops[2][i]-v)*u)); };
+    const fillRGB=ramp(fillStops,k), inkRGB=ramp(inkStops,k);
+    return {fill:'rgb('+fillRGB.join(',')+')', ink:'rgb('+inkRGB.join(',')+')', fillRGB, inkRGB, k, en, shut:false};
+  }
 
   // ── makers (hooked into beta_enemies' B.mkAiEnemy) ─────────────
   const _mk=B.mkAiEnemy;
@@ -294,7 +304,8 @@
   }
   function drawEye(e){
     const cx=sx(e.x+e.w/2), cy=sy(e.y+e.h/2), R=sw(e.w*0.55), off=!e.alive;
-    const en=foeEnergy(e), hot=off?0:1-en;              // dump line 37/38: low energy -> hotter red
+    const en=foeEnergy(e), hot=off?0:1-en;              // low energy accent (halo / brow)
+    const hp=foeHpLook(e);                              // Paulo Dec 8: HP colour meter
     ctx.save();
     if(e.beam&&e.alive){                                           // the beam, kinked where the XLR catches it
       const L=e.beam.len||600, kn=e.beam.kink, life=kn?(GORE()?34:48):(GORE()?12:16), k=Math.max(0.2,Math.min(1,(life-e.stT)/8));
@@ -333,26 +344,27 @@
       halo.addColorStop(1,'rgba(255,20,20,0)');
       ctx.fillStyle=halo; ctx.beginPath(); ctx.arc(0,0,R*1.6,0,Math.PI*2); ctx.fill(); ctx.restore();
     }
-    // the pentagon body (the sheet: a red box with a slanted face)
+    // the pentagon body — HP meter (Paulo Dec 8): white→blue→black fill, red→yellow→green rim
     ctx.beginPath(); for(let i=0;i<5;i++){ const a=-Math.PI/2+i*Math.PI*2/5; ctx[i?'lineTo':'moveTo'](Math.cos(a)*R,Math.sin(a)*R); } ctx.closePath();
     const g=ctx.createLinearGradient(0,-R,0,R);
-    g.addColorStop(0,off?'#5a5a5a':mixRGB([224,72,72],[255,112,96],hot));
-    g.addColorStop(1,off?'#2c2c2c':mixRGB([122,16,24],[196,24,38],hot));
+    const frgb=hp.fillRGB, irgb=hp.inkRGB;
+    g.addColorStop(0,hp.fill);
+    g.addColorStop(1,off?'#2c2c2c':mixRGB(frgb,[Math.max(0,frgb[0]-40),Math.max(0,frgb[1]-40),Math.max(0,frgb[2]-40)],0.55));
     ctx.fillStyle=g; ctx.fill();
-    ctx.strokeStyle=e.hitF>0?'#fff':(off?'#4a4a4a':mixRGB([168,34,46],[255,84,58],hot)); // full = red outline, low = hot red
+    ctx.strokeStyle=e.hitF>0?'#fff':hp.ink;
     ctx.lineWidth=2.5+1.5*hot; ctx.stroke();
-    ctx.strokeStyle=off?'rgba(210,210,210,0.22)':'rgba(255,214,214,'+(0.35+0.25*hot).toFixed(3)+')';
+    ctx.strokeStyle=off?'rgba(210,210,210,0.22)':('rgba('+Math.min(255,irgb[0]+40)+','+Math.min(255,irgb[1]+40)+','+Math.min(255,irgb[2]+40)+','+(0.35+0.25*hot).toFixed(3)+')');
     ctx.lineWidth=1.5; ctx.beginPath(); ctx.moveTo(-R*0.6,-R*0.2); ctx.lineTo(R*0.5,-R*0.7); ctx.stroke();   // glossy slanted facet
     // the lens — one face only, expression shifts confident (full) -> concerned (low)
     const lx=e.look.x*R*0.25, ly=e.look.y*R*0.25, glow=e.st==='aim'?e.stT/32:0;
-    ctx.fillStyle=off?'#383838':'#16060a'; ctx.beginPath(); ctx.arc(lx*0.5,ly*0.5,R*0.38,0,Math.PI*2); ctx.fill();
+    ctx.fillStyle=off?'#383838':mixRGB(frgb,[8,8,10],0.7); ctx.beginPath(); ctx.arc(lx*0.5,ly*0.5,R*0.38,0,Math.PI*2); ctx.fill();
     const throb=(gr&&!off)?gr.pulse*0.05:0;                         // lens swells on the beat
     const er=R*(0.16+0.06*glow+throb)*(off?1:(0.9+0.18*en));
-    ctx.fillStyle=off?'#404040':(glow>0?'rgb(255,'+(120+120*glow|0)+','+(120*glow|0)+')':mixRGB([255,58,58],[255,132,100],hot));
+    ctx.fillStyle=off?'#404040':(glow>0?'rgb(255,'+(120+120*glow|0)+','+(120*glow|0)+')':hp.ink);
     ctx.beginPath(); ctx.arc(lx,ly,er,0,Math.PI*2); ctx.fill();
     if(!off){                                                       // a single brow: arched when confident, worried when low
       const ey=-R*0.3, bw=R*0.26, worry=hot;
-      ctx.strokeStyle='rgba(40,8,12,'+(0.4+0.4*worry).toFixed(3)+')'; ctx.lineWidth=Math.max(1,sw(2));
+      ctx.strokeStyle='rgba('+irgb[0]+','+irgb[1]+','+irgb[2]+','+(0.4+0.4*worry).toFixed(3)+')'; ctx.lineWidth=Math.max(1,sw(2));
       ctx.beginPath(); ctx.moveTo(lx-bw,ey+R*0.06*worry); ctx.lineTo(lx+bw,ey-R*0.06*(1-worry)); ctx.stroke();
     }
     if(glow>0||hot>0.15){ ctx.globalCompositeOperation='lighter'; ctx.fillStyle='rgba(255,90,90,'+Math.max(0.4*glow,0.28*hot).toFixed(3)+')'; ctx.beginPath(); ctx.arc(lx,ly,R*(0.4+0.4*glow+(gr?gr.pulse*0.12:0)),0,Math.PI*2); ctx.fill(); }
@@ -606,21 +618,21 @@
     const a=e.alive?(awake?0.62:0.22):0.35;                        // nearly invisible while it sleeps
     if(wk>0){ ctx.save(); ctx.globalCompositeOperation='lighter'; ctx.fillStyle='rgba(220,245,255,'+(0.5*wk)+')'; ctx.beginPath(); ctx.arc(gx,gy-sw(e._lift||0),R*(1.6-0.5*wk),0,Math.PI*2); ctx.fill(); ctx.restore(); }   // the wake flash
     ctx.save(); ctx.translate(gx,gy-sw(e._lift||0)); ctx.rotate((e.spin||0)+(e.ang||0)+(gr?gr.rot:0));
-    // a hexagon outline with the cube's inner edges (the sheet's drawing)
+    // a hexagon outline with the cube's inner edges — HP colour meter (Paulo Dec 8)
     const pts=[]; for(let i=0;i<6;i++){ const ang=-Math.PI/2+i*Math.PI/3; pts.push([Math.cos(ang)*R,Math.sin(ang)*R]); }
     ctx.beginPath(); pts.forEach((q,i)=>ctx[i?'lineTo':'moveTo'](q[0],q[1])); ctx.closePath();
-    const dead=!e.alive;                                              // dump line 38: shut down -> totally grey
-    ctx.fillStyle=dead?'rgba(150,150,150,'+(a*0.35)+')':'rgba(190,230,255,'+(a*0.35)+')'; ctx.fill();
-    const sk=e.alive?(e.fSolidK||0):0;                                // T434: solid white while it can be hurt, like A and B
-    if(sk>0.02){ ctx.fillStyle='rgba(246,248,252,'+(0.94*sk).toFixed(3)+')'; ctx.fill(); ctx.strokeStyle='rgba(40,50,70,'+(0.85*sk).toFixed(3)+')'; ctx.lineWidth=3; ctx.stroke(); }
+    const dead=!e.alive, hp=foeHpLook(e), frgb=hp.fillRGB, irgb=hp.inkRGB;
+    ctx.fillStyle='rgba('+frgb[0]+','+frgb[1]+','+frgb[2]+','+(a*0.35)+')'; ctx.fill();
+    const sk=e.alive?(e.fSolidK||0):0;                                // T434: solid while hurt — fill from HP meter, not forced white
+    if(sk>0.02){ ctx.fillStyle='rgba('+frgb[0]+','+frgb[1]+','+frgb[2]+','+(0.94*sk).toFixed(3)+')'; ctx.fill(); ctx.strokeStyle='rgba('+irgb[0]+','+irgb[1]+','+irgb[2]+','+(0.85*sk).toFixed(3)+')'; ctx.lineWidth=3; ctx.stroke(); }
     const vul=(e.fVulnT||0)>0&&e.alive;
     if(vul){ ctx.save(); ctx.strokeStyle='rgba(255,226,120,'+(0.55+0.35*Math.sin(fr*0.5))+')'; ctx.lineWidth=5; ctx.stroke(); ctx.restore(); }   // the window: it can be hurt now
-    ctx.strokeStyle=e.hitF>0?'#ffffff':(dead?'rgba(160,160,160,'+(a+0.2)+')':'rgba(230,245,255,'+(a+0.2)+')'); ctx.lineWidth=2; ctx.stroke();
-    ctx.strokeStyle=dead?'rgba(160,160,160,'+a+')':'rgba(230,245,255,'+a+')'; ctx.lineWidth=1.2; ctx.beginPath();
+    ctx.strokeStyle=e.hitF>0?'#ffffff':('rgba('+irgb[0]+','+irgb[1]+','+irgb[2]+','+(a+0.2)+')'); ctx.lineWidth=2; ctx.stroke();
+    ctx.strokeStyle='rgba('+irgb[0]+','+irgb[1]+','+irgb[2]+','+a+')'; ctx.lineWidth=1.2; ctx.beginPath();
     ctx.moveTo(0,0); ctx.lineTo(pts[1][0],pts[1][1]); ctx.moveTo(0,0); ctx.lineTo(pts[3][0],pts[3][1]); ctx.moveTo(0,0); ctx.lineTo(pts[5][0],pts[5][1]); ctx.stroke();
-    if(awake&&e.st!=='zap'){ const k=0.6+0.4*Math.sin(fr*0.12); ctx.fillStyle='rgba(150,230,255,'+(0.8*k)+')'; ctx.beginPath(); ctx.arc(-R*0.2,-R*0.08,R*0.07,0,Math.PI*2); ctx.arc(R*0.2,-R*0.08,R*0.07,0,Math.PI*2); ctx.fill(); }   // awake: its eyes are lit
+    if(awake&&e.st!=='zap'){ const k=0.6+0.4*Math.sin(fr*0.12); ctx.fillStyle='rgba('+irgb[0]+','+irgb[1]+','+irgb[2]+','+(0.8*k)+')'; ctx.beginPath(); ctx.arc(-R*0.2,-R*0.08,R*0.07,0,Math.PI*2); ctx.arc(R*0.2,-R*0.08,R*0.07,0,Math.PI*2); ctx.fill(); }   // awake: its eyes are lit
     if(vul&&fr%3===0&&typeof PFXS!=='undefined'){ const i=(fr/3|0)%6, an=-Math.PI/2+i*Math.PI/3+(e.spin||0)+(e.ang||0), wx=e.x+e.w/2+Math.cos(an)*e.w*0.56, wy=e.y+e.h/2+Math.sin(an)*e.w*0.56; PFXS.push({x:wx,y:wy,vx:Math.cos(an)*1.2,vy:Math.sin(an)*1.2-0.4,life:10,maxLife:10,r:1.6,col:'#fff2a0'}); }   // corner sparks while it can be hurt
-    if(e.st==='zap'&&e.alive){ ctx.fillStyle='rgba(120,220,255,0.9)'; ctx.beginPath(); ctx.arc(R*0.22,0,R*0.08,0,Math.PI*2); ctx.arc(-R*0.22,0,R*0.08,0,Math.PI*2); ctx.arc(0,R*0.22,R*0.08,0,Math.PI*2); ctx.arc(0,-R*0.22,R*0.08,0,Math.PI*2); ctx.fill(); }
+    if(e.st==='zap'&&e.alive){ ctx.fillStyle='rgba('+Math.min(255,irgb[0]+40)+','+Math.min(255,irgb[1]+40)+','+Math.min(255,irgb[2]+40)+',0.9)'; ctx.beginPath(); ctx.arc(R*0.22,0,R*0.08,0,Math.PI*2); ctx.arc(-R*0.22,0,R*0.08,0,Math.PI*2); ctx.arc(0,R*0.22,R*0.08,0,Math.PI*2); ctx.arc(0,-R*0.22,R*0.08,0,Math.PI*2); ctx.fill(); }
     ctx.restore();
     if(e.beams&&e.alive){
       ctx.save(); ctx.globalCompositeOperation='lighter'; ctx.lineCap='round';
@@ -804,19 +816,22 @@
       ctx.globalCompositeOperation='source-over';
     }
     for(const b of e.bolts){ const bx=sx(b.x), by=sy(b.y); ctx.fillStyle='#ff6070'; ctx.beginPath(); ctx.arc(bx,by,Math.max(3,sw(6)),0,Math.PI*2); ctx.fill(); ctx.fillStyle='#fff'; ctx.beginPath(); ctx.arc(bx,by,Math.max(1.5,sw(2.5)),0,Math.PI*2); ctx.fill(); if(window.MV_LIGHT&&MV_LIGHT.soft) MV_LIGHT.soft(bx,by,32,'255,64,72',0.28); }
-    // the body: a heptagon, stone-dark with a red rim, an angry face
-    if(!off&&window.MV_LIGHT&&MV_LIGHT.soft) MV_LIGHT.soft(cx,cy,Math.max(30,R*0.85),'200,32,48',0.15+0.12*(typeof bossRage==='function'?bossRage(e):0));
+    // the body: heptagon HP meter (Paulo Dec 8) — same stops as every other foe
+    const hp=foeHpLook(e), frgb=hp.fillRGB, irgb=hp.inkRGB;
+    if(!off&&window.MV_LIGHT&&MV_LIGHT.soft) MV_LIGHT.soft(cx,cy,Math.max(30,R*0.85), irgb.join(','), 0.15+0.12*(typeof bossRage==='function'?bossRage(e):0));
     ctx.translate(cx,cy);
-    if(e.awake&&!off){ const g0=ctx.createRadialGradient(0,0,R*0.5,0,0,R*1.8); g0.addColorStop(0,'rgba(255,60,60,'+(e.phase===3?(0.45+0.2*Math.sin(fr*0.3)).toFixed(3):'0.25')+')'); g0.addColorStop(1,'rgba(255,60,60,0)'); ctx.fillStyle=g0; ctx.beginPath(); ctx.arc(0,0,R*1.8,0,Math.PI*2); ctx.fill(); }
+    if(e.awake&&!off){ const g0=ctx.createRadialGradient(0,0,R*0.5,0,0,R*1.8); g0.addColorStop(0,'rgba('+irgb[0]+','+irgb[1]+','+irgb[2]+','+(e.phase===3?(0.45+0.2*Math.sin(fr*0.3)).toFixed(3):'0.25')+')'); g0.addColorStop(1,'rgba('+irgb[0]+','+irgb[1]+','+irgb[2]+',0)'); ctx.fillStyle=g0; ctx.beginPath(); ctx.arc(0,0,R*1.8,0,Math.PI*2); ctx.fill(); }
     ctx.save(); ctx.rotate(e.rot+(gr?gr.rot:0));                  // heavy half-time body sway
     ctx.beginPath(); for(let i=0;i<NODES;i++){ const a=i*Math.PI*2/NODES-Math.PI/2; ctx[i?'lineTo':'moveTo'](Math.cos(a)*R,Math.sin(a)*R); } ctx.closePath();
-    const rg=off?0:bossRage(e), mixC=(a,b2,t)=>'rgb('+a.map((v,i)=>Math.round(v+(b2[i]-v)*t)).join(',')+')';
-    const g=ctx.createLinearGradient(0,-R,0,R); g.addColorStop(0,off?'#3a3440':mixC([74,60,88],[178,34,48],rg)); g.addColorStop(1,off?'#1a161e':mixC([28,20,36],[86,10,18],rg));
-    ctx.fillStyle=g; ctx.fill(); ctx.lineWidth=sw(4+2*rg); ctx.strokeStyle=e.hitF>0?'#ffffff':(off?'#4a4a4a':'#c02838'); ctx.stroke();   // shut down: totally grey
-    if(rg>0.05){ ctx.save(); ctx.globalCompositeOperation='lighter'; ctx.globalAlpha=rg*(0.35+0.25*Math.sin(fr*(0.12+0.2*rg))); ctx.fillStyle='#ff2030'; ctx.fill(); ctx.restore(); }   // a hot red pulse through the body
+    const rg=off?0:bossRage(e);
+    const g=ctx.createLinearGradient(0,-R,0,R);
+    g.addColorStop(0,hp.fill);
+    g.addColorStop(1,off?'#1a161e':mixRGB(frgb,[Math.max(0,frgb[0]-50),Math.max(0,frgb[1]-50),Math.max(0,frgb[2]-50)],0.6));
+    ctx.fillStyle=g; ctx.fill(); ctx.lineWidth=sw(4+2*rg); ctx.strokeStyle=e.hitF>0?'#ffffff':hp.ink; ctx.stroke();
+    if(rg>0.05&&!off){ ctx.save(); ctx.globalCompositeOperation='lighter'; ctx.globalAlpha=rg*(0.25+0.2*Math.sin(fr*(0.12+0.2*rg))); ctx.fillStyle=hp.ink; ctx.fill(); ctx.restore(); }
     for(let i=0;i<NODES;i++){ const a=i*Math.PI*2/NODES-Math.PI/2, x=Math.cos(a)*R, y=Math.sin(a)*R;   // the angle nodes
       const hot=off?0:Math.min(1,(e.beams?(e.beams.tel?e.beams.k:1):(e.awake?0.3+0.2*Math.sin(fr*0.2+i):0.1))+(gr?0.25*gr.pulse:0));
-      ctx.fillStyle=off?'rgba(150,150,156,0.42)':'rgba(255,'+(80+120*hot|0)+','+(80+60*hot|0)+','+(0.4+0.6*hot)+')'; ctx.beginPath(); ctx.arc(x,y,sw(6+3*hot),0,Math.PI*2); ctx.fill(); }
+      ctx.fillStyle=off?'rgba(150,150,156,0.42)':('rgba('+irgb[0]+','+Math.min(255,irgb[1]+(80*hot|0))+','+Math.min(255,irgb[2]+(40*hot|0))+','+(0.4+0.6*hot)+')'); ctx.beginPath(); ctx.arc(x,y,sw(6+3*hot),0,Math.PI*2); ctx.fill(); }
     ctx.restore();
     // the face (it doesn't turn with the body)
     // T465 (Paulo, Nov 11): it turns gradually scared the longer the kiritsuke is loaded;
@@ -830,7 +845,7 @@
     if(sc>0.05){ ctx.translate((Math.random()-0.5)*sw(2.5)*sc,(Math.random()-0.5)*sw(1.5)*sc); }      // trembling
     if(mk>0) ctx.translate(0,Math.sin(fr*0.9)*sw(3)*mk);                                              // shaking with laughter
     if(e._recoilT>0) ctx.translate(Math.sin(fr*1.7)*sw(4)*(e._recoilT/24),0);                        // reeling from the blade
-    ctx.strokeStyle=off?'#5a5060':'#ff4a5a'; ctx.lineWidth=sw(5); ctx.lineCap='round';
+    ctx.strokeStyle=hp.ink; ctx.lineWidth=sw(5); ctx.lineCap='round';
     const mad=e.awake&&!off;
     const by=mad?-R*0.16:-R*0.26;
     // brows: angry (inner ends down) -> scared (inner ends up, raised); mocking: one up, one down
