@@ -205,7 +205,19 @@
   function direct(){
     if(!on()||!p||!A()) return;
     if(B.stageId!==stageId){ stageId=B.stageId; stageMusic=B.music||'stage'; lastTrack=null; triSpeaker=null; triDown=false; bowl=null; mixS=0; brake=null; handed=false; if(placed&&A().unplace) A().unplace(placed); placed=null; if(A().duoEnd) A().duoEnd(); }
-    if(B.popup||B.talking||B.results||B.trans||B.ending||B.freeze||B.saveDlg) return;  // dialogs / results / boss moment play their own track
+    // Paulo Dec 8: don't freeze a mid-brake vinyl latch under a dialog — finish or clear it
+    if(B.popup||B.talking||B.results||B.trans||B.ending||B.freeze||B.saveDlg){
+      if(brake&&A()){
+        if(brake.t<brake.dur){
+          brake.t++;
+          if(A().vinylBrake) A().vinylBrake(Math.max(0,1-brake.t/brake.dur));
+        }else{
+          if(A().vinylHalt) A().vinylHalt(); else if(A().vinylClear) A().vinylClear();
+          brake=null;
+        }
+      }
+      return;  // dialogs / results / boss moment play their own track
+    }
     const want=pick(); if(!want) return;
     if(want.blend&&A().duo){
       B.music=want.blend.amt>=0.5?want.blend.over:want.blend.under;

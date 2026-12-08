@@ -101,6 +101,7 @@
     bed('talk',!!on);
   }
   let octaved=false, lastName=null, lastRate=1, vinylFrom=null;
+  let vinylTouchFr=-999, vinylSpinFr=-999;   // Paulo Dec 8: never leave a brake/spin latch hanging
   function vinylBrake(fracLeft){
     if(octaved||window._mvOctave) return;
     const a=current&&els[current];
@@ -109,6 +110,7 @@
     const t=Math.max(0,Math.min(1,fracLeft));
     try{ a.playbackRate=Math.max(0.0625, vinylFrom*Math.pow(t,1.55)); }catch(e){}   // Chrome refuses < 1/16 (it threw out of update())
     window._mvVinyl=true;
+    vinylTouchFr=(typeof fr==='number'?fr:0);
   }
   function vinylSpinUp(){
     window._mvVinyl=false;
@@ -117,6 +119,7 @@
     if(a&&!a.paused) try{ a.playbackRate=Math.max(0.08, vinylFrom||a.playbackRate||0.2); }catch(e){}
     vinylFrom=null;
     window._mvVinylSpin=1;
+    vinylSpinFr=(typeof fr==='number'?fr:0);
   }
   // The record has wound down. Pause it and clear the brake so the next track
   // starts at pitch, instead of the player spinning the dead one back up.
@@ -211,16 +214,26 @@
   // track sits a little further forward (about 14% at the deepest dip),
   // then eases back to the slider as he recovers.
   function hurtTick(){
+    const nowFr=(typeof fr==='number'?fr:0);
+    // Paulo Dec 8: a vinyl brake left mid-way (dialog / pause / handoff flicker) used to freeze tempo forever
+    if(window._mvVinyl&&(nowFr-vinylTouchFr)>12){
+      window._mvVinyl=false; vinylFrom=null;
+    }
     if(window._mvVinyl) return;
-    if(current&&els[current]&&!els[current].paused&&!window._mvVinylSpin){ lastName=current; lastRate=els[current].playbackRate||1; }
     if(octaved) return;
     if(!current||!els[current]||current==='item'||current==='results') return;
     const a=els[current], f=Math.max(0.3,typeof _healFrac!=='undefined'?_healFrac:1);
     const r=Math.min(1, window.MV_CONSOLE&&MV_CONSOLE.hurtRate?MV_CONSOLE.hurtRate():Math.max(0.5,f));   // HP phase → slower music, never faster than the record
     if(window._mvVinylSpin){
       a.playbackRate+=(r-a.playbackRate)*0.06;
-      if(Math.abs(a.playbackRate-r)<0.02) window._mvVinylSpin=0;
+      if(Math.abs(a.playbackRate-r)<0.02||(nowFr-vinylSpinFr)>90){
+        a.playbackRate=r; window._mvVinylSpin=0;
+      }
       return;
+    }
+    // only remember a settled rate (not a mid-glide) for octave / vinyl hand-offs
+    if(current&&els[current]&&!els[current].paused&&Math.abs((a.playbackRate||1)-r)<0.03){
+      lastName=current; lastRate=a.playbackRate||1;
     }
     const rr=inRoom()?trim:r;                          // in a room: the shared tempo (+ follow's trim), never the hurt slow-down
     // The hurt slow-down is a tape bend: pitch goes down with the speed (Paulo, Dec 4), so no time-stretch
@@ -230,7 +243,7 @@
       const cur=el.playbackRate||1, d=rr-cur;
       if(Math.abs(d)<0.004) return;
       if(Math.abs(d)<0.012){ el.playbackRate=rr; return; }
-      if(fr%3===0) el.playbackRate=cur+d*0.25;
+      if((typeof fr==='number'?fr:0)%3===0) el.playbackRate=cur+d*0.25;
     };
     if(!a._liftRate) glide(a);   // (build 404) the elevator tempo slide owns the rate while it runs
     if(beds.size||a._placed) return;

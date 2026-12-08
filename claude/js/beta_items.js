@@ -32,6 +32,7 @@
   const NAMES=['TRS','RCA','XLR','MEG'];
 
   // ── TRS: ricochet off rock ───────────────────────────────────
+  // Paulo Dec 8: charged tiers — 1:2 bounces (momentum dies by 2nd), 2:3, 3:5 (holds until 5th)
   const RIC={MAX:3, KEEP:0.78, KEEP_ENH:0.92, POWER:0.72, LOOK:1.1};
   const DIRS=[[1,0],[-1,0],[0,1],[0,-1],[0.707,0.707],[-0.707,0.707],[0.707,-0.707],[-0.707,-0.707]];
   function blockAt(x,y){
@@ -45,14 +46,26 @@
     const a=Math.round(Math.atan2(ny,nx)/(Math.PI/4))*(Math.PI/4);    // walls, floors, 45° slopes
     return {x:Math.cos(a), y:Math.sin(a)};
   }
+  function ricoMax(s){
+    if(s.maxBounces!=null) return s.maxBounces|0;
+    if(s.charged&&typeof trsRicoSpec==='function') return trsRicoSpec(s.trsTier||1).max;
+    return s.enhanced?RIC.MAX:RIC.MAX;
+  }
+  function ricoKeep(s,b){
+    if(s.ricoKeep&&s.ricoKeep[b]!=null) return s.ricoKeep[b];
+    if(s.charged&&typeof trsRicoSpec==='function'){
+      const k=trsRicoSpec(s.trsTier||1).keep; if(k&&k[b]!=null) return k[b];
+    }
+    return s.enhanced?RIC.KEEP_ENH:RIC.KEEP;
+  }
   function ricochet(){
     if(!p||!p.shots) return;
     for(const s of p.shots){
       if(s._fizzle) continue;
-      const b=s.bounces||0; if(b>=RIC.MAX) continue;                 // the game ends it on this wall
+      const b=s.bounces||0, maxB=ricoMax(s); if(b>=maxB) continue;                 // the game ends it on this wall
       const hx=s.x+s.vx*RIC.LOOK, hy=s.y+s.vy*RIC.LOOK;
       if(!solid(hx,hy)||solid(s.x,s.y)||blockAt(hx,hy)) continue;
-      const keep=s.enhanced?RIC.KEEP_ENH:RIC.KEEP;
+      const keep=ricoKeep(s,b);
       let vx=s.vx, vy=s.vy;
       const n=surfaceNormal(hx,hy), dot=n?vx*n.x+vy*n.y:0;
       if(n&&dot<0){ vx-=2*dot*n.x; vy-=2*dot*n.y; }
@@ -63,9 +76,12 @@
       vx*=keep; vy*=keep;
       if(solid(s.x+vx,s.y+vy)){ vx=-s.vx*keep; vy=-s.vy*keep; }
       s.vx=vx; s.vy=vy;
-      s.power=(s.power||1)*RIC.POWER; s.bounces=b+1; s._airAge=0; s.life=Math.min(s.life,180);
+      s.power=(s.power||1)*(s.charged?(0.88+0.04*Math.min(3,s.trsTier||1)):RIC.POWER);
+      s.bounces=b+1; s._airAge=0;
+      if(!s.charged) s.life=Math.min(s.life,180);
       try{ spawnSpark(hx,hy,vx,vy); }catch(e){}
       if(s.enhanced) try{ spawnTrsFlame(hx,hy,{stick:true,hero:s.owner}); }catch(e){}
+      try{ if(typeof _trsPlasmaSparks==='function') _trsPlasmaSparks(hx,hy,s); }catch(e){}
       S(s,'laser_bounce',b);
     }
   }

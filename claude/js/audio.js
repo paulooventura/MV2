@@ -534,6 +534,11 @@ function _stopBGM(type){
 function updateGameBgm(){
   if(window._mvOctave||window._mvVinyl||window._mvVinylSpin) return;
   if(_gameState!=='game')return;
+  // Paulo Dec 8: beta owns the stage song — don't fight its rate (two writers = random speed warble)
+  try{
+    const BA=window.MV_BETA_AUDIO, B=window.MV_BETA;
+    if(B&&B.on&&BA&&typeof BA.current==='function'&&BA.current()) return;
+  }catch(e){}
   const f=Math.max(0.3,_healFrac);
   const mv=Math.max(0,Math.min(1,OPT.musicVol==null?0.75:OPT.musicVol));
   const presence=1+0.2*Math.max(0,1-f);   // hurt leans the theme forward, it does not quiet it
@@ -1083,12 +1088,13 @@ function _trsChargeHum(h){
       _trsHum={a:ctx,o,o2,lp,g};
     }catch(e){ return; }
   }
-  const t=ctx.currentTime, k=Math.max(0,Math.min(1,h));
+  // h is 0 at full IHP → 1 at ≤1% IHP; ease so the held high tone only lands near empty
+  const t=ctx.currentTime, u=Math.max(0,Math.min(1,h)), k=Math.pow(u,1.45);
   try{
-    _trsHum.o.frequency.setTargetAtTime(90+420*k,t,0.06);
-    _trsHum.o2.frequency.setTargetAtTime(180+780*k,t,0.06);
-    _trsHum.lp.frequency.setTargetAtTime(550+2400*k,t,0.06);
-    _trsHum.g.gain.setTargetAtTime((0.018+0.055*k)*volK(),t,0.06);
+    _trsHum.o.frequency.setTargetAtTime(90+420*k,t,0.08);
+    _trsHum.o2.frequency.setTargetAtTime(180+780*k,t,0.08);
+    _trsHum.lp.frequency.setTargetAtTime(550+2400*k,t,0.08);
+    _trsHum.g.gain.setTargetAtTime((0.014+0.05*k)*volK(),t,0.08);
   }catch(e){}
 }
 window._trsChargeHum=_trsChargeHum;

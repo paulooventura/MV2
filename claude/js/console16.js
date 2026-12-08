@@ -245,11 +245,22 @@
       return GLc;
     }catch(e){ GLfail=true; console.warn('MV crush: WebGL path off',e); return null; }
   }
+  // Paulo Dec 8: sticky phase so music doesn't warble when HP sits on a 20% boundary
+  let _hurtPhaseSticky=5;
   function hpPhase(){
-    if(typeof _gameState==='undefined'||_gameState!=='game'||typeof p==='undefined'||!p) return 5;
-    if(typeof _shutdownTimer!=='undefined'&&_shutdownTimer>0) return 1;
+    if(typeof _gameState==='undefined'||_gameState!=='game'||typeof p==='undefined'||!p){ _hurtPhaseSticky=5; return 5; }
+    if(typeof _shutdownTimer!=='undefined'&&_shutdownTimer>0){ _hurtPhaseSticky=1; return 1; }
     const f=Math.max(0,Math.min(1,(p.hp||0)/(p.maxHp||100)));
-    return Math.max(1,Math.min(5,Math.ceil(f*5-1e-6)));
+    const raw=Math.max(1,Math.min(5,Math.ceil(f*5-1e-6)));
+    // leave a sticky band: only step down when clearly into the lower fifth, step up when clearly into the higher
+    if(raw<_hurtPhaseSticky){
+      const floor=(_hurtPhaseSticky-1)/5;
+      if(f<=floor-0.02) _hurtPhaseSticky=raw;
+    }else if(raw>_hurtPhaseSticky){
+      const ceil=_hurtPhaseSticky/5;
+      if(f>=ceil+0.02) _hurtPhaseSticky=raw;
+    }
+    return _hurtPhaseSticky;
   }
   api.hpPhase=hpPhase;
   function hitWatch(){

@@ -1062,8 +1062,8 @@ function update(){
   }else if(p._itemSpamT>0) p._itemSpamT--;
 
   // ── TRS laser charge ──────────────────────────────────────────
-  // Paulo Dec 8: charge power follows IHP drain (tiers 1/2/3); pitch rises while holding;
-  // tip orb grows with drain; ≤33% IHP tip-touch drains foes; 0% auto-fires then 5s full regen.
+  // Paulo Dec 8: charge power follows IHP drain (tiers 1/2/3); hum low at 100% IHP,
+  // peaks only near 1%; hold drains to empty in 10s; tip orb / contact / auto-fire.
   if(ITEM===0&&_itemUnlocked(0)){
     const _enhTrs=typeof _itemEnhanced!=='undefined'&&!!_itemEnhanced[0];
     const _cMax=_enhTrs?22:40;
@@ -1072,14 +1072,15 @@ function update(){
     else if(_itemHeld&&!p.laserCharging&&p.laserCd===0&&(p.itemStamina||0)>0&&!(p._trsEmptyRegen>0&&(p.itemStamina||0)<100)){p.laserCharging=true;p.laserCharge=0;}
     if(p.laserCharging&&_itemHeld){
       p.laserCharge=Math.min(p.laserCharge+(_enhTrs?1.9:1),_cMax);
-      const _drainK=typeof trsChargeDrainK==='function'?trsChargeDrainK(p):Math.max(0,1-(p.itemStamina||0)/100);
-      const _cf=Math.max(p.laserCharge/_cMax,_drainK);
-      if(p.laserCharge>4&&fr%5===0)sfx('laser_charge',_cf);
-      try{if(typeof _trsChargeHum==='function')_trsChargeHum(_cf);}catch(e){}
-      // hold drain every frame while charging (skip the press frame — already paid the tap)
-      if(!_ihpDrained&&(p.itemStamina||0)>0){
-        if(p.laserCharge>_cReady) p.itemStamina=Math.max(0,(p.itemStamina||0)-5/_fps);
-        else p.itemStamina=Math.max(0,(p.itemStamina||0)-_ihpHold[0]);
+      const _ihp=p.itemStamina||0;
+      // hum: 100% → low, builds with drain, stable high only at ≤1% IHP (not charge-fill)
+      const _humK=_ihp<=1?1:Math.max(0,Math.min(1,(100-_ihp)/99));
+      const _drainK=typeof trsChargeDrainK==='function'?trsChargeDrainK(p):Math.max(0,1-_ihp/100);
+      if(p.laserCharge>4&&fr%5===0)sfx('laser_charge',_humK);
+      try{if(typeof _trsChargeHum==='function')_trsChargeHum(_humK);}catch(e){}
+      // hold charge: empty IHP in 10s (skip the press frame — already paid the tap)
+      if(!_ihpDrained&&_ihp>0){
+        p.itemStamina=Math.max(0,_ihp-100/(10*_fps));
       }
       // tip orb contact drain while IHP ≤ 33% (tier 3 band)
       if(p.laserCharge>_cReady&&(p.itemStamina||0)<=33&&typeof connectorTipWorld==='function'){

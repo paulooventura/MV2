@@ -792,11 +792,13 @@ function updatePlayerShots(){
     const mov=(window.MV_BETA&&MV_BETA.on)?null:_shotHitsMovingPlat(s);   // Paulo, Nov 4 (build 362): our shots go through platforms (walls and ground still stop them)
     if(mov){
       const bounces=s.bounces||0;
-      if(bounces>=3){ spawnLaserFizzle(s); p.shots.splice(i,1); continue; }
-      const keep=enh?0.92:0.76;
+      const maxB=s.maxBounces!=null?s.maxBounces:(enh?3:3);
+      if(bounces>=maxB){ spawnLaserFizzle(s); p.shots.splice(i,1); continue; }
+      const keep=(s.ricoKeep&&s.ricoKeep[bounces]!=null)?s.ricoKeep[bounces]:(enh?0.92:0.76);
       _reflectShot(s,mov,keep);
-      s.power=(s.power||1)*(enh?0.92:0.7); s.bounces=bounces+1; s._airAge=0;
-      if(!enh){ s.vx*=0.88; s.vy*=0.88; s.life=Math.min(s.life,180); }
+      s.power=(s.power||1)*(s.charged?(0.88+0.04*Math.min(3,s.trsTier||1)):(enh?0.92:0.7));
+      s.bounces=bounces+1; s._airAge=0;
+      if(!enh&&!s.charged){ s.vx*=0.88; s.vy*=0.88; s.life=Math.min(s.life,180); }
       spawnSpark(s.x,s.y,s.vx,s.vy); sfxAt(s,'laser_bounce',bounces);
       _trsPlasmaSparks(s.x,s.y,s);
       if(enh) spawnTrsFlame(s.x,s.y,{stick:true,hero:s.owner});

@@ -1407,6 +1407,13 @@ function trsChargeDrainK(pl){
   const ihp=pl&&pl.itemStamina!=null?pl.itemStamina:100;
   return Math.max(0,Math.min(1,1-ihp/100));
 }
+// Paulo Dec 8: charged ricochet count + per-bounce keep (momentum left after that bounce)
+function trsRicoSpec(tier){
+  if(tier>=3) return {max:5, keep:[0.97,0.94,0.90,0.86,0.18]}; // almost all until the 5th
+  if(tier>=2) return {max:3, keep:[0.72,0.52,0.28]};           // more momentum than tier 1
+  if(tier>=1) return {max:2, keep:[0.42,0.12]};                 // most gone by the 2nd
+  return {max:0, keep:[]};
+}
 function fireItem(charged=false){
   if(ITEM<0) return;
   if(!_itemUnlocked(ITEM)&&!p._aiCompanion&&!(p._aiBro&&window.MV_BETA&&MV_BETA.actorOwns&&MV_BETA.actorOwns(p,ITEM))) return;
@@ -1459,10 +1466,12 @@ function fireItem(charged=false){
     const spd=spdBase*(tier>=3?1.22:tier>=2?1.12:1);
     const pow=(charged?(enh?3.6:3.0):(enh?1.28:1.0))*tMul;
     const pitch=(enh?0.58:1)*(tier>=3?1.18:tier>=2?1.08:1);
+    const rico=charged?trsRicoSpec(tier):{max:0,keep:[]};
     const mkShot=(x,y,vx,vy,bounces)=>({
       x,y,vx,vy,life:charged?(enh?400:320):(enh?240:180),type:'laser',bounces:bounces||0,
       power:pow,charged:!!charged,enhanced:enh,owner:p.hero||'mind',born:fr,tracer:[],
-      trsTier:tier||0, sizeMul:tier>=3?1.35:tier>=2?1.12:1
+      trsTier:tier||0, sizeMul:tier>=3?1.35:tier>=2?1.12:1,
+      maxBounces:charged?rico.max:(enh?3:0), ricoKeep:charged?rico.keep.slice():null
     });
     if(_itemDownAim(p)){
       // shot straight into the floor under him: it just ricochets back up
