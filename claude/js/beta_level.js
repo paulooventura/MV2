@@ -1421,16 +1421,30 @@
       if(k._ropeHung){
         k._anchored=false; k._fly=true; k.og=false;
         if(!k._ropeTaut){
+          // Paulo Dec 8: even on the rope, do not tunnel through solid WFC
           k.vy=Math.min((k.vy||0)+GRAV, 14);
-          k.x+=(k.vx||0); k.y+=k.vy; k.ox=k.x; k.oy=k.y;
+          const stepsR=Math.max(1,Math.ceil(Math.max(Math.abs(k.vx||0),Math.abs(k.vy||0))/5));
+          for(let s=0;s<stepsR;s++){
+            const nx=k.x+(k.vx||0)/stepsR, ny=k.y+(k.vy||0)/stepsR;
+            if(knowlOutlineSolid(nx,k.y,k)){ k.vx=0; }
+            else k.x=nx;
+            if(knowlOutlineSolid(k.x,ny,k)){
+              if((k.vy||0)>=0){ k.vy=0; k.y=Math.min(k.y,ny); while(knowlOutlineSolid(k.x,k.y,k)&&k.y>0) k.y-=1; }
+              else k.vy=0;
+            }else k.y=ny;
+          }
+          k.ox=k.x; k.oy=k.y;
         }
         continue;
       }
       if(k._anchored){ k.x=k.ox; k.y=k.oy; k.vx=0; k.vy=0; k._fly=false; k.rot=0; k.spin=0; continue; }
       if(k._carried||k.got) continue;
-      // Paulo, Dec 4: a knowl that falls down a pit goes back to its spawn spot
-      if(k._home&&B.level&&k.y>(B.level.rows||B.level.h||62)*T+24){
-        k.x=k.ox=k._home.x; k.y=k.oy=k._home.y; k._anchored=true; k._fly=false; k._moved=false; k.vx=k.vy=0; k.rot=k.spin=0; k._rest=0;
+      // Paulo Dec 8 / Dec 4: lost needed knowl (pit, out of world, or buried in solid) → that one back at _home
+      const lostY=k._home&&B.level&&k.y>(B.level.rows||B.level.h||62)*T+24;
+      const lostX=k._home&&(k.x<-80||(B.level&&k.x>(B.level.cols||B.level.w||120)*T+80));
+      const buried=k._home&&!k._anchored&&knowlOutlineSolid(k.x,k.y,k)&&knowlOutlineSolid(k.x,k.y-8,k)&&knowlOutlineSolid(k.x,k.y-16,k);
+      if(lostY||lostX||buried){
+        k.x=k.ox=k._home.x; k.y=k.oy=k._home.y; k._anchored=true; k._fly=false; k._moved=false; k.vx=k.vy=0; k.rot=k.spin=0; k._rest=0; k._ropeHung=false;
         try{ for(let i=0;i<8;i++){ const a=Math.random()*6.28; PFXS.push({x:k.x,y:k.y,vx:Math.cos(a)*2,vy:Math.sin(a)*2-1,life:18,maxLife:18,r:2,col:k.kind==='seed'?'#9be8ff':'#ffd070'}); } }catch(e){}
         continue;
       }
@@ -1641,7 +1655,8 @@
   //   them. One thing at a time (#144): a cube, enemy, pull block, knowl or
   //   object; it lets go only at 0%. Held things sit flush on the poles. Letting
   //   go is immediate: they leave with the body's speed plus the arm's swing.
-  const MAG={LOCK:104, DRAIN:0.45, GAME_DRAIN:1.55, ENH_DRAIN:1.0, THROW:1.25, MAXV:20, GRIP:9};
+  // Paulo Dec 8: >half magnet force lifts square folk (weight 8) — GRIP*0.5 >= 8
+  const MAG={LOCK:104, DRAIN:0.45, GAME_DRAIN:1.55, ENH_DRAIN:1.0, THROW:1.25, MAXV:20, GRIP:16.5};
   const magCap=pw=>MAG.GRIP*Math.max(0,pw)/100;
   const heldWeight=()=>B.mag.held.reduce((s,h)=>s+weightOf(h.kind,h.ref),0);
   function magTip(){
@@ -2059,7 +2074,12 @@
       };
       for(const bw of cubes()) if(!bw.only||bw.only==='pull') consider('cube',bw,bw.x+T/2,bw.y+T/2,bw.homeCol,bw.homeRow);
       if(!M.held.length){
-        for(const e of ENEMS){ if(e.mind||e._noGrab||(e.alive&&typeof _enemyBodyPresent==='function'&&!_enemyBodyPresent(e))) continue; consider('enemy',e,e.x+e.w/2,e.y+e.h/2); }
+        for(const e of ENEMS){
+          // Paulo Dec 8: shut-down foes stay solid and MEG can still lock them (incl. square folk when IHP > half).
+          if(e.mind||e._noGrab) continue;
+          if(typeof _enemyBodyPresent==='function'&&!_enemyBodyPresent(e)) continue;
+          consider('enemy',e,e.x+e.w/2,e.y+e.h/2);
+        }
         for(const k of KDROP){ if(k.got&&!k._fly) continue; consider('knowl',k,k.x,k.y); }
         for(const c of CRATES) consider('object',c,c.x+c.w/2,c.y+c.h/2);
       }
@@ -3548,10 +3568,26 @@
       {x:55*T-20, y:26*T, open:'laituL', at:56*T+16},
       {x:60*T, y:26*T, close:'laituL', done:true}
     ];
-    L.ri=0; L.vx=0; L.met=true; L.opened=true; L.talkT=0; L.pause=0;
+    L.ri=0; L.vx=0; L.met=true; L.opened=true; L.talkT=0; L.pause=0; L._homeWalk=true;
+  }
+  function laituSnapHome(L){
+    // Paulo Dec 8: when he leaves the screen after the intro walk-away, put him inside with doors closed.
+    if(!L) return;
+    const D=window.MV_DOORS;
+    try{ if(D&&D.nudge){ D.nudge('home',false); D.nudge('laituL',false); D.nudge('laituR',false); } }catch(e){}
+    L.route=null; L.moving=false; L.vx=0; L.vy=0; L._stuck=0; L._lift=false;
+    L.x=60*T; L.feet=26*T; L.dir=-1; L.face=-1; L.pause=90;
+    L.mn=Math.min(L.mn||L.x, L.x-40); L.mx=Math.max(L.mx||L.x, L.x+40);
+    L.opened=true; L.met=true; B.talking=false;
+    try{ if(window.MV_BETA_AUDIO&&MV_BETA_AUDIO.talk) MV_BETA_AUDIO.talk(false); }catch(e){}
   }
   function laituRouteTick(L){
     L._lift=false;
+    // Off-camera during/after the walk-home: never leave him stuck on a corner outside.
+    if(L.opened&&typeof camX==='number'&&typeof W==='number'){
+      const on=L.x>camX-40&&L.x<camX+W+40&&L.feet>camY-80&&L.feet<(camY+(typeof H==='number'?H:720)+80);
+      if(!on&&(L.route||L._homeWalk)){ laituSnapHome(L); return; }
+    }
     const job=L.route&&L.route[L.ri];
     if(!job){ L.route=null; L.moving=false; B.talking=false; return; }
     const D=window.MV_DOORS;
@@ -3571,8 +3607,7 @@
     }
     if(ad<8&&Math.abs(L.feet-job.y)<48){
       if(job.close&&D&&D.nudge) D.nudge(job.close,false);
-      if(job.done){ L.route=null; L.moving=false; L.x=job.x; L.pause=40; L.mn=Math.min(L.mn,L.x-70); L.mx=Math.max(L.mx,L.x+70); B.talking=false;
-        try{ if(window.MV_BETA_AUDIO&&MV_BETA_AUDIO.talk) MV_BETA_AUDIO.talk(false); }catch(e){} return; }
+      if(job.done){ laituSnapHome(L); L.x=job.x; L.feet=job.y||L.feet; return; }
       L.ri++;
     }
   }

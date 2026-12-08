@@ -972,10 +972,11 @@ function update(){
   if(adx||ady){const l=Math.hypot(adx,ady);p.tAimDX=adx/l;p.tAimDY=ady/l;p._hasAimInput=true;}
   else if(dn&&_punchingNow){p.tAimDX=0;p.tAimDY=1;p._hasAimInput=true;}
   else if(ITEM===2&&(p.xlrOn||(typeof _bindDown==='function'&&_bindDown('swap')))){ p._hasAimInput=true; }
-  else{p._hasAimInput=false;const spd=Math.abs(p.vx);if(spd>0.4){p.tAimDX=(p.vx>0?1:-1)*Math.min(spd/(MOVE_WALK*MOVE_PEAK),1)*0.7;p.tAimDY=0;}else{p.tAimDX=p.fc?1:-1;p.tAimDY=0;}}
+  else{p._hasAimInput=false;p.tAimDX=p.fc?1:-1;p.tAimDY=0;} // Paulo Dec 8: braking must not flip the aim arm opposite
   const risingXlr=dn&&ITEM===2&&(p.xlrOn||(typeof _bindDown==='function'&&_bindDown('swap')));
   const risingMag=ITEM===3&&p.magOn&&(up||(p.vy||0)<-0.8);
   if(!(risingXlr||risingMag)){
+    // Face only from intentional left/right input — never from coasting/braking vx.
     if(adx)p.fc=adx>0;else if(K['KeyD']||K['ArrowRight'])p.fc=true;else if(K['KeyA']||K['ArrowLeft'])p.fc=false;
   }
   // spamming the TRS: the arm sweeps to the new aim instead of snapping (the shots fan out on the way)
@@ -1016,33 +1017,65 @@ function update(){
   if(p._swapHoldBlock&&!_bindDown('swap')) p._swapHoldBlock=false;   // switched items mid-hold (magnet park): the new item waits for a fresh press
   const _itemHeld=((_bindDown('swap')&&!_runQuiet)||_tapNow)&&!p._swapHoldBlock&&!(window.MV_LIFT&&MV_LIFT.sealed);   // no items inside a closed elevator (build 360)
 
+  // ── IHP (itemStamina) Paulo Dec 8: tap −2.5%; hold drains per item; more IHP = more power ──
+  const _fireHeld=_itemHeld;
+  const _treeBoost=_knowlTreeBoostMul(p);
+  const _fps=60;
+  const _ihpTap=2.5;
+  // hold drain per frame (100→0 in N seconds)
+  const _ihpHold={0:100/(30*_fps), 1:100/(30*_fps), 2:100/(2*_fps), 3:100/(5*_fps)};
+  // recharge per frame when released
+  const _ihpRegen={0:100/(0.5*_fps), 1:100/(0.5*_fps), 2:100/(4*_fps), 3:100/(5*_fps)};
+  const _wasItemHeld=!!p._wasItemHeld; p._wasItemHeld=_fireHeld;
+  if(_fireHeld&&!_wasItemHeld&&_tapNow){ // spam/tap: tiny drain, crawl
+    p.itemStamina=Math.max(0,(p.itemStamina||0)-_ihpTap);
+    p._itemSpamT=18;
+  }else if(p._itemSpamT>0) p._itemSpamT--;
+
   // ── TRS laser charge ──────────────────────────────────────────
   if(ITEM===0&&_itemUnlocked(0)){
     const _enhTrs=typeof _itemEnhanced!=='undefined'&&!!_itemEnhanced[0];
     const _cMax=_enhTrs?22:40;
     const _cReady=_enhTrs?10:18;
     if(_runQuiet&&!_tapNow&&p.laserCharging){p.laserCharging=false;p.laserCharge=0;}
-    else if(_itemHeld&&!p.laserCharging&&p.laserCd===0){p.laserCharging=true;p.laserCharge=0;}
-    if(p.laserCharging){p.laserCharge=Math.min(p.laserCharge+(_enhTrs?1.9:1),_cMax);if(p.laserCharge>4&&fr%6===0)sfx('laser_charge',p.laserCharge/_cMax);}
-    if(!_itemHeld&&p.laserCharging){const charged=p.laserCharge>_cReady;fireItem(charged);p.laserCharging=false;p.laserCharge=0;p.laserCd=0;}
+    else if(_itemHeld&&!p.laserCharging&&p.laserCd===0&&(p.itemStamina||0)>0){p.laserCharging=true;p.laserCharge=0;}
+    if(p.laserCharging){
+      p.laserCharge=Math.min(p.laserCharge+(_enhTrs?1.9:1),_cMax);
+      if(p.laserCharge>4&&fr%6===0)sfx('laser_charge',p.laserCharge/_cMax);
+      // once charged enough, slow IHP bleed (−5/s); while still charging use hold drain
+      if(p.laserCharge>_cReady) p.itemStamina=Math.max(0,(p.itemStamina||0)-5/_fps);
+      else p.itemStamina=Math.max(0,(p.itemStamina||0)-_ihpHold[0]);
+    }
+    if(!_itemHeld&&p.laserCharging){
+      const charged=p.laserCharge>_cReady; fireItem(charged);
+      if(charged) p.itemStamina=Math.max(0,(p.itemStamina||0)-10); // release charged projectile −10% IHP
+      p.laserCharging=false;p.laserCharge=0;p.laserCd=0;
+    }
     if(p.laserCd>0)p.laserCd--;
   }else if(ITEM===1&&_itemUnlocked(1)){
     const _rcaHeld=_itemHeld;
-    if(!_rcaHeld){ if(!_rcaHeld) p._rcaArmed=false; }
+    if(!_rcaHeld){ p._rcaArmed=false; }
     else if(!p._rcaArmed){ fireItem(); p._rcaArmed=true; }
+    // hold: steer flight; IHP 100→0 in 30s while latched, or 5s while mid-flight unlatched
+    if(_rcaHeld&&(p.itemStamina||0)>0){
+      const flying=!!(p.hook&&(p.hook.st==='fly'||p.hook.st==='out'));
+      const latched=!!(p.hook&&p.hook.st==='on');
+      if(flying&&!latched) p.itemStamina=Math.max(0,(p.itemStamina||0)-100/(5*_fps));
+      else p.itemStamina=Math.max(0,(p.itemStamina||0)-_ihpHold[1]);
+    }
     p.laserCharging=false;p.laserCharge=0;
   }
   else{p.laserCharging=false;p.laserCharge=0;}
 
   // ── XLR / MAG hold ────────────────────────────────────────────
-  const _fireHeld=_itemHeld;
-  const _treeBoost=_knowlTreeBoostMul(p);
   const _enhXlr=typeof _itemEnhanced!=='undefined'&&!!_itemEnhanced[2];
   const _enhMag=typeof _itemEnhanced!=='undefined'&&!!_itemEnhanced[3];
-  if(p._itemRest>0) p._itemRest--;                               // just used: the bar waits before refilling
-  else if(p.itemStamina<100&&!_fireHeld) p.itemStamina=Math.min(100,p.itemStamina+(p.hero==='venture'?2.1:1.5)*_treeBoost);   // Paulo (Oct 22): Venture's power refills faster than MIND's   // Paulo (Oct 22): refills faster again (was 0.8; 0.56 before that)
-  if(ITEM===2&&_itemUnlocked(2)){const wasOn=p.xlrOn;p.xlrOn=_fireHeld&&p.itemStamina>0;p.magOn=false;if(p.xlrOn)p.itemStamina=Math.max(0,p.itemStamina-(_enhXlr?1.0:1.55));if(p.xlrOn&&!wasOn){sfx('xlr');p.flashF=9;}p.xlrHeld=p.xlrOn?(p.xlrHeld||0)+1:0;}
-  else if(ITEM===3&&_itemUnlocked(3)){const wasOn=p.magOn;p.magOn=_fireHeld&&p.itemStamina>0;p.xlrOn=false;if(p.magOn)p.itemStamina=Math.max(0,p.itemStamina-(_enhMag?1.0:1.55));if(p.magOn&&!wasOn){sfx('mag');p.flashF=7;}p.magHeld=p.magOn?(p.magHeld||0)+1:0;}
+  if(!_fireHeld){
+    const rate=_ihpRegen[ITEM]||_ihpRegen[0];
+    if((p.itemStamina||0)<100) p.itemStamina=Math.min(100,(p.itemStamina||0)+rate*_treeBoost);
+  }
+  if(ITEM===2&&_itemUnlocked(2)){const wasOn=p.xlrOn;p.xlrOn=_fireHeld&&p.itemStamina>0;p.magOn=false;if(p.xlrOn)p.itemStamina=Math.max(0,p.itemStamina-_ihpHold[2]*(_enhXlr?0.85:1));if(p.xlrOn&&!wasOn){sfx('xlr');p.flashF=9;}p.xlrHeld=p.xlrOn?(p.xlrHeld||0)+1:0;}
+  else if(ITEM===3&&_itemUnlocked(3)){const wasOn=p.magOn;p.magOn=_fireHeld&&p.itemStamina>0;p.xlrOn=false;if(p.magOn)p.itemStamina=Math.max(0,p.itemStamina-_ihpHold[3]*(_enhMag?0.85:1));if(p.magOn&&!wasOn){sfx('mag');p.flashF=7;}p.magHeld=p.magOn?(p.magHeld||0)+1:0;}
   else{p.xlrOn=false;p.magOn=false;p.xlrHeld=0;p.magHeld=0;}
 
   // ── Punch charge ──────────────────────────────────────────────

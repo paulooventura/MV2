@@ -1817,7 +1817,7 @@ function updateVersionBar(){
     if(!(_battleTestMode&&_gameState==='game')){
       inf.style.fontSize='14px';
       const zone=ZONES[_zoneIdx]?ZONES[_zoneIdx].name:'';
-      if(ITEM===2||ITEM===3) inf.textContent=zone+' · '+(ITEM===2?'XLR':'MEG')+' '+p.itemStamina+'%';
+      if(ITEM>=0&&ITEM<=3){ const _in=['TRS','RCA','XLR','MEG']; inf.textContent=zone+' · '+_in[ITEM]+' '+Math.round(p.itemStamina)+'%'; }
       else inf.textContent=zone+' · '+(ITEM>=0?INAMES[ITEM]:'NO ITEM')+' · Knowl '+kColl+'/'+kTotal;
       inf.style.color='';
     }

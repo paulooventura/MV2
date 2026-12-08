@@ -741,13 +741,16 @@ function updatePlayerShots(){
         if(_capsuleHitsBox(strike.x1,strike.y1,strike.x2,strike.y2,strike.r,e)){ spawnHitBurst(s.x,s.y,s.vx,s.vy,'#44ff88',12); if(s.enhanced) spawnTrsFlame(s.x,s.y,{stick:true,hero:s.owner}); _tryInterruptMindReboot(e); dead=true; break; }
         continue;
       }
-      if(!_enemyCombatActive(e)) continue;
+      // Paulo Dec 8: shut-down foes stay solid and ALL items still affect them (TRS shove even when down).
+      if(typeof _enemyBodyPresent==='function'?(!_enemyBodyPresent(e)):(!_enemyCombatActive(e))) continue;
       if(_shotCapsuleHitsEnemy(s,e)){
         const ldmg=_trsLaserDmg(s);
         spawnHitBurst(s.x,s.y,s.vx,s.vy,'#44ff88',12);
         if(s.enhanced) spawnTrsFlame(s.x,s.y,{stick:true,hero:s.owner});
-        window._shotHitNow=s; try{ _damageEnemy(e,ldmg,s.x,s.y); } finally{ window._shotHitNow=null; } dead=true;   // (which shot it was: enemy F only takes loaded ones)
-        // (Paulo, Nov 13) the shot shoves the foe back, a little harder than its recoil shoves MIND; light foes go further
+        if(_enemyCombatActive(e)){
+          window._shotHitNow=s; try{ _damageEnemy(e,ldmg,s.x,s.y); } finally{ window._shotHitNow=null; }
+        }
+        dead=true;
         if(e&&!e._boss&&!e._betaHeld&&typeof _applyItemForceToEnemy==='function'){
           const sp=Math.hypot(s.vx,s.vy)||1, ux=s.vx/sp, uy=s.vy/sp, B2=window.MV_BETA;
           const wf=B2&&B2.itemFx&&B2.weightOf?B2.itemFx(B2.weightOf('enemy',e)||6):1, kick=(s.charged?(s.enhanced?9:7.5):(s.enhanced?4:3.4))*wf;

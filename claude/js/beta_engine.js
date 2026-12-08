@@ -111,7 +111,7 @@
     const sh=a.createWaveShaper(); sh.curve=POP_CURVE;
     const bg=a.createGain();
     bg.gain.setValueAtTime(0.0001,t);
-    bg.gain.exponentialRampToValueAtTime(0.34*k, t+0.0015);
+    bg.gain.exponentialRampToValueAtTime(0.16*k, t+0.0015); // softer — was a hard clip bang
     bg.gain.exponentialRampToValueAtTime(0.0001, t+0.075+Math.random()*0.03);
     b.connect(lp); lp.connect(sh); sh.connect(bg); bg.connect(wide);
     s.start(t); s.stop(t+0.09); b.start(t,Math.random()*0.5); b.stop(t+0.12);
@@ -258,7 +258,8 @@
       const now=performance.now(), dbl=dir===S._lastPressDir&&now-(S._lastPressT||0)<300;
       S._lastPressDir=dir; S._lastPressT=dbl?0:now;
       if(dbl&&onFloor){                 // only rev the wheel when it actually has the floor to push against
-        bark(); pop(0.9,0.01); pop(0.7,0.07); crackle(3+(Math.random()*2|0), true); bang(0.3);
+        // Paulo Dec 8: feral rev, no clipped blast spam on sports double-tap
+        bark(); pop(0.45,0.02); bang(0.18);
         S.rev=12; S.blip=Math.max(S.blip||0, 14);
         cornerSparks(22, 1); exhaustPuff(0.9); exhaustPuff(0.6);
       }
@@ -281,7 +282,7 @@
     const sprint=sport&&dir;
     const ax=Math.abs((p.vx||0)-(S._vx0||0));
     S._vx0=p.vx||0;
-    if(dir){ if(!S.on) pop(0.45,0.02); S.on=true; S.idle=0; } else if(grounded&&spd<0.06){ if(++S.idle>=180) S.on=false; } else S.idle=0;
+    if(dir){ if(!S.on) pop(0.22,0.02); S.on=true; S.idle=0; } else if(grounded&&spd<0.06){ if(++S.idle>=180) S.on=false; } else S.idle=0;
     const burn=(p._burnout||0)>0;
     let thr=dir?(sprint?1:0.7):0; if(burn) thr=1;
     S.raw=thr;
@@ -303,7 +304,7 @@
       if(S.shiftT>0) S.shiftT--;
       if(target>up&&S.gear<GEARS.length-1&&!(S.shiftT>0)){
         S.gear++; S.cut=5; S.shiftT=24;
-        if(sprint&&S.rpm>5500){ bang(0.22); crackle(1+(Math.random()<0.45?1:0), S.rpm>10000); }
+        if(sprint&&S.rpm>5500){ bang(0.14); } // no crackle clip on gear-up while sprinting
         else if(thr>=0.9&&S.rpm>11000) bang(0.35);
       }
       else if(S.gear>0&&spd<g[0]-0.05&&!(S.shiftT>0)){ S.gear--; S.shiftT=24; S.blip=8; }                                                // downshift: blip to match

@@ -272,12 +272,12 @@
   //  no power (similar to when you try to pull the trigger on a pistol with no bullets)".
   // Four cells along the jack in MIND's hand: jade, gold under half, red under a quarter; empty,
   // the outline blinks. The cells sit on the upper side of the jack whichever way he aims.
-  // T445 (Paulo, Nov 11): "the charge meter should be present only on the push and pull items. the
-  // TRS and rope don't need it. and the meter should be embedded in the jack itself. be artistic."
-  //   XLR: a glass window set into the black grip barrel, filled with light up to the power left.
-  //   MEG: the charge runs as a glowing line through the horseshoe, from one pole round the bend
-  //        toward the other; it shortens as the power drains.
-  //   Jade, gold under half, red under a quarter; empty, the window / line blinks red.
+  // T445 was MEG/XLR only. Paulo Dec 8: RCA + TRS get the same IHP visual cue, embedded in the jack.
+  //   XLR: glass window in the grip barrel.
+  //   MEG: glowing line through the horseshoe.
+  //   TRS: slim charge window along the laser barrel.
+  //   RCA: ring fill around the plug boot (how much rope juice is left).
+  // Jade, gold under half, red under a quarter; empty blinks red.
   const powFrac=()=>Math.max(0,Math.min(1,(p.itemStamina||0)/100));
   const powCol=f=>f>0.5?[58,208,112]:f>0.25?[240,192,64]:[255,74,58];
   function drawPowerJack(cx,cy,ang,item){
@@ -285,7 +285,29 @@
     const empty=f<=0.001, blink=((typeof fr!=='undefined'?fr:0)>>3)&1;
     const sc=typeof _itemArtScale==='function'?_itemArtScale(item):1;
     ctx.save(); ctx.translate(cx,cy); ctx.rotate(ang); ctx.scale(sc,sc); ctx.lineCap='round';
-    if(item===2){
+    if(item===0){
+      // TRS IHP: glass strip along the barrel
+      const x0=-2, L=18, y=-3.2;
+      ctx.fillStyle='rgba(4,6,8,0.92)'; ctx.beginPath(); ctx.roundRect(x0-1,y-2.2,L+2,4.4,2); ctx.fill();
+      if(f>0){ const w=L*f;
+        ctx.save(); ctx.globalCompositeOperation='lighter'; ctx.fillStyle=rgb(0.32); ctx.beginPath(); ctx.roundRect(x0-1.6,y-3.4,w+3.2,6.8,3); ctx.fill(); ctx.restore();
+        const g=ctx.createLinearGradient(0,y-1.6,0,y+1.6); g.addColorStop(0,'rgba(255,255,255,0.9)'); g.addColorStop(0.4,rgb(1)); g.addColorStop(1,rgb(0.7));
+        ctx.fillStyle=g; ctx.beginPath(); ctx.roundRect(x0,y-1.4,w,2.8,1.4); ctx.fill();
+      }
+      ctx.strokeStyle=empty&&blink?'#ff4a3a':'rgba(180,255,210,0.5)'; ctx.lineWidth=0.75; ctx.beginPath(); ctx.roundRect(x0-1,y-2.2,L+2,4.4,2); ctx.stroke();
+    }else if(item===1){
+      // RCA IHP: arc around the plug boot, fills clockwise with power left
+      const R=5.2, a0=-Math.PI*0.85, a1=Math.PI*0.85, span=a1-a0;
+      ctx.lineWidth=2.4; ctx.strokeStyle=empty&&blink?'rgba(255,74,58,0.9)':'rgba(4,6,8,0.85)';
+      ctx.beginPath(); ctx.arc(2,0,R,a0,a1); ctx.stroke();
+      if(f>0){
+        const end=a0+span*f;
+        ctx.save(); ctx.globalCompositeOperation='lighter'; ctx.lineWidth=4.6; ctx.strokeStyle=rgb(0.28);
+        ctx.beginPath(); ctx.arc(2,0,R,a0,end); ctx.stroke(); ctx.restore();
+        ctx.lineWidth=1.7; ctx.strokeStyle=rgb(1); ctx.beginPath(); ctx.arc(2,0,R,a0,end); ctx.stroke();
+        ctx.lineWidth=0.6; ctx.strokeStyle='rgba(255,255,255,0.75)'; ctx.beginPath(); ctx.arc(2,0,R,a0,end); ctx.stroke();
+      }
+    }else if(item===2){
       const x0=-4, L=21, y=0;
       ctx.fillStyle='rgba(4,6,8,0.92)'; ctx.beginPath(); ctx.roundRect(x0-1.2,y-2.9,L+2.4,5.8,2.6); ctx.fill();          // the window's dark glass
       if(f>0){ const w=L*f;
@@ -308,7 +330,10 @@
         ctx.setLineDash([]);
       }
     }
-    if(f>0&&window.MV_LIGHT&&MV_LIGHT.src) MV_LIGHT.src(item===2?6.5:2, 0, 0.5+2.5*f, c[0]+','+c[1]+','+c[2], 'led');   // T693: the charge bar is a tiny LED (~3 lm)
+    if(f>0&&window.MV_LIGHT&&MV_LIGHT.src){
+      const lx=item===2?6.5:(item===3?2:(item===0?7:2));
+      MV_LIGHT.src(lx, 0, 0.5+2.5*f, c[0]+','+c[1]+','+c[2], 'led');
+    }
     ctx.restore();
   }
   let inMind=false; const _dch=window.drawCharacter;
@@ -316,7 +341,11 @@
   const _tip=window.drawConnectorTip;
   if(typeof _tip==='function') window.drawConnectorTip=function(cx,cy,aimAngle,flash,itemOverride){
     const r=_tip.apply(this,arguments);
-    try{ if(inMind&&(itemOverride==null||itemOverride===ITEM)&&(ITEM===2||ITEM===3)&&_gameState==='game') drawPowerJack(cx,cy,aimAngle||0,ITEM); }catch(e){}
+    try{
+      const it=itemOverride!=null?itemOverride:ITEM;
+      if(inMind&&(itemOverride==null||itemOverride===ITEM)&&it>=0&&it<=3&&_itemUnlocked(it)&&_gameState==='game')
+        drawPowerJack(cx,cy,aimAngle||0,it);
+    }catch(e){}
     return r;
   };
   // the dry click: a tiny metal tick and a dull knock, no shot

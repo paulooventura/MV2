@@ -934,9 +934,12 @@ function _updatePlayerMoveX(pl){
     }else cap=Math.max(cap,Math.abs(pl.vx)*0.92);
   }
   if(coast) cap=Math.max(cap, Math.abs(pl.vx));
-  // (build 407, Paulo) spamming the TRS while driving: the forward speed drops so you can place your shots
-  // (build 409, Paulo: "we should basically stay on the same spot ... almost anchoring us") any shot in the last ~0.4 s
-  if(pl===p&&grounded&&(fr-(pl._trsLastFr||-999)<24||(pl.shots&&pl.shots.some(s=>s&&s.born!=null&&fr-s.born<24)))){ cap=Math.min(cap,MOVE_WALK_TOP*0.12); pl.vx*=0.75; }
+  // Paulo Dec 8: spamming ANY item button — crawl forward (almost anchored). TRS shots keep the same feel.
+  if(pl===p&&grounded&&(
+      (pl._itemSpamT||0)>0||
+      fr-(pl._trsLastFr||-999)<24||
+      (pl.shots&&pl.shots.some(s=>s&&s.born!=null&&fr-s.born<24))
+    )){ cap=Math.min(cap,MOVE_WALK_TOP*0.08); pl.vx*=0.7; }
   pl._moveCap=cap;
   let accel=(sprint?MOVE_RUN_ACCEL:MOVE_ACCEL)*HS.accel;
   accel*=0.45+0.55*Math.min(1,spin*1.6);              // the wheel takes a moment to bite

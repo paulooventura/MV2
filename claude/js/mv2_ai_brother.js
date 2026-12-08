@@ -361,7 +361,8 @@
       // the pit
       if(typeof WH==='number'&&f>=WH-8&&_shutdownTimer<=0){ bro._pitFall=true; src('pit'); bro.hp=1; applyPlayerHit(0,0,9999); }
     });
-    if(bro._shutT>0&&!bro._down){ bro._down=true; st.lives=Math.max(0,st.lives-1); stats.deaths++; st.path=null; st.search=null; }
+    // Paulo Dec 8: companion takes damage and shuts down like us, but always comes back — no life/continue count.
+    if(bro._shutT>0&&!bro._down){ bro._down=true; stats.deaths++; st.path=null; st.search=null; st.out=false; }
   }
 
   // ── reading the scene ────────────────────────────────────────────────
@@ -1276,7 +1277,7 @@
     if(bro._down){
       bro.crouchAmt=Math.min(1,(bro.crouchAmt||0)+0.12);
       if(bro._shutT>0) bro._shutT--;
-      if(bro._shutT<=0){ if(st.lives>0) reboot(); else { st.out=true; st.outStage=B.stageId+'|'+B.level; bro=null; p2=null; try{ if(typeof uiShowToast==='function') uiShowToast('YOUR BROTHER IS OUT OF LIVES — HE REJOINS AT THE NEXT STAGE'); }catch(e){} return; } }
+      if(bro._shutT<=0){ st.out=false; reboot(); }
     }
     let tq=performance.now(); drive(); prof('drive',tq); tq=performance.now();
     window.__MV_AIPAD=pad; window.__MV_AIBRO_ACT=true;
@@ -1350,7 +1351,7 @@
     const bx=sx(bro.x+SW/2), by=sy(bro.y+FEET_OFF-110);
     if(bro._down&&(FR()%4)===0) PFXS.push({x:bro.x+SW/2+(Math.random()-0.5)*40,y:bro.y+FEET_OFF-30-Math.random()*40,vx:(Math.random()-0.5)*2,vy:-Math.random()*1.5,life:10,maxLife:10,r:1.5,col:Math.random()<0.5?'#fff6a0':'#80d8ff'});
     // its lives pips over its head for a moment after a hit (and while down)
-    if(bro._down||FR()-(bro._hurtFr||-999)<120){ ctx.save(); for(let i=0;i<LIVES;i++){ ctx.fillStyle=i<st.lives?'#ffd040':'rgba(255,255,255,0.25)'; ctx.fillRect(bx-sw(18)+i*sw(13),by-sw(14),sw(9),sw(9)); }
+    if(bro._down||FR()-(bro._hurtFr||-999)<120){ ctx.save(); /* no life pips — companion always returns */
       ctx.fillStyle='rgba(0,0,0,0.5)'; ctx.fillRect(bx-sw(22),by,sw(44),sw(5)); ctx.fillStyle='#5cff8a'; ctx.fillRect(bx-sw(22),by,sw(44)*Math.max(0,bro.hp/(bro.maxHp||100)),sw(5)); ctx.restore(); }
     // off-screen: an arrow on the edge pointing at him (he's on his way)
     if(bx<0||bx>W||by<-60||by>H){ const ax=Math.max(18,Math.min(W-18,bx)), ay=Math.max(18,Math.min(H-18,by+60)); const a=Math.atan2(by+60-ay,bx-ax);
@@ -1370,7 +1371,7 @@
     if(st.goal!=null&&st.goal>=0){ ctx.strokeStyle='#ffe040'; ctx.strokeRect(sx(nodeX(st.goal)-12),sy(nodeF(st.goal)-24),sw(24),sw(24)); }
     if(st.target){ const c=eC(st.target); ctx.strokeStyle='#ff5060'; ctx.beginPath(); ctx.moveTo(bx,by+sw(40)); ctx.lineTo(sx(c.x),sy(c.y)); ctx.stroke(); }
     if(typeof drawTextC==='function'){ const cell=st.here>=0?(' '+KC(st.here)+','+KR(st.here)):'';
-      drawTextC(st.mode.toUpperCase()+(st.search?' …':'')+' L'+st.lives+' HP'+Math.round(bro.hp)+' H'+Math.round((st.heat||0)*100)+cell,bx,by-sw(30),'#78ffc8',2); }
+      drawTextC(st.mode.toUpperCase()+(st.search?' …':'')+' HP'+Math.round(bro.hp)+' H'+Math.round((st.heat||0)*100)+cell,bx,by-sw(30),'#78ffc8',2); }
     ctx.restore();
   }
   { const _fg=window.drawFgLampGlow; window.drawFgLampGlow=function(){ const r=_fg?_fg.apply(this,arguments):undefined; try{ drawWorld(); }catch(e){} return r; }; }
@@ -1383,5 +1384,5 @@
       route(x0,f0,x1,f1,budget){ syncCache(); const a=nodeAt(x0,f0,2), b=nodeAt(x1,f1,3); if(a<0||b<0) return null; const s=new Search(a,b,nodeX(b),nodeF(b)); let n=0; while(!s.done&&n++<(budget||4000)) s.step(9999); return {found:!!s.found, exp:s.exp, path:s.path().map(e=>({k:e.k,x:nodeX(e.to),f:nodeF(e.to)}))}; } },
     // test hook: hit him like a foe shot would (P1's code path)
     freeze(v){ st.freeze=!!v; }, setLives(n){ st.lives=n; st.out=false; },
-    hurt(dmg,kx,ky){ if(!bro) return false; asBro(()=>{ src('test'); applyPlayerHit(kx||0,ky||-2,dmg||PLAYER_HIT_DMG); }); if(bro._shutT>0&&!bro._down){ bro._down=true; st.lives=Math.max(0,st.lives-1); stats.deaths++; } return true; } };
+    hurt(dmg,kx,ky){ if(!bro) return false; asBro(()=>{ src('test'); applyPlayerHit(kx||0,ky||-2,dmg||PLAYER_HIT_DMG); }); if(bro._shutT>0&&!bro._down){ bro._down=true; stats.deaths++; st.out=false; } return true; } };
 })();
