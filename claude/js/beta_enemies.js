@@ -1227,9 +1227,9 @@
   function mixRgb(a,b,t){ return 'rgb('+a.map((v,i)=>Math.round(v+(b[i]-v)*t)).join(',')+')'; }
   // Paulo Dec 8 — every foe's HP meter is its body colours (incl. boss):
   // 100% = red outline + white interior · 50% = yellow outline + blue interior ·
-  // 0% = green outline + black interior · shut down = black outline + grey interior.
+  // 0% = green outline + black interior · shut down = white outline + black interior.
   function foeHpLook(e){
-    if(!e||!e.alive) return {fill:'#8a8a8a', ink:'#1a1a1a', fillRGB:[138,138,138], inkRGB:[26,26,26], k:1, en:0, shut:true};
+    if(!e||!e.alive) return {fill:'#0a0a0c', ink:'#ffffff', fillRGB:[10,10,12], inkRGB:[255,255,255], k:1, en:0, shut:true};
     const en=Math.max(0,Math.min(1,(e.hp||0)/(e.mhp||1))), k=1-en;
     const fillStops=[[255,255,255],[40,110,220],[10,10,12]]; // white → blue → black
     const inkStops=[[220,36,28],[240,200,40],[36,190,72]];   // red → yellow → green
@@ -1299,13 +1299,15 @@
         g.beginPath(); g.arc(s*0.1+ex,s*0.04+ey,s*0.055,0,Math.PI*2); g.stroke();
         g.beginPath(); g.ellipse(0,s*0.28,s*0.04,s*0.07,0,0,Math.PI*2); g.stroke();
       }else{
-        const angry=hurt>0.55;
-        const brow=angry?s*0.08:-s*0.02;
-        g.beginPath(); g.moveTo(-s*0.2,brow); g.lineTo(-s*0.04,angry?s*0.02:-s*0.04);
-        g.moveTo(s*0.2,brow); g.lineTo(s*0.04,angry?s*0.02:-s*0.04); g.stroke();
-        g.beginPath(); g.arc(-s*0.1+ex,s*0.1+ey,s*0.03,0,Math.PI*2); g.arc(s*0.1+ex,s*0.1+ey,s*0.03,0,Math.PI*2); g.fill();
-        if(angry){ g.beginPath(); g.moveTo(-s*0.08,s*0.3); g.lineTo(0,s*0.22); g.lineTo(s*0.08,s*0.3); g.stroke(); }
-        else { g.beginPath(); g.moveTo(-s*0.07,s*0.26); g.quadraticCurveTo(0,s*0.32,s*0.07,s*0.26); g.stroke(); }
+        // Paulo Dec 8: TrynGlow stays mean like foe A — angled brows + snarl, never the soft smile at full HP
+        const fierce=0.55+0.45*Math.min(1,hurt); // full HP already mean; lower HP digs in harder
+        const brow=s*(0.06+0.04*fierce);
+        g.beginPath(); g.moveTo(-s*0.22,brow); g.lineTo(-s*0.04,s*0.04*fierce);
+        g.moveTo(s*0.22,brow); g.lineTo(s*0.04,s*0.04*fierce); g.stroke();
+        g.beginPath(); g.arc(-s*0.1+ex,s*0.1+ey,s*0.035,0,Math.PI*2); g.arc(s*0.1+ex,s*0.1+ey,s*0.035,0,Math.PI*2); g.fill();
+        // V-snarl mouth (foe A's angry bite), not a smile
+        g.beginPath(); g.moveTo(-s*0.1,s*0.28); g.lineTo(0,s*0.18); g.lineTo(s*0.1,s*0.28); g.stroke();
+        g.beginPath(); g.moveTo(-s*0.06,s*0.3); g.lineTo(0,s*0.24); g.lineTo(s*0.06,s*0.3); g.stroke();
       }
     }else{                                            // Enemy A: one ink eye, one mouth. The mood moves them.
       const mood=(foe&&foe._face)||'';

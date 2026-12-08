@@ -155,7 +155,7 @@
   // Paulo Dec 8: shared HP colour meter (same stops as beta_enemies.foeHpLook)
   function foeHpLook(e){
     if(B.foeHpLook) return B.foeHpLook(e);
-    if(!e||!e.alive) return {fill:'#8a8a8a', ink:'#1a1a1a', fillRGB:[138,138,138], inkRGB:[26,26,26], k:1, en:0, shut:true};
+    if(!e||!e.alive) return {fill:'#0a0a0c', ink:'#ffffff', fillRGB:[10,10,12], inkRGB:[255,255,255], k:1, en:0, shut:true};
     const en=foeEnergy(e), k=1-en;
     const fillStops=[[255,255,255],[40,110,220],[10,10,12]], inkStops=[[220,36,28],[240,200,40],[36,190,72]];
     const ramp=(stops,t)=>{ if(t<=0.5){ const u=t/0.5; return stops[0].map((v,i)=>Math.round(v+(stops[1][i]-v)*u)); } const u=(t-0.5)/0.5; return stops[1].map((v,i)=>Math.round(v+(stops[2][i]-v)*u)); };
