@@ -874,7 +874,8 @@ function sfx(t){
     case'laser':nz(.05,.24,false,1.6*pitch);o(1180*pitch,380*pitch,.13,.14,0,'sawtooth');o(760*pitch,160*pitch,.07,.08,0.04,'square');break;
     case'laser_bounce':{const r=arguments[1]||0,base=600*Math.pow(0.66,r);
       o(base*1.4,base*0.4,.08,.1*Math.pow(0.68,r));break;}
-    case'laser_charge':{const cf=arguments[1]||0;o(320+cf*780,360+cf*820,.05,.03+cf*.04);break;}
+    // Paulo Dec 8: charge blip climbs with IHP drain / charge (kiritsuke-style rise)
+    case'laser_charge':{const cf=Math.max(0,Math.min(1,arguments[1]||0));o(280+cf*1100,320+cf*1280,.055,.035+cf*.05);break;}
     case'laser_charged_fire':nz(.1,.2,false,1.2*pitch);o(920*pitch,120*pitch,.24,.18,0,'sawtooth');o(420*pitch,80*pitch,.18,.12,0.05,'square');o(1800*pitch,90*pitch,.12,.1,0.08,'triangle');break;
     case'xlr':o(200,640,.15,.14);break;
     case'mag':o(460,130,.12,.12);break;
@@ -1063,3 +1064,31 @@ function _scxStop(){
   _scxV=null;
 }
 window.MV_TIRE_SCX={start:_scxStart,set:_scxSet,stop:_scxStop};
+
+// Paulo Dec 8: TRS charge hum — pitch rises with drain/charge like the kiritsuke hum
+let _trsHum=null;
+function _trsChargeHum(h){
+  let ctx=null; try{ ctx=typeof ga==='function'?ga():null; }catch(e){ return; }
+  if(!ctx) return;
+  const volK=()=>{ try{ return Math.max(0,Math.min(1,(typeof OPT!=='undefined'&&OPT.sfxVol!=null)?OPT.sfxVol:1)); }catch(e){ return 1; } };
+  if(h<=0.02){
+    if(_trsHum){ try{ const t=ctx.currentTime; _trsHum.g.gain.setTargetAtTime(0.0001,t,0.05); _trsHum.o.stop(t+0.25); _trsHum.o2.stop(t+0.25); }catch(e){} _trsHum=null; }
+    return;
+  }
+  if(!_trsHum||_trsHum.a!==ctx){
+    try{
+      const o=ctx.createOscillator(), o2=ctx.createOscillator(), lp=ctx.createBiquadFilter(), g=ctx.createGain();
+      o.type='sawtooth'; o2.type='sine'; lp.type='lowpass'; lp.frequency.value=700; g.gain.value=0.0001;
+      o.connect(lp); o2.connect(lp); lp.connect(g); g.connect(ctx.destination); o.start(); o2.start();
+      _trsHum={a:ctx,o,o2,lp,g};
+    }catch(e){ return; }
+  }
+  const t=ctx.currentTime, k=Math.max(0,Math.min(1,h));
+  try{
+    _trsHum.o.frequency.setTargetAtTime(90+420*k,t,0.06);
+    _trsHum.o2.frequency.setTargetAtTime(180+780*k,t,0.06);
+    _trsHum.lp.frequency.setTargetAtTime(550+2400*k,t,0.06);
+    _trsHum.g.gain.setTargetAtTime((0.018+0.055*k)*volK(),t,0.06);
+  }catch(e){}
+}
+window._trsChargeHum=_trsChargeHum;

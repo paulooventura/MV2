@@ -1356,6 +1356,21 @@ function _hookBodyAlong(x1,y1,x2,y2){
 
 // ── Fire item ─────────────────────────────────────────────────
 const TRS_SWEEP_FR=26;                                     // frames after a TRS shot during which the aim sweeps instead of snapping
+// Paulo Dec 8: charged TRS power follows how far IHP has drained while holding
+//   100–67% → tier 1 (current charged shot)
+//   66–34%  → tier 2 (+10% power/recoil/push, faster, short tracer)
+//   33–0%   → tier 3 (+25% power, bigger, long tracer, plasma sparks on hit)
+function trsIhpTier(ihp){
+  const v=Math.max(0,Math.min(100,ihp==null?100:+ihp));
+  if(v>66) return 1;
+  if(v>33) return 2;
+  return 3;
+}
+function trsTierMul(tier){ return tier>=3?1.25:tier>=2?1.10:1; }
+function trsChargeDrainK(pl){
+  const ihp=pl&&pl.itemStamina!=null?pl.itemStamina:100;
+  return Math.max(0,Math.min(1,1-ihp/100));
+}
 function fireItem(charged=false){
   if(ITEM<0) return;
   if(!_itemUnlocked(ITEM)&&!p._aiCompanion&&!(p._aiBro&&window.MV_BETA&&MV_BETA.actorOwns&&MV_BETA.actorOwns(p,ITEM))) return;
@@ -1399,27 +1414,33 @@ function fireItem(charged=false){
     }
   }else if(ITEM===0){ // TRS LASER
     const enh=typeof _itemEnhanced!=='undefined'&&!!_itemEnhanced[0];
-    const recoilAmt=charged?(enh?26:11):(enh?8:6);
+    const tier=charged?trsIhpTier(p.itemStamina):0;
+    const tMul=charged?trsTierMul(tier):1;
+    const recoilAmt=(charged?(enh?26:11):(enh?8:6))*tMul;
     p._lastRecoilMax=recoilAmt;
-    const spd=charged?(enh?27:24):(enh?22:19);                     // (build 405, Paulo) the loaded shot flies faster than a plain one
-    const pow=charged?(enh?3.6:3.0):(enh?1.28:1.0);
-    const pitch=enh?0.58:1;
+    // tier 2/3 fly faster than charged TRS 1; plain shots unchanged
+    const spdBase=charged?(enh?27:24):(enh?22:19);
+    const spd=spdBase*(tier>=3?1.22:tier>=2?1.12:1);
+    const pow=(charged?(enh?3.6:3.0):(enh?1.28:1.0))*tMul;
+    const pitch=(enh?0.58:1)*(tier>=3?1.18:tier>=2?1.08:1);
+    const mkShot=(x,y,vx,vy,bounces)=>({
+      x,y,vx,vy,life:charged?(enh?400:320):(enh?240:180),type:'laser',bounces:bounces||0,
+      power:pow,charged:!!charged,enhanced:enh,owner:p.hero||'mind',born:fr,tracer:[],
+      trsTier:tier||0, sizeMul:tier>=3?1.35:tier>=2?1.12:1
+    });
     if(_itemDownAim(p)){
       // shot straight into the floor under him: it just ricochets back up
       const fx=p.x+SW/2, fy=p.y+FEET_OFF-4;
       for(let k=0;k<6;k++) PFXS.push({x:fx+(Math.random()-0.5)*14,y:fy,vx:(Math.random()-0.5)*3,vy:-Math.random()*2.5,life:12,maxLife:12,r:2,col:'#ffe080'});
-      p.shots.push({x:fx,y:fy-6,vx:(Math.random()-0.5)*0.6,vy:-spd,life:charged?(enh?400:320):(enh?240:180),type:'laser',bounces:1,power:pow,charged:!!charged,
-        enhanced:enh,owner:p.hero||'mind',born:fr,tracer:[]});
+      p.shots.push(mkShot(fx,fy-6,(Math.random()-0.5)*0.6,-spd,1));
       sfx(charged?'laser_charged_fire':'laser',pitch);
-      p.flashF=charged?16:7; p.fireRecoil=recoilAmt; p.fireRecoilA=Math.PI/2;
+      p.flashF=charged?(tier>=3?20:16):7; p.fireRecoil=recoilAmt; p.fireRecoilA=Math.PI/2;
       return;
     }
-    p.shots.push({x:c.x,y:c.y,vx:Math.cos(shotA)*spd,vy:Math.sin(shotA)*spd,
-      life:charged?(enh?400:320):(enh?240:180),type:'laser',bounces:0,power:pow,charged:!!charged,
-      enhanced:enh,owner:p.hero||'mind',born:fr,tracer:[]});
+    p.shots.push(mkShot(c.x,c.y,Math.cos(shotA)*spd,Math.sin(shotA)*spd,0));
     sfx(charged?'laser_charged_fire':'laser',pitch);
-    p.flashF=charged?16:7; p.fireRecoil=recoilAmt; p.fireRecoilA=shotA;
-    const push=charged?(enh?5.4:2.15):(enh?1.35:1.05);
+    p.flashF=charged?(tier>=3?20:16):7; p.fireRecoil=recoilAmt; p.fireRecoilA=shotA;
+    const push=(charged?(enh?5.4:2.15):(enh?1.35:1.05))*tMul;
     const wt=_wallTouchInfo(p);
     const shotDir=Math.cos(shotA)>0?1:-1;
     if(!wt.touch||wt.dir!==shotDir){ p.vx-=Math.cos(shotA)*push; p.vy-=Math.sin(shotA)*push*(charged&&enh?0.72:0.4); }

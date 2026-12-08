@@ -114,13 +114,15 @@ function _shotStrikeCapsule(s){
   const sp=Math.hypot(s.vx,s.vy)||1, ux=s.vx/sp, uy=s.vy/sp;
   const isEnemy=s.owner==='enemy'||s.col==='#ff4400'||s.col==='#ff3355'||s.col==='#ff5533';
   const charged=!!s.charged, enh=!!s.enhanced&&!isEnemy;
+  const tier=s.trsTier||(charged?1:0), sizeMul=s.sizeMul||(tier>=3?1.35:tier>=2?1.12:1);
+  const trailMul=tier>=3?1.55:tier>=2?1.2:1;
   const spdFac=isEnemy?1:Math.min(1,sp/16);
-  const trail=(charged?34:20)*Math.max(isEnemy?0.95:0.7,spdFac)*(enh?2.15:1);
-  const head=(charged?10:6)*Math.max(0.7,spdFac);
+  const trail=(charged?34:20)*Math.max(isEnemy?0.95:0.7,spdFac)*(enh?2.15:1)*trailMul*sizeMul;
+  const head=(charged?10:6)*Math.max(0.7,spdFac)*sizeMul;
   const px=s.x-(s.vx||0), py=s.y-(s.vy||0);
   const swept=Math.max(0,-((px-s.x)*ux+(py-s.y)*uy));
   const back=Math.max(trail,swept);
-  const r=charged?(enh?5.5:4.5):(enh?3.6:3);
+  const r=(charged?(enh?5.5:4.5):(enh?3.6:3))*sizeMul;
   return {x1:s.x-ux*back,y1:s.y-uy*back,x2:s.x+ux*head,y2:s.y+uy*head,r,ux,uy,head,trail};
 }
 // The STOPPING hitbox for world solids: a short swept capsule from the
@@ -159,15 +161,27 @@ function spawnTrsFlame(x,y,opts){
   });
 }
 function _trsTraceShot(s){
-  if(!s||!s.enhanced) return;
+  // Paulo Dec 8: tier 2+ leave a path tracer (tier 3 keeps more history); enhanced still traces
+  if(!s||!(s.enhanced||(s.trsTier||0)>=2)) return;
   if(!s.tracer) s.tracer=[];
   s.tracer.push({x:s.x,y:s.y});
-  if(s.tracer.length>36) s.tracer.shift();
+  const cap=(s.trsTier||0)>=3?56:(s.enhanced?36:28);
+  if(s.tracer.length>cap) s.tracer.shift();
 }
 function _trsLaserDmg(s){
   const enh=!!(s&&s.enhanced);
-  if(s&&s.charged) return Math.round(ENM_DMG.laserCharged*(enh?1.45:1));
+  const tier=s&&s.trsTier||0;
+  const tMul=typeof trsTierMul==='function'?trsTierMul(tier):(tier>=3?1.25:tier>=2?1.10:1);
+  if(s&&s.charged) return Math.round(ENM_DMG.laserCharged*(enh?1.45:1)*tMul);
   return Math.round(ENM_DMG.laser*((s&&s.power)||1));
+}
+function _trsPlasmaSparks(x,y,s){
+  // Charged TRS 3: three plasma sparks at the impact spot
+  if(!s||(s.trsTier||0)<3||typeof PFXS==='undefined') return;
+  for(let i=0;i<3;i++){
+    const a=(-Math.PI/2)+(i-1)*0.55+Math.random()*0.2, sp=2.4+Math.random()*1.8;
+    PFXS.push({x:x+(Math.random()-0.5)*6,y:y+(Math.random()-0.5)*6,vx:Math.cos(a)*sp,vy:Math.sin(a)*sp-0.8,life:22+Math.random()*10|0,maxLife:32,r:2.2+Math.random()*1.4,col:i%2?'#e8ffff':'#6ad0ff'});
+  }
 }
 function updateTrsFlames(){
   if(!TRS_FLAMES.length) return;
@@ -745,7 +759,9 @@ function updatePlayerShots(){
       if(typeof _enemyBodyPresent==='function'?(!_enemyBodyPresent(e)):(!_enemyCombatActive(e))) continue;
       if(_shotCapsuleHitsEnemy(s,e)){
         const ldmg=_trsLaserDmg(s);
-        spawnHitBurst(s.x,s.y,s.vx,s.vy,'#44ff88',12);
+        const tMul=typeof trsTierMul==='function'?trsTierMul(s.trsTier||0):1;
+        spawnHitBurst(s.x,s.y,s.vx,s.vy,(s.trsTier||0)>=3?'#a8e8ff':'#44ff88',12);
+        _trsPlasmaSparks(s.x,s.y,s);
         if(s.enhanced) spawnTrsFlame(s.x,s.y,{stick:true,hero:s.owner});
         if(_enemyCombatActive(e)){
           window._shotHitNow=s; try{ _damageEnemy(e,ldmg,s.x,s.y); } finally{ window._shotHitNow=null; }
@@ -753,7 +769,8 @@ function updatePlayerShots(){
         dead=true;
         if(e&&!e._boss&&!e._betaHeld&&typeof _applyItemForceToEnemy==='function'){
           const sp=Math.hypot(s.vx,s.vy)||1, ux=s.vx/sp, uy=s.vy/sp, B2=window.MV_BETA;
-          const wf=B2&&B2.itemFx&&B2.weightOf?B2.itemFx(B2.weightOf('enemy',e)||6):1, kick=(s.charged?(s.enhanced?9:7.5):(s.enhanced?4:3.4))*wf;
+          const wf=B2&&B2.itemFx&&B2.weightOf?B2.itemFx(B2.weightOf('enemy',e)||6):1;
+          const kick=(s.charged?(s.enhanced?9:7.5):(s.enhanced?4:3.4))*wf*tMul;
           _applyItemForceToEnemy(e,ux*kick,uy*kick*0.5-1.2*wf);
           if(e._ai){ e._thrownF=Math.max(e._thrownF||0,s.charged?18:8); e.mn=-1e6; e.mx=1e6; e._reCenter=true; }
         }
@@ -765,7 +782,9 @@ function updatePlayerShots(){
       if(bw.hp<=0) continue;
       const _cOld=_capsuleHitsBox(strike.x1,strike.y1,strike.x2,strike.y2,strike.r,bw);
       if(!(window.MV_SHAPES?MV_SHAPES.objSeg(MV_SHAPES.bwKey(bw),MV_SHAPES.bwRect(bw),strike.x1,strike.y1,strike.x2,strike.y2,strike.r,_cOld,bw.rot):_cOld)) continue;   // hitshapes.js
-      _damageBwall(bw,s.charged?'laserCharged':'laser',{shakeX:(s.vx>0?1:-1)*3,shakeY:-2,vx:bw.movable?s.vx*0.2:0,vy:bw.movable?s.vy*0.2:0});
+      const tMul=typeof trsTierMul==='function'?trsTierMul(s.trsTier||0):1;
+      _damageBwall(bw,s.charged?'laserCharged':'laser',{shakeX:(s.vx>0?1:-1)*3,shakeY:-2,vx:bw.movable?s.vx*0.2*tMul:0,vy:bw.movable?s.vy*0.2*tMul:0});
+      _trsPlasmaSparks(s.x,s.y,s);
       if(s.enhanced) spawnTrsFlame(s.x,s.y,{stick:true,hero:s.owner});
       p.shots.splice(i,1); dead=true; break;
     }
@@ -779,9 +798,11 @@ function updatePlayerShots(){
       s.power=(s.power||1)*(enh?0.92:0.7); s.bounces=bounces+1; s._airAge=0;
       if(!enh){ s.vx*=0.88; s.vy*=0.88; s.life=Math.min(s.life,180); }
       spawnSpark(s.x,s.y,s.vx,s.vy); sfxAt(s,'laser_bounce',bounces);
+      _trsPlasmaSparks(s.x,s.y,s);
       if(enh) spawnTrsFlame(s.x,s.y,{stick:true,hero:s.owner});
     }else if((typeof gridWorldSolid==='function'&&(gridWorldSolid(s.x,s.y)||gridWorldSolid(s.x+strike.ux*strike.head,s.y+strike.uy*strike.head)))||_shotHitsPermanent(s,pl)){
       spawnSpark(s.x,s.y,s.vx,s.vy);
+      _trsPlasmaSparks(s.x,s.y,s);
       if(enh) spawnTrsFlame(s.x,s.y,{stick:true,hero:s.owner});
       spawnLaserFizzle(s); p.shots.splice(i,1); continue;
     }

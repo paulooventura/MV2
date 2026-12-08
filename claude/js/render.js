@@ -1024,18 +1024,38 @@ function drawConnectorTip(cx,cy,aimAngle,flash,itemOverride,enhancedOverride){
     }
     if(ff>0){ctx.globalAlpha=ff*0.85;ctx.fillStyle=enh?'#66ff99':'#ffe080';ctx.beginPath();ctx.arc(50,0,8+ff*7,0,Math.PI*2);ctx.fill();ctx.globalAlpha=1;}
     if(p&&p.laserCharging&&p.laserCharge>0&&(itemOverride==null||itemOverride===_selfItem)){
+      // Paulo Dec 8: tip orb grows with IHP drain (dot at 100% → full size near empty);
+      // near empty, tiny lightning in the orb; ≤33% IHP can drain foes on contact (main.js).
       const cMax=(typeof _itemEnhanced!=='undefined'&&_itemEnhanced[0])?22:40;
-      const cf=p.laserCharge/cMax;
-      const pulse=0.7+0.3*Math.sin(fr*0.55+cf*8);
+      const cf=Math.max(0,Math.min(1,p.laserCharge/cMax));
+      const drain=typeof trsChargeDrainK==='function'?trsChargeDrainK(p):Math.max(0,1-(p.itemStamina||100)/100);
+      const grow=Math.max(cf*0.35,drain); // start as a dot, swell as IHP drains
+      const pulse=0.7+0.3*Math.sin(fr*0.55+grow*8);
       const isVen=p.hero==='venture';
-      ctx.globalAlpha=cf*pulse*0.82;
-      ctx.fillStyle=cf>0.55?'#ffffff':(isVen?'#ff4466':'#bb55ff');
-      ctx.beginPath();ctx.arc(50,0,5+cf*15,0,Math.PI*2);ctx.fill();
-      ctx.globalAlpha=cf*pulse;
-      ctx.strokeStyle=isVen?'#ff88aa':'#cc88ff';ctx.lineWidth=1.5;
-      ctx.beginPath();ctx.arc(50,0,9+cf*11,0,Math.PI*2);ctx.stroke();
+      const orbR=1.6+grow*18.5; // was 5+cf*15 at full — now scales from a speck
+      ctx.globalAlpha=Math.max(0.25,grow)*pulse*0.9;
+      ctx.fillStyle=grow>0.55?'#ffffff':(isVen?'#ff4466':'#bb55ff');
+      ctx.beginPath();ctx.arc(50,0,orbR,0,Math.PI*2);ctx.fill();
+      ctx.globalAlpha=Math.max(0.3,grow)*pulse;
+      ctx.strokeStyle=isVen?'#ff88aa':'#cc88ff';ctx.lineWidth=1.2+grow;
+      ctx.beginPath();ctx.arc(50,0,orbR*1.35,0,Math.PI*2);ctx.stroke();
+      // tiny lightning inside the orb as it nears empty IHP
+      if(drain>0.45){
+        const bolts=2+Math.floor(drain*5);
+        ctx.save(); ctx.globalAlpha=0.35+0.55*drain; ctx.strokeStyle='#e8ffff'; ctx.lineWidth=1;
+        for(let i=0;i<bolts;i++){
+          const a0=(fr*0.31+i*1.7)%(Math.PI*2), a1=a0+0.6+Math.sin(fr*0.7+i)*0.5;
+          const r0=orbR*0.15, r1=orbR*(0.55+0.35*Math.random());
+          ctx.beginPath();
+          ctx.moveTo(50+Math.cos(a0)*r0, Math.sin(a0)*r0);
+          ctx.lineTo(50+Math.cos(a0+0.2)*orbR*0.4, Math.sin(a0+0.2)*orbR*0.4);
+          ctx.lineTo(50+Math.cos(a1)*r1, Math.sin(a1)*r1);
+          ctx.stroke();
+        }
+        ctx.restore();
+      }
       ctx.globalAlpha=1;
-      if(window.MV_LIGHT&&MV_LIGHT.soft) MV_LIGHT.soft(50,0,7+cf*11, cf>0.7?'255,255,255':(isVen?'255,80,110':'196,130,255'), 0.26+cf*0.36);
+      if(window.MV_LIGHT&&MV_LIGHT.soft) MV_LIGHT.soft(50,0,4+orbR*1.1, grow>0.7?'255,255,255':(isVen?'255,80,110':'196,130,255'), 0.2+grow*0.4);
     }
 
   }else if(itemIdx===1){
@@ -3209,11 +3229,13 @@ function drawFX(){
     if(bx<-24||bx>W+24||by<-24||by>H+24)continue;
     const isVenture=s.owner==='venture';
     const charged=s.charged||false;
+    const tier=s.trsTier||(charged?1:0);
+    const sizeMul=s.sizeMul||(tier>=3?1.35:tier>=2?1.12:1);
     const isEnemy=s.owner==='enemy'||s.col==='#ff4400'||s.col==='#ff3355'||s.col==='#ff5533';
     const enhShot=!!s.enhanced&&!isEnemy;
     const core=isEnemy?'#ffe8e0':(enhShot?(isVenture?'#ffe8e0':'#ffe8ff'):(isVenture?'#ffe0e8':'#f0e0ff'));
-    const mid=isEnemy?'#ff3333':(enhShot?(isVenture?'#ff2244':'#c040ff'):(isVenture?'#ff4466':'#bb55ff'));
-    const glow=isEnemy?'#cc1111':(enhShot?(isVenture?'#8a0018':'#4a0080'):(isVenture?'#ff2244':'#7722cc'));
+    const mid=isEnemy?'#ff3333':(enhShot?(isVenture?'#ff2244':'#c040ff'):(tier>=3?'#a8e8ff':(isVenture?'#ff4466':'#bb55ff')));
+    const glow=isEnemy?'#cc1111':(enhShot?(isVenture?'#8a0018':'#4a0080'):(tier>=3?'#40b0ff':(isVenture?'#ff2244':'#7722cc')));
     if(s._fizzle){
       const t=s._fizzle/16;
       const shimmer=0.35+0.65*Math.abs(Math.sin(fr*0.85+(s.born||0)*0.5));
@@ -3237,31 +3259,33 @@ function drawFX(){
     const sp=Math.hypot(s.vx,s.vy)||1;
     const ux=s.vx/sp,uy=s.vy/sp;
     const spdFac=isEnemy?1:Math.min(1,sp/16);
-    const trailLen=(charged?34:20)*Math.max(isEnemy?0.95:0.7,spdFac)*(enhShot?2.15:1);
-    const headLen=(charged?10:6)*Math.max(0.7,spdFac);
+    const trailMul=tier>=3?1.55:tier>=2?1.2:1;
+    const trailLen=(charged?34:20)*Math.max(isEnemy?0.95:0.7,spdFac)*(enhShot?2.15:1)*trailMul*sizeMul;
+    const headLen=(charged?10:6)*Math.max(0.7,spdFac)*sizeMul;
     const pulse=0.72+0.28*Math.sin(fr*0.55+(s.born||0)*0.4);
     const vis=isEnemy?1:Math.max(0.45,spdFac);
+    const lwGlow=(charged?18:9)*sizeMul, lwMid=(charged?8:3.5)*sizeMul, lwCore=(charged?4:1.8)*sizeMul;
     ctx.lineCap='round';
     ctx.globalAlpha=0.28*pulse*vis;
-    ctx.strokeStyle=glow;ctx.lineWidth=charged?18:9;
+    ctx.strokeStyle=glow;ctx.lineWidth=lwGlow;
     ctx.beginPath();ctx.moveTo(bx-ux*trailLen,by-uy*trailLen);ctx.lineTo(bx+ux*headLen,by+uy*headLen);ctx.stroke();
     ctx.globalAlpha=0.62*pulse*vis;
-    ctx.strokeStyle=mid;ctx.lineWidth=charged?8:3.5;
+    ctx.strokeStyle=mid;ctx.lineWidth=lwMid;
     ctx.beginPath();ctx.moveTo(bx-ux*(trailLen*0.72),by-uy*(trailLen*0.72));ctx.lineTo(bx+ux*headLen,by+uy*headLen);ctx.stroke();
     ctx.globalAlpha=0.95*vis;
-    ctx.strokeStyle=core;ctx.lineWidth=charged?4:1.8;
+    ctx.strokeStyle=core;ctx.lineWidth=lwCore;
     ctx.beginPath();ctx.moveTo(bx-ux*(trailLen*0.35),by-uy*(trailLen*0.35));ctx.lineTo(bx+ux*headLen,by+uy*headLen);ctx.stroke();
     ctx.fillStyle='#ffffff';
-    ctx.beginPath();ctx.arc(bx+ux*2,by+uy*2,charged?3.2:1.6,0,Math.PI*2);ctx.fill();
+    ctx.beginPath();ctx.arc(bx+ux*2,by+uy*2,(charged?3.2:1.6)*sizeMul,0,Math.PI*2);ctx.fill();
     if(window.MV_LIGHT&&MV_LIGHT.soft){
-      const lc=isEnemy?'255,54,36':(isVenture?'255,86,108':'186,124,255');
-      MV_LIGHT.soft(bx,by,charged?64:42,lc,charged?0.34:0.24);
-      MV_LIGHT.soft(bx-ux*trailLen*0.4,by-uy*trailLen*0.4,charged?40:26,lc,0.14);
+      const lc=isEnemy?'255,54,36':(tier>=3?'96,200,255':(isVenture?'255,86,108':'186,124,255'));
+      MV_LIGHT.soft(bx,by,(charged?64:42)*sizeMul,lc,charged?0.34:0.24);
+      MV_LIGHT.soft(bx-ux*trailLen*0.4,by-uy*trailLen*0.4,(charged?40:26)*sizeMul,lc,0.14);
     }
     if(charged){
       ctx.globalAlpha=0.35+0.25*Math.sin(fr*0.8);
-      ctx.strokeStyle=enhShot?(isVenture?'#ff88aa':'#e080ff'):(isVenture?'#ff88aa':'#cc88ff');ctx.lineWidth=2;
-      ctx.beginPath();ctx.arc(bx+ux*3,by+uy*3,7+Math.sin(fr*0.35)*2,0,Math.PI*2);ctx.stroke();
+      ctx.strokeStyle=enhShot?(isVenture?'#ff88aa':'#e080ff'):(tier>=3?'#a0e8ff':(isVenture?'#ff88aa':'#cc88ff'));ctx.lineWidth=2;
+      ctx.beginPath();ctx.arc(bx+ux*3,by+uy*3,(7+Math.sin(fr*0.35)*2)*sizeMul,0,Math.PI*2);ctx.stroke();
     }else{
       ctx.globalAlpha=0.45;
       ctx.strokeStyle=mid;ctx.lineWidth=1;
@@ -3270,14 +3294,16 @@ function drawFX(){
       }
     }
     ctx.globalAlpha=1;
-    if(enhShot&&s.tracer&&s.tracer.length>1){
+    // Paulo Dec 8: tier 2+ leave a tracer (tier 3 longer); enhanced keeps its trail too
+    if((enhShot||tier>=2)&&s.tracer&&s.tracer.length>1){
       ctx.lineCap='round';
       const tr=s.tracer;
       for(let i=1;i<tr.length;i++){
         const a=i/(tr.length-1);
-        ctx.globalAlpha=a*0.72;
-        ctx.strokeStyle=i>tr.length-4?(isVenture?'#ffc0c8':'#e8b8ff'):(isVenture?'#c01830':'#7a20d8');
-        ctx.lineWidth=1.1+a*3.4;
+        ctx.globalAlpha=a*(tier>=3?0.85:0.65);
+        ctx.strokeStyle=enhShot?(i>tr.length-4?(isVenture?'#ffc0c8':'#e8b8ff'):(isVenture?'#c01830':'#7a20d8'))
+          :(tier>=3?(i>tr.length-4?'#e8ffff':'#40b0ff'):(i>tr.length-4?'#ffe0ff':'#a060e0'));
+        ctx.lineWidth=(tier>=3?1.4:1.0)+a*(tier>=3?4.2:2.6);
         ctx.beginPath();
         ctx.moveTo(sx(tr[i-1].x),sy(tr[i-1].y));
         ctx.lineTo(sx(tr[i].x),sy(tr[i].y));

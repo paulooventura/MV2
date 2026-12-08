@@ -1062,25 +1062,55 @@ function update(){
   }else if(p._itemSpamT>0) p._itemSpamT--;
 
   // ── TRS laser charge ──────────────────────────────────────────
+  // Paulo Dec 8: charge power follows IHP drain (tiers 1/2/3); pitch rises while holding;
+  // tip orb grows with drain; ≤33% IHP tip-touch drains foes; 0% auto-fires then 5s full regen.
   if(ITEM===0&&_itemUnlocked(0)){
     const _enhTrs=typeof _itemEnhanced!=='undefined'&&!!_itemEnhanced[0];
     const _cMax=_enhTrs?22:40;
     const _cReady=_enhTrs?10:18;
-    if(_runQuiet&&!_tapNow&&p.laserCharging){p.laserCharging=false;p.laserCharge=0;}
-    else if(_itemHeld&&!p.laserCharging&&p.laserCd===0&&(p.itemStamina||0)>0){p.laserCharging=true;p.laserCharge=0;}
+    if(_runQuiet&&!_tapNow&&p.laserCharging){p.laserCharging=false;p.laserCharge=0;try{if(typeof _trsChargeHum==='function')_trsChargeHum(0);}catch(e){}}
+    else if(_itemHeld&&!p.laserCharging&&p.laserCd===0&&(p.itemStamina||0)>0&&!(p._trsEmptyRegen>0&&(p.itemStamina||0)<100)){p.laserCharging=true;p.laserCharge=0;}
     if(p.laserCharging&&_itemHeld){
       p.laserCharge=Math.min(p.laserCharge+(_enhTrs?1.9:1),_cMax);
-      if(p.laserCharge>4&&fr%6===0)sfx('laser_charge',p.laserCharge/_cMax);
+      const _drainK=typeof trsChargeDrainK==='function'?trsChargeDrainK(p):Math.max(0,1-(p.itemStamina||0)/100);
+      const _cf=Math.max(p.laserCharge/_cMax,_drainK);
+      if(p.laserCharge>4&&fr%5===0)sfx('laser_charge',_cf);
+      try{if(typeof _trsChargeHum==='function')_trsChargeHum(_cf);}catch(e){}
       // hold drain every frame while charging (skip the press frame — already paid the tap)
       if(!_ihpDrained&&(p.itemStamina||0)>0){
         if(p.laserCharge>_cReady) p.itemStamina=Math.max(0,(p.itemStamina||0)-5/_fps);
         else p.itemStamina=Math.max(0,(p.itemStamina||0)-_ihpHold[0]);
       }
+      // tip orb contact drain while IHP ≤ 33% (tier 3 band)
+      if(p.laserCharge>_cReady&&(p.itemStamina||0)<=33&&typeof connectorTipWorld==='function'){
+        const tip=connectorTipWorld(0), orbR=4+18*_drainK;
+        for(const e of ENEMS){
+          if(!e||(typeof _enemyCombatActive==='function'?(!_enemyCombatActive(e)):(!e.alive))) continue;
+          const hb=typeof _enemyItemHB==='function'?_enemyItemHB(e):e;
+          if(!hb) continue;
+          const nx=Math.max(hb.x,Math.min(tip.x,hb.x+hb.w)), ny=Math.max(hb.y,Math.min(tip.y,hb.y+hb.h));
+          if(Math.hypot(tip.x-nx,tip.y-ny)>orbR) continue;
+          // slow energy drain while the charged orb kisses them (~8 HP/s) — soft, no hit SFX spam
+          const dmg=8/_fps;
+          e.hp=Math.max(0,(e.hp||0)-dmg);
+          if(e.hp<=0&&e.alive!==false){ try{ if(typeof _damageEnemy==='function'){ window._shotHitNow={charged:true,trsTier:3}; _damageEnemy(e,0.01,tip.x,tip.y); window._shotHitNow=null; } else { e.alive=false; } }catch(er){ e.alive=false; } }
+          e.hitF=Math.max(e.hitF||0,2);
+          if(fr%8===0){ try{ PFXS.push({x:tip.x+(Math.random()-0.5)*10,y:tip.y+(Math.random()-0.5)*10,vx:(Math.random()-0.5)*1.2,vy:-0.6-Math.random(),life:14,maxLife:14,r:1.4,col:'#c8f0ff'}); }catch(er){} }
+        }
+      }
+      // empty IHP while still holding a ready charge → auto-launch tier 3, then 5s to refill
+      if(p.laserCharge>_cReady&&(p.itemStamina||0)<=0){
+        fireItem(true);
+        p.laserCharging=false; p.laserCharge=0; p.laserCd=0;
+        p._trsEmptyRegen=5*_fps; p.itemStamina=0;
+        try{if(typeof _trsChargeHum==='function')_trsChargeHum(0);}catch(e){}
+      }
     }
     if(!_itemHeld&&p.laserCharging){
       const charged=p.laserCharge>_cReady; fireItem(charged);
-      if(charged) p.itemStamina=Math.max(0,(p.itemStamina||0)-10);
+      // release after charged: no extra −10% lump — IHP already drained while holding
       p.laserCharging=false;p.laserCharge=0;p.laserCd=0;
+      try{if(typeof _trsChargeHum==='function')_trsChargeHum(0);}catch(e){}
     }
     if(p.laserCd>0)p.laserCd--;
   }else if(ITEM===1&&_itemUnlocked(1)){
@@ -1095,14 +1125,26 @@ function update(){
     }
     p.laserCharging=false;p.laserCharge=0;
   }
-  else{p.laserCharging=false;p.laserCharge=0;}
+  else{if(p.laserCharging){try{if(typeof _trsChargeHum==='function')_trsChargeHum(0);}catch(e){}} p.laserCharging=false;p.laserCharge=0;}
 
   // ── XLR / MEG hold (continuous IHP only — no lump spend) ──────
   const _enhXlr=typeof _itemEnhanced!=='undefined'&&!!_itemEnhanced[2];
   const _enhMag=typeof _itemEnhanced!=='undefined'&&!!_itemEnhanced[3];
   if(!_fireHeld&&ITEM>=0&&ITEM<=3){
-    const rate=_ihpRegen[ITEM];
-    if(rate&&(p.itemStamina||0)<100) p.itemStamina=Math.min(100,(p.itemStamina||0)+rate*_treeBoost);
+    // Paulo Dec 8: after TRS auto-fires at 0% IHP, refill 0→100 over 5s (not the usual 0.5s)
+    if(ITEM===0&&(p._trsEmptyRegen||0)>0){
+      p.itemStamina=Math.min(100,(p.itemStamina||0)+100/(5*_fps)*_treeBoost);
+      p._trsEmptyRegen=Math.max(0,(p._trsEmptyRegen||0)-1);
+      if((p.itemStamina||0)>=100) p._trsEmptyRegen=0;
+    }else{
+      const rate=_ihpRegen[ITEM];
+      if(rate&&(p.itemStamina||0)<100) p.itemStamina=Math.min(100,(p.itemStamina||0)+rate*_treeBoost);
+    }
+  }else if(_fireHeld&&ITEM===0&&(p._trsEmptyRegen||0)>0&&!(p.laserCharging)){
+    // still recovering after empty auto-fire — keep the slow fill even if they hold again early
+    p.itemStamina=Math.min(100,(p.itemStamina||0)+100/(5*_fps)*_treeBoost);
+    p._trsEmptyRegen=Math.max(0,(p._trsEmptyRegen||0)-1);
+    if((p.itemStamina||0)>=100) p._trsEmptyRegen=0;
   }
   if(ITEM===2&&_itemUnlocked(2)){
     const wasOn=p.xlrOn; p.xlrOn=_fireHeld&&(p.itemStamina||0)>0; p.magOn=false;
