@@ -289,8 +289,10 @@
     const gap=16;
     const full=Math.max(280, x1-x0);
     const mSel=_heroChoice==='mind';
+    // Leave a band for the brother-specs panel under the cards (Paulo Dec 8: bring it back).
+    const specsH=Math.min(210, Math.max(140, Math.floor((bottom-top)*0.34)));
     const leadW=Math.round(full*0.62), sideW=full-leadW-gap;
-    const h=Math.max(220, bottom-top- (showSwitches?52:0));
+    const h=Math.max(160, bottom-top-specsH-(showSwitches?52:0));
     const leadKey=mSel?'mind':'venture', sideKey=mSel?'venture':'mind';
     const leadBox={x:mSel?x0:x0+sideW+gap, y:top, w:leadW, h};
     const sideBox={x:mSel?x0+leadW+gap:x0, y:top+10, w:sideW, h:h-10};
@@ -298,9 +300,10 @@
     heroRects.push(Object.assign({k:sideKey}, heroCard(sideKey, sideBox.x+sideBox.w/2, false, 0.2, sideBox, true)));
     heroRects.push(Object.assign({k:leadKey}, heroCard(leadKey, leadBox.x+leadBox.w/2, true, 1, leadBox, true)));
     drawTextC('CHOOSE YOUR LEAD', W/2, top+4, '#f2ffe8', 2);
+    qualitiesCompact(x0, x1, top+h+6, specsH-8);
     if(showSwitches){
       sibRects=[];
-      const y=top+h+8;
+      const y=Math.min(yHint-44, top+h+specsH);
       phonePills('BROTHER',BROTHER_OPTS,brotherChoice(),x0,y,full,1,selRow===1);
     }
     hints();
@@ -327,22 +330,23 @@
       ['WEIGHT', wM, wV],
     ];
   }
-  function qualities(x0,x1){
-    const pw=Math.min(440,Math.round(x1-x0)); if(pw<240) return;
+  function qualities(x0,x1,py0,ph0){
+    const pw=Math.min(440,Math.round(x1-x0)); if(pw<200) return;
     if(!QROWS){ QROWS=qualityRows(); for(const r of QROWS) QLAB=Math.max(QLAB,textW(r[0],2)); }
     const key=_heroChoice==='venture'?'venture':'mind', other=key==='mind'?'venture':'mind', H0=HERO[key], H1=HERO[other];
-    const px=Math.round((x0+x1)/2-pw/2), py=214, ph=406;
+    const px=Math.round((x0+x1)/2-pw/2), py=py0!=null?py0:214, ph=ph0!=null?ph0:406;
     const since=fr-(anim.swF||0);
     if(typeof uiPanel==='function') uiPanel(px,py,pw,ph,{r:12,flat:true,accent:H0.col,alpha:0.82});
     const pz=1+0.06*Math.sin(fr*0.1)+anim.punch*0.25;
     ctx.save(); ctx.translate(px+pw/2,py-14); ctx.scale(pz,pz); uiLogo('&',0,-22,44,{col:'#b8f5a0',sweep:180}); ctx.restore();
     drawText(H0.name,px+16,py+22,H0.col,2);
     const lg=textW(H1.name,1); ctx.fillStyle=H1.col; ctx.fillRect(px+pw-16-lg-10,py+22,3,14); drawText(H1.name,px+pw-16-lg,py+25,H1.col,1);
-    const lx=px+16, bx=lx+QLAB+12, bw=px+pw-16-bx, ry0=py+58, rowH=Math.floor((ph-58-14)/QROWS.length);
+    const lx=px+16, bx=lx+QLAB+12, bw=Math.max(40,px+pw-16-bx), ry0=py+58, rowH=Math.max(16,Math.floor((ph-58-14)/QROWS.length));
     for(let i=0;i<QROWS.length;i++){
       const [lab,mv,vv]=QROWS[i], mx=Math.max(mv,vv), me=(key==='mind'?mv:vv)/mx, ot=(key==='mind'?vv:mv)/mx;
       if(since>i*3) qBar[i]=(qBar[i]||0)+(me-(qBar[i]||0))*0.16;
       const f=qBar[i]||0, ry=ry0+i*rowH, best=me>=0.999, fw=Math.round((bw-2)*f);
+      if(ry+14>py+ph-4) break;
       drawText(lab,lx,ry,best?'#ffffff':'#b7c8b4',2);
       ctx.fillStyle='rgba(2,8,4,0.85)'; ctx.fillRect(bx,ry+2,bw,12);
       ctx.strokeStyle='rgba(120,150,130,0.45)'; ctx.lineWidth=1; ctx.strokeRect(bx+0.5,ry+2.5,bw-1,11);
@@ -352,14 +356,21 @@
       ctx.save(); ctx.globalAlpha=0.9; ctx.fillStyle=H1.col; ctx.fillRect(bx+1+Math.round((bw-2)*ot)-2,ry-1,3,18); ctx.restore();
     }
   }
+  // Narrow / one-col: same bars, packed under the hero cards.
+  function qualitiesCompact(x0,x1,py,ph){
+    qualities(x0, x1, py, Math.max(120, ph||180));
+  }
   function drawHeroes(){
     const mSel=_heroChoice==='mind';
     syncCoopHero();                                      // P2 is always the brother P1 did NOT pick
     if(anim.last!==_heroChoice){ anim.punch=1; anim.last=_heroChoice; anim.swF=fr; eyeT=1; eyeKey=_heroChoice; for(let i=0;i<24;i++) spark((mSel?W*0.3:W*0.7)+(Math.random()-0.5)*260, H*0.55+(Math.random()-0.5)*260, HERO[_heroChoice].col); }
     eyeT*=0.9;
     anim.mind=ease(anim.mind,mSel?1:0,0.18); anim.venture=ease(anim.venture,mSel?0:1,0.18); anim.punch*=0.86;
-    const one=window.uiLayout&&uiLayout().oneCol;
-    if(one){ drawPhoneHeroes(); sparkTick(); return; }
+    // Tablet profile (short side < 900) was forcing oneCol and hiding the specs panel Paulo liked.
+    // Use the side-by-side qualities layout whenever the canvas is wide enough.
+    const L=window.uiLayout&&uiLayout();
+    const narrow=!!(L&&L.phone)||W<880;
+    if(narrow){ drawPhoneHeroes(); sparkTick(); return; }
     const sib=!!(window.MV_SIBLING&&MV_SIBLING.on);
     const coopSub='P1 — '+HERO[_heroChoice].name+'   ·   P2 — '+HERO[_heroChoice==='mind'?'venture':'mind'].name;
     title('CHOOSE YOUR LEAD', ((window.MV_NET&&MV_NET.isActive())||_playModeIdx===3)?'ONLINE: SEATS 1–2 ARE MIND & VENTURE · SEATS 3–5 PICK CRAYON, NAME & HAT':_playerCount===2?coopSub:(sib?'YOUR BROTHER RIDES WITH YOU':'YOUR BROTHER WAITS AT HOME'));
