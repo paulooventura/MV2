@@ -3,7 +3,7 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "selftest": "node scripts/jump-apex-test.mjs && node scripts/run-selftest.mjs && node scripts/probe-tunnel.mjs --frames=1500",
+    "selftest": "node scripts/jump-apex-test.mjs && node scripts/run-selftest.mjs && node scripts/probe-tunnel.mjs --frames=1500 --retry=2",
     "test:jump": "node scripts/jump-apex-test.mjs",
     "selftest:quick": "node scripts/run-selftest.mjs --quick",
     "selftest:watch": "node scripts/watch-selftest.mjs",

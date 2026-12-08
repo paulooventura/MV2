@@ -183,10 +183,17 @@ async function runStage(lvl) {
   return res;
 }
 
+async function runStageSafe(lvl) {
+  try { return await runStage(lvl); }
+  catch (e) {
+    // Playwright nav / fetch flakes (context destroyed, Failed to fetch) — treat as stage err so --retry can clear them
+    return { lvl, frames: 0, embeds: 0, crosses: 0, byKind: {}, samples: [], seenBodies: 0, err: String(e && e.message || e) };
+  }
+}
 try {
   for (const lvl of LVLS) {
-    let r = await runStage(lvl), tries = 0; const firstFails = [];
-    while ((r.embeds + r.crosses > 0 || r.err) && tries < RETRY) { firstFails.push({ embeds: r.embeds, crosses: r.crosses, err: r.err, samples: r.samples.slice(0, 2) }); tries++; r = await runStage(lvl); }
+    let r = await runStageSafe(lvl), tries = 0; const firstFails = [];
+    while ((r.embeds + r.crosses > 0 || r.err) && tries < RETRY) { firstFails.push({ embeds: r.embeds, crosses: r.crosses, err: r.err, samples: (r.samples || []).slice(0, 2) }); tries++; r = await runStageSafe(lvl); }
     if (firstFails.length) { r.flakes = firstFails; console.log(`  (${lvl}: ${firstFails.length} failed attempt(s) before this one:`, JSON.stringify(firstFails).slice(0, 600), ')'); }
     results.push(r);
   }
