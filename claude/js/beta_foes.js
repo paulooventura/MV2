@@ -987,7 +987,8 @@
   function quickSlash(){
     const up=nextUp; nextUp=!nextUp;
     const from=up?Math.max(0.55,Math.min(1.3,armE)):-1.15, to=up?-1.15:1.05;
-    swing={from,to,t:0,dur:5,up,hit:false}; comboT=0; slashCd=3; queued=false;
+    // Paulo Dec 8: slashCd 1 — spam the item button as fast as you can press it
+    swing={from,to,t:0,dur:4,up,hit:false}; comboT=0; slashCd=1; queued=false;
     try{ if(window.MV_KNIFE_SFX) MV_KNIFE_SFX.swing(false); else S('punch_whiff',1.2); }catch(er){}
     for(const r of (B.ropes||[]).slice()){ if(r.kind==='mind'&&r.e&&B.releaseRopeOf){ B.releaseRopeOf(r.e); burst(p.x+SW/2,p.y+FEET_OFF-60,8,['#e8d0a0','#a08060'],3); } }
   }
@@ -1177,23 +1178,27 @@
     poseOn=ITEM===4&&!(p.hook&&p.hook.st!=='idle');
     if(slashCd>0) slashCd--; if(big){ big.drawn=false; if(++big.t>22) big=null; }
     const btn=ITEM===4&&typeof _bindDown==='function'&&_bindDown('swap')&&!(typeof _runItemQuiet==='function'&&_runItemQuiet(p));   // (not while sprinting)
-    // T464: "spam slash as fast as we can press the button" — a press during the short cooldown
-    // is kept and slashes the moment it ends (it used to be dropped)
-    if(btn&&!wasBtn&&slashCd>0&&holdT===0) queued=true;
-    if(queued&&slashCd<=0&&!btn){ queued=false; quickSlash(); }
-    if(btn&&slashCd<=0){
+    const press=btn&&!wasBtn, release=!btn&&wasBtn;
+    // Paulo Dec 8: each press swings immediately (spam = swing rate). Hold past CHARGE = load; release fires the wide slash.
+    if(press&&!charged){
+      if(slashCd<=0) quickSlash();
+      else queued=true;
+    }
+    if(queued&&slashCd<=0&&!charged){ queued=false; quickSlash(); }
+    if(btn){
       if(holdT<MAXH) holdT++;
       const P=p._armPose, kx=P?P.tipX:p.x+SW/2, ky=P?P.tipY:p.y+FEET_OFF-60, hc=heatOf(holdT);
       if(holdT===CHARGE){ charged=true; S('chargeReady',0.9); burst(kx,ky,8,['#ffe8b0','#ff9050'],2); }
       else if(holdT===MID){ S('chargeReady',1.1); burst(kx,ky,12,['#ffd080','#ff7030'],3); }
       else if(holdT===MAXH){ S('chargeReady',1.45); S('chargeReady',0.7); B.shake=Math.max(B.shake||0,7); burst(kx,ky,26,['#fffbe0','#ffe060','#ffb030'],5); }
-      // T464 (Paulo, Nov 11): "when we're loading the kiritsuke's power there's this beating sound,
-      // let's eliminate that" — the blade's repeating tick while it heats is gone (the chimes stay)
-      if(holdT>CHARGE&&Math.random()<0.15+0.6*hc) burst(kx+(Math.random()-0.5)*30,ky+(Math.random()-0.5)*16,1,[rgba(heatRGB(hc),1)],1+2*hc);   // sparks off the edge
+      if(holdT>CHARGE&&Math.random()<0.15+0.6*hc) burst(kx+(Math.random()-0.5)*30,ky+(Math.random()-0.5)*16,1,[rgba(heatRGB(hc),1)],1+2*hc);
       if(holdT>12) pull(holdT);
     }
-    if(!btn&&wasBtn&&holdT>0){ if(charged) bigSlash(aimE(),holdT); else quickSlash(); holdT=0; charged=false; }
-    if(ITEM!==4){ holdT=0; charged=false; swing=null; comboT=0; nextUp=true; motes=[]; }
+    if(release){
+      if(charged) bigSlash(aimE(),holdT);
+      holdT=0; charged=false; queued=false;
+    }
+    if(ITEM!==4){ holdT=0; charged=false; swing=null; comboT=0; nextUp=true; motes=[]; queued=false; }
     wasBtn=btn;
     // ── the pose ──
     if(big&&big.t<=6){ const u=Math.min(1,big.t/5); armE=knE=big.aE-BACK+SWEEP*(1-(1-u)*(1-u)); return; }

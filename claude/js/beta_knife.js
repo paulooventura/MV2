@@ -308,6 +308,9 @@
     burst(b.x,b.y,16,['#ff6070','#ffffff','#ffd0d0'],4);
   }
   function knock(b,vx,vy,col){ b.vx=vx; b.vy=vy; b.life=120; b.col=col||'#ffe39a'; free.push(b); burst(b.x,b.y,6,['#ffffff',b.col],3); }
+  // Paulo Dec 8: loaded slash sends shots far; tap-swing is gentler and scales with MIND's momentum.
+  function momFactor(){ return Math.min(1.35, Math.hypot(p.vx||0, p.vy||0)/5.2); }
+  function deflectSp(loaded, heat){ return loaded?(12+14*(heat||0)):(4.2+5.8*momFactor()); }
   // the blade this frame: hand + 54 px along the knife's angle
   function blade(){
     const pose=B.knifePose&&B.knifePose(), P=p._armPose;
@@ -319,42 +322,43 @@
     const bl=blade(), big=B.knifeBig&&B.knifeBig();
     const P=p._armPose, aim={x:p.aimDX||dirOf(), y:p.aimDY||0};
     const btn=typeof _bindDown==='function'&&_bindDown('swap');
+    const swinging=!!(B.knifeSwinging&&B.knifeSwinging())||(bl&&knPrev!=null&&Math.abs(wrap(bl.kn-knPrev))>0.06);
     for(let i=e.bolts.length-1;i>=0;i--){
       const b=e.bolts[i];
-      // the knife's swing: any blade position between last frame and this one
-      if(bl&&knPrev&&Math.abs(wrap(bl.kn-knPrev))>0.1){
-        const om=wrap(bl.kn-knPrev); let hit=false, aw=0;
-        for(let s=0;s<=3&&!hit;s++){ aw=toW(knPrev+om*s/3); if(segDist(b.x,b.y,bl.hx,bl.hy,bl.hx+Math.cos(aw)*60,bl.hy+Math.sin(aw)*60)<20) hit=true; }
-        if(hit){ const sg=(om>0?1:-1)*dirOf(), sp=11; e.bolts.splice(i,1); knock(b,-Math.sin(aw)*sg*sp+Math.cos(aw)*3,Math.cos(aw)*sg*sp+Math.sin(aw)*3); clang(0.9); continue; }
+      // spam swing or any blade sweep: knock the bolt back (force from momentum when not loaded)
+      if(bl&&swinging){
+        const om=knPrev!=null?wrap(bl.kn-knPrev):0.2; let hit=false, aw=toW(bl.kn);
+        for(let s=0;s<=4&&!hit;s++){ aw=toW((knPrev!=null?knPrev:bl.kn)+om*s/4); if(segDist(b.x,b.y,bl.hx,bl.hy,bl.hx+Math.cos(aw)*66,bl.hy+Math.sin(aw)*66)<22) hit=true; }
+        if(hit){ const sg=(om>=0?1:-1)*dirOf(), sp=deflectSp(false,0); e.bolts.splice(i,1);
+          b.dmg=BOLT_DMG; knock(b,-Math.sin(aw)*sg*sp+Math.cos(aw)*2.2,Math.cos(aw)*sg*sp+Math.sin(aw)*2.2); clang(0.9); continue; }
       }
-      // a loaded slash: everything in its crescent goes flying along it
-      if(big&&big.t<=8){ const ux=Math.cos(big.ang), uy=Math.sin(big.ang), dx=b.x-big.x, dy=b.y-big.y, al=dx*ux+dy*uy, ac2=-dx*uy+dy*ux;
-        if(al>-30&&al<big.R&&Math.abs(ac2)<big.H){ const sp=13+12*(big.heat||0); e.bolts.splice(i,1); knock(b,ux*sp-uy*ac2*0.03,uy*sp+ux*ac2*0.03,'#fff4c0'); continue; } }
+      // loaded slash: everything in its crescent goes flying along it (stronger)
+      if(big&&big.t<=10){ const ux=Math.cos(big.ang), uy=Math.sin(big.ang), dx=b.x-big.x, dy=b.y-big.y, al=dx*ux+dy*uy, ac2=-dx*uy+dy*ux;
+        if(al>-30&&al<big.R&&Math.abs(ac2)<big.H){ const sp=deflectSp(true,big.heat||0); e.bolts.splice(i,1);
+          b.dmg=BOLT_DMG; knock(b,ux*sp-uy*ac2*0.03,uy*sp+ux*ac2*0.03,'#fff4c0'); continue; } }
       if(!P||!btn) continue;
       const tx=P.tipX, ty=P.tipY, dx=b.x-tx, dy=b.y-ty, d=Math.hypot(dx,dy)||1;
-      // XLR: the blast blows them off along the aim
-      if(ITEM===2&&d<230&&(dx*aim.x+dy*aim.y)/d>0.6){ e.bolts.splice(i,1); knock(b,aim.x*10+dx/d*2,aim.y*10+dy/d*2,'#c8e8ff'); continue; }
-      // MAG: pulled in to the poles
-      if(ITEM===3&&d<260){ e.bolts.splice(i,1); b.mag=true; knock(b,-dx/d*6,-dy/d*6,'#ffb0c0'); continue; }
+      if(ITEM===2&&d<230&&(dx*aim.x+dy*aim.y)/d>0.6){ e.bolts.splice(i,1); b.dmg=BOLT_DMG; knock(b,aim.x*10+dx/d*2,aim.y*10+dy/d*2,'#c8e8ff'); continue; }
+      if(ITEM===3&&d<260){ e.bolts.splice(i,1); b.mag=true; b.dmg=BOLT_DMG; knock(b,-dx/d*6,-dy/d*6,'#ffb0c0'); continue; }
     }
   }
-  // T464 (Paulo, Nov 11): "with the kiritsuke knife, we should be able to deflect foes' projectiles."
-  // Any foe shot (ESHOTS) the swinging blade or a loaded slash meets is knocked back: it leaves the
-  // foes' list (it can't hurt MIND any more) and flies as a free bolt that hurts foes it hits.
+  // T464 + Paulo Dec 8: swinging OR loaded slash deflects foe shots; bounce force = loaded strong / tap+momentum weaker.
   function deflectShots(){
     if(typeof ESHOTS==='undefined'||!ESHOTS.length||ITEM!==4) return;
     const bl=blade(), big=B.knifeBig&&B.knifeBig();
-    const om=bl&&knPrev!=null?wrap(bl.kn-knPrev):0, swinging=bl&&Math.abs(om)>0.1;
-    if(!swinging&&!(big&&big.t<=8)) return;
+    const om=bl&&knPrev!=null?wrap(bl.kn-knPrev):0;
+    const swinging=!!(B.knifeSwinging&&B.knifeSwinging())||(bl&&Math.abs(om)>0.06);
+    if(!swinging&&!(big&&big.t<=10)) return;
     for(let i=ESHOTS.length-1;i>=0;i--){
       const s=ESHOTS[i]; if(!s||s.owner==='player'||s.settled) continue;
-      let hit=false, vx=0, vy=0;
-      if(swinging){ for(let k=0;k<=3&&!hit;k++){ const aw=toW(knPrev+om*k/3); if(segDist(s.x,s.y,bl.hx,bl.hy,bl.hx+Math.cos(aw)*64,bl.hy+Math.sin(aw)*64)<22){ hit=true; const sg=(om>0?1:-1)*dirOf(); vx=-Math.sin(aw)*sg*11+Math.cos(aw)*3; vy=Math.cos(aw)*sg*11+Math.sin(aw)*3; } } }
-      if(!hit&&big&&big.t<=8){ const ux=Math.cos(big.ang), uy=Math.sin(big.ang), dx=s.x-big.x, dy=s.y-big.y, al=dx*ux+dy*uy, ac2=-dx*uy+dy*ux;
-        if(al>-30&&al<big.R&&Math.abs(ac2)<big.H){ hit=true; vx=ux*14; vy=uy*14; } }
+      let hit=false, vx=0, vy=0, loaded=false;
+      if(swinging&&bl){ for(let k=0;k<=4&&!hit;k++){ const aw=toW((knPrev!=null?knPrev:bl.kn)+om*k/4); if(segDist(s.x,s.y,bl.hx,bl.hy,bl.hx+Math.cos(aw)*68,bl.hy+Math.sin(aw)*68)<24){ hit=true; const sg=(om>=0?1:-1)*dirOf(), sp=deflectSp(false,0); vx=-Math.sin(aw)*sg*sp+Math.cos(aw)*2.2; vy=Math.cos(aw)*sg*sp+Math.sin(aw)*2.2; } } }
+      if(!hit&&big&&big.t<=10){ const ux=Math.cos(big.ang), uy=Math.sin(big.ang), dx=s.x-big.x, dy=s.y-big.y, al=dx*ux+dy*uy, ac2=-dx*uy+dy*ux;
+        if(al>-30&&al<big.R&&Math.abs(ac2)<big.H){ hit=true; loaded=true; const sp=deflectSp(true,big.heat||0); vx=ux*sp; vy=uy*sp; } }
       if(!hit) continue;
+      const dmg=s.dmg||s.damage||s.power||14;
       ESHOTS.splice(i,1);
-      knock({x:s.x,y:s.y},vx,vy,'#ffe39a'); clang(0.8);
+      knock({x:s.x,y:s.y,dmg},vx,vy,loaded?'#fff4c0':'#ffe39a'); clang(0.8);
       B.deflected=(B.deflected|0)+1;
     }
   }
@@ -374,9 +378,11 @@
       if(b.life<=0||solid(b.x,b.y)){ burst(b.x,b.y,5,[b.col||'#ffe39a','#ffffff'],2); free.splice(i,1); continue; }
       // a knocked-back shot hurts the foe it meets (T464)
       { let f=null; for(const e of (typeof ENEMS!=='undefined'?ENEMS:[])){ if(!e||!e.alive||e._boss||e._betaHeld) continue; if(b.x>e.x&&b.x<e.x+e.w&&b.y>e.y&&b.y<e.y+e.h){ f=e; break; } }
-        if(f){ try{ if(typeof _damageEnemy==='function') _damageEnemy(f,14,b.x,b.y); }catch(er){} burst(b.x,b.y,10,['#ffffff','#ffd060'],3); free.splice(i,1); continue; } }
+        if(f){ const dmg=Math.round((b.dmg!=null?b.dmg:14)); try{ if(typeof _damageEnemy==='function') _damageEnemy(f,dmg,b.x,b.y); }catch(er){} burst(b.x,b.y,10,['#ffffff','#ffd060'],3); free.splice(i,1); continue; } }
+      // Paulo Dec 8: reflected projectile that reaches the boss deals 50% of what it would deal to us
       if(bs&&bs.alive&&Math.hypot(b.x-(bs.x+bs.w/2),b.y-(bs.y+bs.h/2))<62){
-        bs.hp=Math.max(1,bs.hp-Math.round(BOLT_DMG/2)); bs.hitF=6; B.shake=Math.max(B.shake||0,4);   // (build 407) half of what it does to MIND
+        const half=Math.max(1,Math.round((b.dmg!=null?b.dmg:BOLT_DMG)*0.5));
+        bs.hp=Math.max(1,bs.hp-half); bs.hitF=6; B.shake=Math.max(B.shake||0,4);
         burst(b.x,b.y,12,['#ffffff','#ffd060','#ff6060'],4); S('omniblock_chip',1.2); free.splice(i,1); }
     }
   }
