@@ -28,7 +28,8 @@
 // ── UI state ──────────────────────────────────────────────────
 // T731: start in 'boot' (solid black) so nothing paints before MMR splash
 // (beta_splash.js flips to 'splash' once it loads; title never flashes first).
-let _gameState='boot';
+// Selftest / CI / ?lvl= / lab skip splash — never park on boot (classic harness has no beta_splash).
+let _gameState=(typeof location!=='undefined'&&(/[?&](lvl=|selftest|ci=)/.test(location.search||'')||window.MV_BETA_LAB))?'title':'boot';
 let _paused=false;
 let _pauseIdx=0, _pauseIdx2=0, _optFromPause=false, _optBackFr=-99, _optRow2=0, _optFollow=0;
 // Title Esc → SHUT DOWN? (Build 428). _quitIdx 0=NO · 1=YES. Off screen is the CRT fade if the host won't close.
