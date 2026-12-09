@@ -171,7 +171,8 @@
       if(busy||!live()||typeof p==='undefined'||!p||!isFinite(p.x)||!isFinite(p.y)) return prev.apply(this,arguments);
       const H0=typeof FEET_OFF!=='undefined'?FEET_OFF:88, Wd=typeof SW!=='undefined'?SW:64;
       if(!p.og) floorShadow(p.x+Wd/2,p.y+H0,Wd*0.8,false);
-      return drawLit(prev,this,arguments,p,{x:p.x,y:p.y-8,w:Wd,h:H0+8},{x:240,t:220,b:70},{x:p.x+Wd/2,y:p.y+H0},p._aiCompanion?0.8:0.6);
+      // T725: tighter lit pad (was 240/220) — still covers arms/hat, far less scratch fill
+      return drawLit(prev,this,arguments,p,{x:p.x,y:p.y-8,w:Wd,h:H0+8},{x:140,t:130,b:50},{x:p.x+Wd/2,y:p.y+H0},p._aiCompanion?0.8:0.6);
     };
     w._mvDepth=true; return w;
   }

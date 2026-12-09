@@ -214,13 +214,21 @@
     for(let i=0;i<extra.length;i++) frame.push(extra[i]);
     for(const s of srcs) if(s.lm>=40) frame.push({x:s.x,y:s.y,f:s.I,R:s.R,bit:1,warm:s.kind==='fire'||s.kind==='lamp'||s.kind==='candle'?1:0});
     L.frame=frame;
-    if(!off||off.width!==W||off.height!==H){ off=document.createElement('canvas'); off.width=W; off.height=H; octx=off.getContext('2d'); }
+    // T725 (Paulo, Dec 8): darkness mask at half-res. Soft lighting wants blur anyway —
+    // 4× fewer pixels, then one smooth upsample. Same juice, far less fill.
+    const LR=2, LW=Math.max(1,(W/LR)|0), LH=Math.max(1,(H/LR)|0);
+    if(!off||off.width!==LW||off.height!==LH){
+      off=document.createElement('canvas'); off.width=LW; off.height=LH;
+      octx=off.getContext('2d'); octx.imageSmoothingEnabled=true;
+    }
     const g=octx;
     const dusk=room>0.25?0.30*smooth((room-0.25)/0.75):0;
     const amb=Math.max(1-room, dusk)*(1-hi*0.62);
     // Indoors: a shut room at night is near black; by day the walls still bounce some light in.
     const ambIn=Math.max(1-room, 0.82-0.42*day)*(1-hi*0.4);
-    g.globalCompositeOperation='source-over'; g.clearRect(0,0,W,H);
+    g.setTransform(1,0,0,1,0,0);
+    g.globalCompositeOperation='source-over'; g.clearRect(0,0,LW,LH);
+    g.setTransform(LW/W,0,0,LH/H,0,0);               // paint in screen space; buffer is half
     g.fillStyle='rgba(0,0,0,'+amb.toFixed(3)+')'; g.fillRect(0,0,W,H);
     if(indoor.length){
       g.fillStyle='rgba(0,0,0,'+ambIn.toFixed(3)+')';
@@ -229,10 +237,11 @@
     L.indoor=indoor;
     g.globalCompositeOperation='destination-out';
     // inverse-square carve: 1/(1+(d/d0)^2), d0 = R/6, faded to zero at R
+    // (T725: 4 stops — half-res already softens; fewer GPU gradient stops)
     function phys(x,y,R,I){
       if(R<4||I<0.02) return;
       const gr=g.createRadialGradient(x,y,0,x,y,R);
-      for(const t of [0,0.08,0.17,0.3,0.5,0.75,1]){
+      for(const t of [0,0.2,0.5,1]){
         const d=t*6, e=1/(1+d*d)*(1-t*t);
         gr.addColorStop(t,'rgba(0,0,0,'+Math.min(0.97,I*e*1.15).toFixed(3)+')');
       }
@@ -267,9 +276,8 @@
       if(R<6||hot<0.03) return;
       const gr=g.createRadialGradient(x,y,Math.max(2,R*0.06),x,y,R);
       gr.addColorStop(0,'rgba(0,0,0,'+(hot*0.92).toFixed(3)+')');
-      gr.addColorStop(0.2,'rgba(0,0,0,'+(hot*0.62).toFixed(3)+')');
-      gr.addColorStop(0.48,'rgba(0,0,0,'+(hot*0.28).toFixed(3)+')');
-      gr.addColorStop(0.82,'rgba(0,0,0,0)');
+      gr.addColorStop(0.45,'rgba(0,0,0,'+(hot*0.28).toFixed(3)+')');
+      gr.addColorStop(1,'rgba(0,0,0,0)');
       g.fillStyle=gr; g.fillRect(x-R,y-R,R*2,R*2);
     }
     const goreNow=(window.MV_CONSOLE&&MV_CONSOLE.mode==='gore')||(window.MV_LIFT&&(MV_LIFT.pull||0)<-0.2);
@@ -350,6 +358,7 @@
     ctx.setTransform(1,0,0,1,0,0);
     ctx.globalAlpha=1;
     ctx.globalCompositeOperation='source-over';
+    ctx.imageSmoothingEnabled=true;                     // soft upsample of the half-res mask
     ctx.drawImage(off,0,0,W,H);
     ctx.restore();
     if(room>0.62){
@@ -541,6 +550,7 @@
     for(let i=0;i<sky.length;i++) glow.push(sky[i]);
     return glow;
   }
+  let keyOff=null, keyCtx=null;
   function keyShade(strength, lx, ly, warm){
     const k=Math.max(0, Math.min(1, strength));
     if(k<0.04) return;
@@ -548,15 +558,26 @@
     const near=warm?[255,248,236]:[230,238,250];
     const mid=warm?[168,132,96]:[120,136,168];
     const far=warm?[42,30,24]:[28,34,58];
+    // T725: build the multiply wash at half-res (soft light — upscale is free juice)
+    const KW=Math.max(1,(W/2)|0), KH=Math.max(1,(H/2)|0);
+    if(!keyOff||keyOff.width!==KW||keyOff.height!==KH){
+      keyOff=document.createElement('canvas'); keyOff.width=KW; keyOff.height=KH;
+      keyCtx=keyOff.getContext('2d'); keyCtx.imageSmoothingEnabled=true;
+    }
+    const g2=keyCtx;
+    g2.setTransform(1,0,0,1,0,0); g2.clearRect(0,0,KW,KH);
+    g2.setTransform(KW/W,0,0,KH/H,0,0);
+    const g=g2.createRadialGradient(lx,ly,Math.min(W,H)*0.12,lx,ly,Math.max(W,H)*0.72);
+    g.addColorStop(0,'rgb('+mix(near[0],255)+','+mix(near[1],255)+','+mix(near[2],255)+')');
+    g.addColorStop(0.42,'rgb('+mix(mid[0],255)+','+mix(mid[1],255)+','+mix(mid[2],255)+')');
+    g.addColorStop(1,'rgb('+mix(far[0],255)+','+mix(far[1],255)+','+mix(far[2],255)+')');
+    g2.fillStyle=g; g2.fillRect(0,0,W,H);
     ctx.save();
     ctx.setTransform(1,0,0,1,0,0);
     ctx.globalAlpha=1;
     ctx.globalCompositeOperation='multiply';
-    const g=ctx.createRadialGradient(lx,ly,Math.min(W,H)*0.12,lx,ly,Math.max(W,H)*0.72);
-    g.addColorStop(0,'rgb('+mix(near[0],255)+','+mix(near[1],255)+','+mix(near[2],255)+')');
-    g.addColorStop(0.42,'rgb('+mix(mid[0],255)+','+mix(mid[1],255)+','+mix(mid[2],255)+')');
-    g.addColorStop(1,'rgb('+mix(far[0],255)+','+mix(far[1],255)+','+mix(far[2],255)+')');
-    ctx.fillStyle=g; ctx.fillRect(0,0,W,H);
+    ctx.imageSmoothingEnabled=true;
+    ctx.drawImage(keyOff,0,0,W,H);
     ctx.restore();
   }
   const lampCv=document.createElement('canvas');

@@ -214,7 +214,7 @@
         g.drawImage(src,(i%COLS)*CELL,((i/COLS)|0)*CELL,CELL,CELL,0,0,T,T);
         arr.push(cv);
       }
-      if(arr.length>=30){ ART.tiles=arr; ART.ready=true; }
+      if(arr.length>=30){ ART.tiles=arr; ART.ready=true; try{ invalidateTerrainChunks(); }catch(e){} }
     }catch(e){} ART.loading=false; };
     im.onerror=()=>{ ART.loading=false; };
     try{ im.src='assets/tiles/tiles-1-1.png'; }catch(e){ ART.loading=false; }
@@ -1693,8 +1693,124 @@
     }
   }
 
+  // ── Terrain chunk bake (Paulo Dec 8 / T725): static tiles once, not every frame ──
+  // Visible solid/air/slope tiles are the bulk of decor.world (~10ms). Bake 16×16
+  // tile chunks in world pixels; blit one image per chunk. Flowers + rim vines stay live (they sway).
+  const CH=16;
+  const _tChunks=new Map(); // key -> canvas
+  let _tStage=null, _tArt=false;
+  function invalidateTerrainChunks(c,r){
+    if(c==null||r==null){ _tChunks.clear(); return; }
+    const key=_tStage+':'+((c/CH)|0)+':'+((r/CH)|0)+':'+(_tArt?1:0);
+    _tChunks.delete(key);
+  }
+  (function(){
+    const gs=window.gridSet;
+    if(typeof gs!=='function'||gs._mvDecorBake) return;
+    // Only bust a chunk when the cell type actually changes. Cubes/doors re-gridSet
+    // the same tile every tick — that used to rebuild ~5 chunks/frame (T725).
+    const w=function(c,r,type){
+      const prev=(typeof gridCell==='function')?gridCell(c,r):null;
+      const ret=gs.apply(this,arguments);
+      if(prev!==type) invalidateTerrainChunks(c,r);
+      return ret;
+    };
+    w._mvDecorBake=true; window.gridSet=w;
+  })();
+  function paintTerrainChunk(g,B,cells,sk,art1,c0,c1,r0,r1,ox,oy){
+    const SOLID=1, ONEWAY=2, SL=4, SR=5;
+    const blitC=(img,c,r)=>{ if(img) g.drawImage(img,c*T-ox,r*T-oy,T+1,T+1); };
+    const rectC=(x,y,w,h,col)=>{ g.fillStyle=col; g.fillRect(x-ox,y-oy,w+1,h+1); };
+    const bgFor=(c,r)=>{ const t=cells[r]&&cells[r][c], s=sk(c,r); if(t===4||t===5) return null; return {solid:t===1, s}; };
+    // underground air + ramp backfill
+    for(let r=r0;r<=r1;r++) for(let c=c0;c<=c1;c++){
+      const t0=cells[r][c];
+      if(t0===4||t0===5){
+        const open=t0===5?-1:1;
+        for(const [dc,dr] of [[open,0],[0,-1],[open,-1],[-open,0],[0,1]]){ const n=bgFor(c+dc,r+dr); if(!n) continue;
+          if(n.solid&&n.s>=7&&window.MV_CITY){ const im=MV_CITY.img(c,r,n.s,false); if(im){ blitC(im,c,r); } break; }
+          if(!n.solid&&n.s===4){ blitC(tex.stone[r%2],c,r); break; } if(!n.solid&&n.s===5){ blitC(tex.cave[(c*7+r*3)&3],c,r); break; }
+          if(!n.solid&&n.s>=10&&window.MV_CITY) break; // tower air painted live
+          if(n.solid&&(n.s===2||n.s===1||n.s===3||n.s===6)){ blitC(n.s===2?tex.brick[r&1]:n.s===3?tex.wood:n.s===6?tex.scales:tex.roof,c,r); break; }
+          if(!n.solid) break;
+        }
+        continue;
+      }
+      if(t0) continue;
+      const s=sk(c,r);
+      if(s===4) blitC(tex.stone[r%2],c,r); else if(s===5) blitC(tex.cave[(c*7+r*3)&3],c,r);
+      else if(s>=10&&window.MV_CITY){ /* tower interiors: still live via skip — painted in live pass if needed */ }
+    }
+    // solids
+    for(let r=r0;r<=r1;r++) for(let c=c0;c<=c1;c++){
+      const t=cells[r][c]; if(!t) continue;
+      const s=sk(c,r), top=r>0&&!cells[r-1][c];
+      if(t===ONEWAY){
+        if(art1){ const im=artTile(TILE.porch); if(im){ blitC(im,c,r); continue; } }
+        rectC(c*T,r*T,T,10,'#6a3e1e'); rectC(c*T,r*T,T,3,P.woodH); continue;
+      }
+      if(t===SL||t===SR){
+        const x=c*T-ox, y=r*T-oy, z=T+1;
+        g.save(); g.beginPath();
+        if(t===SR){ g.moveTo(x,y+z); g.lineTo(x+z,y); g.lineTo(x+z,y+z); } else { g.moveTo(x,y); g.lineTo(x+z,y+z); g.lineTo(x,y+z); }
+        const sTex=(art1&&(t===SL?artTile(TILE.slopeL):artTile(TILE.slopeR)))||(s>=7&&window.MV_CITY&&MV_CITY.img(c,r,s,false))||(s===6?tex.scales:s===3?tex.wood:s===2?tex.brick[r&1]:tex.dirt[(c*5+r)&7]);
+        g.closePath(); g.clip(); if(sTex) g.drawImage(sTex,x,y,z,z); g.restore();
+        if(!art1){
+          const neon=s===7?'#ffc070':s===8?'#6ef4ff':s===9?'#40ffd0':null;
+          g.strokeStyle=neon||(s===6?'#6e2a1e':s===3?P.woodH:P.grass); g.lineWidth=neon?3:5; g.beginPath();
+          if(t===SR){ g.moveTo(x,y+z); g.lineTo(x+z,y); } else { g.moveTo(x,y); g.lineTo(x+z,y+z); } g.stroke();
+        }
+        continue;
+      }
+      if(s>=7&&window.MV_CITY&&MV_CITY.solid(c,r,s,top)) continue;
+      if(s===1){
+        if(art1){ const im=artTile(hash(c,r)<0.22?TILE.roofTeal:TILE.roof); if(im){ blitC(im,c,r); continue; } }
+        blitC(top?tex.roofTop:tex.roof,c,r); continue;
+      }
+      if(s===2){
+        if(art1){ const im=artTile(TILE.coral); if(im){ blitC(im,c,r); continue; } }
+        blitC(tex.brick[r&1],c,r); continue;
+      }
+      if(s===3){ blitC(tex.wood,c,r); continue; }
+      if(s===6){ blitC(top?tex.scalesTop:tex.scales,c,r); continue; }
+      const depth=r-(B.surfRow[c]||r);
+      if(art1){ const im=depth>1?artSoil((c*5+r*3)&7,depth):artTile(top?TILE.grass:TILE.soil); if(im) blitC(im,c,r); }
+      else blitC(depth>1?dirtDeep((c*5+r*3)&7,depth):tex.dirt[(c*5+r*3)&7],c,r);
+      if((s===0||s===undefined)&&!window._mvNoSoilFx) g.drawImage(soilFx((c*7+r*13)&15),c*T-ox,r*T-oy,T+1,T+1);
+      if(top&&sk(c,r-1)===0&&r<=(B.horizonRow+12)){
+        if(art1){ rectC(c*T,r*T,T,2,'rgba(180,240,150,0.35)'); }
+        else { rectC(c*T,r*T,T,6,P.grass); rectC(c*T,r*T+5,T,2,P.grassD); }
+        if(!B.stageId||B.stageId==='1.1'||B.stageId==='1.2') g.drawImage(turfTex((c*5+r)&7),c*T-ox,r*T-TURF_UP-oy,T+1,T+TURF_UP);
+      }
+    }
+  }
+  function drawTerrainChunks(B,cells,sk,art1,c0,c1,r0,r1){
+    const artFlag=art1?1:0;
+    if(_tStage!==B.stageId||_tArt!==!!art1){ _tChunks.clear(); _tStage=B.stageId; _tArt=!!art1; }
+    const cx0=(c0/CH)|0, cx1=(c1/CH)|0, cy0=(r0/CH)|0, cy1=(r1/CH)|0;
+    let baked=0, blit=0;
+    for(let cy=cy0;cy<=cy1;cy++) for(let cx=cx0;cx<=cx1;cx++){
+      const key=_tStage+':'+cx+':'+cy+':'+artFlag;
+      let cnv=_tChunks.get(key);
+      if(!cnv){
+        const tc0=cx*CH, tr0=cy*CH, tc1=Math.min(cells[0].length-1,tc0+CH-1), tr1=Math.min(cells.length-1,tr0+CH-1);
+        cnv=document.createElement('canvas'); cnv.width=CH*T+2; cnv.height=CH*T+TURF_UP+2;
+        const g=cnv.getContext('2d'); g.imageSmoothingEnabled=false;
+        paintTerrainChunk(g,B,cells,sk,art1,tc0,tc1,tr0,tr1,tc0*T,tr0*T-TURF_UP);
+        cnv._ox=tc0*T; cnv._oy=tr0*T-TURF_UP;
+        _tChunks.set(key,cnv);
+        baked++;
+      }
+      blit++;
+      ctx.drawImage(cnv, X(cnv._ox), Y(cnv._oy), S(cnv.width), S(cnv.height));
+    }
+    if(window._mvProf){ const P=window._mvProf; P._bake=(P._bake||0)+baked; P._blit=(P._blit||0)+blit; P._chunkN=_tChunks.size; }
+  }
+
   // ── World ─────────────────────────────────────────────────────────
   function world(B){
+    const _prof=window._mvProf; let _pb=_prof?performance.now():0;
+    const sec=n=>{ if(!_prof) return; const t=performance.now(); const s=_prof[n]||(_prof[n]={n:0,sum:0}); s.n++; s.sum+=t-_pb; _pb=t; };
     Z=sw(1000)/1000; textures(); loadStageArt();
     const art1=artReady()&&B.stageId==='1.1';
     const lv=B.level, cells=lv.cells, skin=B.skin;
@@ -1703,6 +1819,7 @@
     }
     sky();
     suburbBack(B); techTraffic(B);                     // T571: distant neighbourhood / drones behind everything
+    sec('sky+suburb');
     const c0=Math.max(0,Math.floor(camX/T)-1), c1=Math.min(lv.cols-1,Math.ceil((camX+W/Z)/T)+1);
     const r0=Math.max(0,Math.floor(camY/T)-1), r1=Math.min(lv.rows-1,Math.ceil((camY+H/Z)/T)+1);
     // T460 (Paulo, Nov 11): "There should be no dirt blocks on that building on the right in 1.3.
@@ -1732,75 +1849,43 @@
     const skinUse=(skin&&B.stageId==='1.3'&&B._skinFix)?B._skinFix:skin;
     const sk=(c,r)=>skinUse?skinUse[r][c]:0;
     if(window.MV_CITY&&MV_CITY.bgCars) try{ MV_CITY.bgCars(B); }catch(e){}   // 1.3's flying cars: behind everything
-    // underground air: stone (basement) or cave
-    // Paulo, Nov 13: "some triangular blocks revealing the background ... those buildings should look solid". A ramp
-    // cell only paints its solid triangle; its open half showed the sky. Behind a ramp now goes what's on its open
-    // side: a tower's facade if that's solid, or the room / cellar / cave next to it (any stage).
-    const bgFor=(c,r)=>{ const t=cells[r]&&cells[r][c], s=sk(c,r); if(t===4||t===5) return null; return {solid:t===1, s}; };
-    for(let r=r0;r<=r1;r++) for(let c=c0;c<=c1;c++){
-      const t0=cells[r][c];
-      if(t0===4||t0===5){
-        const open=t0===5?-1:1;                                      // SR rises to the right: its open half is up-left
-        for(const [dc,dr] of [[open,0],[0,-1],[open,-1],[-open,0],[0,1]]){ const n=bgFor(c+dc,r+dr); if(!n) continue;
-          if(n.solid&&n.s>=7&&window.MV_CITY){ const im=MV_CITY.img(c,r,n.s,false); if(im){ ctx.drawImage(im,X(c*T),Y(r*T),S(T)+1,S(T)+1); } break; }
-          if(!n.solid&&n.s===4){ blit(tex.stone[r%2],c,r); break; } if(!n.solid&&n.s===5){ blit(tex.cave[(c*7+r*3)&3],c,r); break; }
-          if(!n.solid&&n.s>=10&&window.MV_CITY){ MV_CITY.air(c,r,n.s); break; }
-          if(n.solid&&(n.s===2||n.s===1||n.s===3||n.s===6)){ blit(n.s===2?tex.brick[r&1]:n.s===3?tex.wood:n.s===6?tex.scales:tex.roof,c,r); break; }
-          if(!n.solid) break;                                         // open sky / plain air beside it: leave the sky
-        }
-        continue;
+    sec('skin+cars');
+    // Paulo Dec 8 / T725: bake static terrain tiles into chunks (one drawImage each), keep sway live
+    drawTerrainChunks(B,cells,sk,art1,c0,c1,r0,r1);
+    sec('chunks');
+    // 1.3 tower interiors still use CITY.air (not in the bake — it writes through MV_CITY)
+    if(window.MV_CITY&&B.stageId==='1.3'){
+      for(let r=r0;r<=r1;r++) for(let c=c0;c<=c1;c++){
+        if(cells[r][c]) continue;
+        const s=sk(c,r); if(s>=10) MV_CITY.air(c,r,s);
       }
-      if(t0) continue;
-      const s=sk(c,r);
-      if(s===4) blit(tex.stone[r%2],c,r); else if(s===5) blit(tex.cave[(c*7+r*3)&3],c,r);
-      else if(s>=10&&window.MV_CITY) MV_CITY.air(c,r,s);            // 1.3: inside the towers (beta_city.js)
     }
     for(const rm of B.rooms) if(inView(rm.x,rm.y,rm.w,rm.h)){ if(rm.style==='home') familyHome(rm); else laituHome(rm); }
+    sec('rooms');
     for(const d of B.decor){ if(d.kind==='town'){ drawTownPlate(d); } else if(d.kind==='house') bgHouse(d); else if(d.kind==='building') building(d); else if(d.kind==='houseInside') houseInside(d); else if(d.kind==='porch') porch(d); }
     // Paulo, Nov 13: "that chimney on top of our house looks like it's floating". It goes down to the roof under it now
     // (the deeper of its two edges, so the stepped roof never shows a gap under one side)
     for(const d of B.decor) if(d.kind==='chimney'){
       if(d._len==null){ const top=d.y+d.dy; let bot=top+d.len; if(typeof gridSolid==='function') for(const ex of [4,36]){ const c=Math.floor((d.x+d.dx+ex)/T); let r=Math.floor(top/T); while(r<Math.floor(top/T)+12&&!gridSolid(c,r)) r++; bot=Math.max(bot,r*T+10); } d._len=bot-top; }
       chimney(d.x+d.dx, d.y+d.dy, d.y+d.dy+d._len); }
-    const SOLID=1, ONEWAY=2, SL=4, SR=5;
+    sec('houses');
+    // swaying grass/flowers on open tops (baked turf stays under them)
     for(let r=r0;r<=r1;r++) for(let c=c0;c<=c1;c++){
-      const t=cells[r][c]; if(!t) continue;
-      const s=sk(c,r), top=r>0&&!cells[r-1][c];
-      if(t===ONEWAY){ if(!(art1&&artBlit(TILE.porch,c,r))){ rect(c*T,r*T,T,10,'#6a3e1e'); rect(c*T,r*T,T,3,P.woodH); } continue; }
-      if(t===SL||t===SR){
-        const x=X(c*T), y=Y(r*T), z=S(T)+1;
-        ctx.save(); ctx.beginPath();
-        if(t===SR){ ctx.moveTo(x,y+z); ctx.lineTo(x+z,y); ctx.lineTo(x+z,y+z); } else { ctx.moveTo(x,y); ctx.lineTo(x+z,y+z); ctx.lineTo(x,y+z); }
-        const sTex=(art1&&(t===SL?artTile(TILE.slopeL):artTile(TILE.slopeR)))||(s>=7&&window.MV_CITY&&MV_CITY.img(c,r,s,false))||(s===6?tex.scales:s===3?tex.wood:s===2?tex.brick[r&1]:tex.dirt[(c*5+r)&7]);
-        ctx.closePath(); ctx.clip(); ctx.drawImage(sTex,x,y,z,z); ctx.restore();
-        if(!art1){                                      // the generated slope tile already carries its grass edge
-          const neon=s===7?'#ffc070':s===8?'#6ef4ff':s===9?'#40ffd0':null;           // 1.3: the towers' slopes get a neon edge, not grass
-          ctx.strokeStyle=neon||(s===6?'#6e2a1e':s===3?P.woodH:P.grass); ctx.lineWidth=neon?S(3):S(5); ctx.beginPath();
-          if(t===SR){ ctx.moveTo(x,y+z); ctx.lineTo(x+z,y); } else { ctx.moveTo(x,y); ctx.lineTo(x+z,y+z); } ctx.stroke();
-        }
-        continue;
-      }
-      if(s>=7&&window.MV_CITY&&MV_CITY.solid(c,r,s,top)) continue;   // 1.3: the towers' facades
-      if(s===1){ if(art1&&artBlit((hash(c,r)<0.22?TILE.roofTeal:TILE.roof),c,r)) continue; blit(top?tex.roofTop:tex.roof,c,r); continue; }
-      if(s===2){ if(art1&&artBlit(TILE.coral,c,r)) continue; blit(tex.brick[r&1],c,r); continue; }
-      if(s===3){ blit(tex.wood,c,r); continue; }                      // house interiors: keep the warm planks
-      if(s===6){ blit(top?tex.scalesTop:tex.scales,c,r); continue; }   // 1.2's pink scales: no generated equivalent
-      const depth=r-(B.surfRow[c]||r);
-      if(art1){ artBlitImg(depth>1?artSoil((c*5+r*3)&7,depth):artTile(top?TILE.grass:TILE.soil),c,r); }
-      else blit(depth>1?dirtDeep((c*5+r*3)&7,depth):tex.dirt[(c*5+r*3)&7],c,r);
-      if((s===0||s===undefined)&&!window._mvNoSoilFx) ctx.drawImage(soilFx((c*7+r*13)&15),X(c*T),Y(r*T),S(T)+1,S(T)+1);
-      if(top&&sk(c,r-1)===0&&r<=(B.horizonRow+12)){
-        if(art1){ rect(c*T,r*T,T,2,'rgba(180,240,150,0.35)'); flowers(c,r); }
-        else { rect(c*T,r*T,T,6,P.grass); rect(c*T,r*T+5,T,2,P.grassD); flowers(c,r); }
-        if(!B.stageId||B.stageId==='1.1'||B.stageId==='1.2') ctx.drawImage(turfTex((c*5+r)&7),X(c*T),Y(r*T-TURF_UP),S(T)+1,S(T+TURF_UP));
-      }
+      if(cells[r][c]!==1) continue;
+      const top=r>0&&!cells[r-1][c]; if(!top) continue;
+      if(sk(c,r-1)!==0||r>(B.horizonRow+12)) continue;
+      if(sk(c,r)>=7) continue;
+      flowers(c,r);
     }
+    sec('flowers');
     edges(B,cells,r0,r1,c0,c1);
+    sec('edges');
     // After the block rims, so those pixels cannot slice the crown.
     // Roots last, so they still read in the dirt under the trunk.
     if(window.MV_LIGHT) MV_LIGHT.tree=null;
     for(const d of B.decor) if(d.kind==='tree') knowlTree(d);
     for(const d of B.decor) if(d.kind==='tree') treeRoots(d);
+    sec('trees');
     if(window.MV_CITY) MV_CITY.over(B);
     techWindows(B); suburbStroll(B);                   // T571: facade lights / neighbours, over the tiles but behind the cast
     if(window.MV_DOORS&&MV_DOORS.over) try{ MV_DOORS.over(B); }catch(e){}   // 1.1: doors, trap doors, the attic, the tree's glow (beta_doors.js)
@@ -1813,6 +1898,7 @@
     fireflies(B);
     for(const l of B.labels) B.wtext(drawText, l.text, X(l.x), Y(l.y), '#f0d8a8', 1);
     choirTick(B); chantTick(B);
+    sec('doors+fx');
   }
 
   // pass 4 (Oct 22): the blocks get the key art's light — a moonlit rim on open tops, soft

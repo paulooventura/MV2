@@ -2751,7 +2751,10 @@
       return;
     }
     _origDrawBreakWall.apply(this, arguments);
-    if(B.on&&bw&&bw.hp>0) drawBetaBlock(bw.only||'omni', sx(bw.x)+(bw.shakeX||0), sy(bw.y)+(bw.shakeY||0), sw(bw.w), sw(bw.h), 0, bw.hp<bw.maxHp?1-bw.hp/bw.maxHp:0, bw.hitGlow||0);
+    // T725: plain map tiles already painted by drawBreakWall — only dress specials
+    // (omni/pull/vine/movable). Used to draw every wall twice (~100 overlays/frame).
+    if(B.on&&bw&&bw.hp>0&&(bw.only||bw.movable))
+      drawBetaBlock(bw.only||'omni', sx(bw.x)+(bw.shakeX||0), sy(bw.y)+(bw.shakeY||0), sw(bw.w), sw(bw.h), 0, bw.hp<bw.maxHp?1-bw.hp/bw.maxHp:0, bw.hitGlow||0);
   };
 
   // ── Overlay: Laitu, HUD ─────────────────────────────────────────
