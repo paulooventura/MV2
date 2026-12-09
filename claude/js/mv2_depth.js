@@ -77,18 +77,19 @@
 
   // The actor's silhouette minus itself shifted by (ox,oy) leaves a thin edge on one side;
   // tint it and lay it back on the actor.
+  // T726: edge buffer is the actor bbox only (was full-canvas — huge fill every rim).
   let ec=null, e2=null;
   function edge(g,x,y,w,h,ox,oy,col,a){
-    if(a<0.02) return;
-    if(!ec||ec.width!==oc.width||ec.height!==oc.height){ ec=document.createElement('canvas'); ec.width=oc.width; ec.height=oc.height; e2=ec.getContext('2d'); }
+    if(a<0.02||w<2||h<2) return;
+    if(!ec||ec.width!==w||ec.height!==h){ ec=document.createElement('canvas'); ec.width=w; ec.height=h; e2=ec.getContext('2d'); }
     e2.setTransform(1,0,0,1,0,0); e2.globalAlpha=1;
-    e2.globalCompositeOperation='source-over'; e2.clearRect(x,y,w,h);
-    e2.drawImage(oc,x,y,w,h,x,y,w,h);
-    e2.globalCompositeOperation='source-in'; e2.fillStyle=col; e2.fillRect(x,y,w,h);
-    e2.globalCompositeOperation='destination-out'; e2.drawImage(oc,x,y,w,h,x+ox,y+oy,w,h);
+    e2.globalCompositeOperation='source-over'; e2.clearRect(0,0,w,h);
+    e2.drawImage(oc,x,y,w,h,0,0,w,h);
+    e2.globalCompositeOperation='source-in'; e2.fillStyle=col; e2.fillRect(0,0,w,h);
+    e2.globalCompositeOperation='destination-out'; e2.drawImage(oc,x,y,w,h,ox,oy,w,h);
     e2.globalCompositeOperation='source-over';
     g.globalCompositeOperation='source-atop'; g.globalAlpha=a;
-    g.drawImage(ec,x,y,w,h,x,y,w,h);
+    g.drawImage(ec,0,0,w,h,x,y,w,h);
     g.globalAlpha=1; g.globalCompositeOperation='source-over';
   }
   // a = actor; core = lit body box in world px; pad = room for arms/props; feet = pivot
