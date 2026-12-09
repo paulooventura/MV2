@@ -47,7 +47,20 @@
   }
   L.spots=[];
   L.beams=[];
-  L.head=function(pl,x,y){ const s=bitmapPoint(x,y); if(L.heads.length>12) L.heads.shift(); L.heads.push({pl,x:s.x,y:s.y,bit:1}); };
+  // T729: glare center eases with the eye (pupilX) — subtle, not a spotlight whip.
+  const _eyeGlare=typeof WeakMap!=='undefined'?new WeakMap():null; let _eyeGlareSolo=0;
+  function eyeGlareX(pl){
+    const raw=(pl&&isFinite(pl.pupilX)?pl.pupilX:0)*0.65;
+    if(!_eyeGlare||!pl){ _eyeGlareSolo+= (raw-_eyeGlareSolo)*0.14; return _eyeGlareSolo; }
+    let s=_eyeGlare.get(pl); if(s==null) s=0;
+    s+=(raw-s)*0.14; _eyeGlare.set(pl,s); return s;
+  }
+  L.head=function(pl,x,y){
+    const ex=eyeGlareX(pl);
+    const s=bitmapPoint(x+ex,y);
+    if(L.heads.length>12) L.heads.shift();
+    L.heads.push({pl,x:s.x,y:s.y,bit:1,ex});
+  };
   // Paulo (Dec 7): the head is a full light orb and Mind's wide hat is its lid. The hat reports its brim
   // every frame where it really is (lifted and tilted while he falls); the light is stopped only in the
   // shadow that brim casts from the bulb. Hat on: almost nothing above the brim. Hat lifted: light spills round it.
@@ -300,9 +313,10 @@
       if(pl&&(pl.crouchAmt||0)>0.62) continue;
       const pxy=l.bit?l:place(l.x,l.y);
       if(behindDoor(pxy.x,pxy.y)) continue;
-      const R=bulbR(l.hp, reach)*(goreNow?1.7:1);
+      // softer carve: less hot core, slower falloff — glare reads as bloom, not a hard disc
+      const R=bulbR(l.hp, reach)*(goreNow?1.55:0.92);
       g.save(); if(l.lid) lidShadow(g,pxy,l.lid);
-      sharp(pxy.x,pxy.y+8,R*(1+hi*0.22),Math.min(1,(goreNow?1:flickOf(l.hp))*(1+hi*1.25)));
+      sharp(pxy.x,pxy.y+6,R*(1+hi*0.14),Math.min(0.78,(goreNow?0.95:flickOf(l.hp)*0.85)*(1+hi*0.9)));
       g.restore();
     }
     if(L.rv>0&&hp>2.5){
@@ -437,6 +451,17 @@
       gr.addColorStop(0.5,'rgba('+col+',0)');
       ctx.fillStyle=gr; ctx.beginPath(); ctx.arc(x,y,R,0,Math.PI*2); ctx.fill();
     }
+    // Head-bulb glare: wide soft falloff, lower peak — less invasive than the general tint.
+    function bulbTint(x,y,R,col,a){
+      a*=k; if(a<0.02||R<8) return;
+      const gr=ctx.createRadialGradient(x,y,R*0.12,x,y,R);
+      gr.addColorStop(0,'rgba('+col+','+Math.min(0.38,a).toFixed(3)+')');
+      gr.addColorStop(0.28,'rgba('+col+','+(a*0.32).toFixed(3)+')');
+      gr.addColorStop(0.55,'rgba('+col+','+(a*0.1).toFixed(3)+')');
+      gr.addColorStop(0.82,'rgba('+col+','+(a*0.02).toFixed(3)+')');
+      gr.addColorStop(1,'rgba('+col+',0)');
+      ctx.fillStyle=gr; ctx.beginPath(); ctx.arc(x,y,R,0,Math.PI*2); ctx.fill();
+    }
     function pool(x,y,rx,ry,col,a){
       ctx.save(); ctx.translate(x,y); ctx.scale(1, Math.max(0.2, ry/rx)); tint(0,0,rx,col,a); ctx.restore();
     }
@@ -445,10 +470,14 @@
       const mind=!(l.pl&&l.pl.hero==='venture');
       const col=mind?'186,140,255':'255,118,108';
       const fl=l.hp<=2.5?0.45:1;
-      ctx.save(); if(l.lid) lidShadow(ctx,l,l.lid);
-      tint(l.x, l.y-4, Math.min(280, 120+l.hp*1.4), col, (goreNow?0.2:0.14)*fl);
+      // eye already baked into l.x via L.head; keep a tiny residual sway from live pupil
+      const live=l.pl?eyeGlareX(l.pl)*0.15:0;
+      const gx=l.x+live, gy=l.y-3;
+      ctx.save(); if(l.lid) lidShadow(ctx,{x:gx,y:gy},l.lid);
+      bulbTint(gx, gy, Math.min(210, 88+l.hp*1.05), col, (goreNow?0.14:0.075)*fl);
       ctx.restore();
-      pool(l.x, l.y+52, goreNow?110:92, 22, col, (goreNow?0.34:0.22)*fl);
+      // floor wash from the bulb: softer and smaller so it doesn't stamp a halo
+      pool(gx, l.y+48, goreNow?88:70, 16, col, (goreNow?0.2:0.1)*fl);
     }
     // the colour each real source throws, scaled by its (log) brightness
     for(const s of (srcs||[])){

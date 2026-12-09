@@ -670,8 +670,11 @@ function drawHead(cx,cy,pupilX,pupilY,ca2=0,hero='mind',peek=0,charge=null,hatTX
         if(parts.length>=3) gl[0]='rgba('+parts.map((c,i)=>Math.round([70,230,120][i]*boot+c*(1-boot))).join(',')+','; }
       gl[1]=toG(gl[1]); gl[2]=toG(gl[2]); gl[3]=toG(gl[3]);
     }
-    const halo=ctx.createRadialGradient(cx,drawY,R*0.25,cx,drawY,R);
-    halo.addColorStop(0,gl[0]+(hostile?0.0:0.55)+')'); halo.addColorStop(1,gl[0]+'0)');
+    // T729: glass halo follows the eye a touch; peak glow softer so the bulb isn't a hard flare
+    const eyeShift=hostile?0:(typeof pupilX==='number'?pupilX*0.35:0);
+    const hx=cx+eyeShift;
+    const halo=ctx.createRadialGradient(hx,drawY,R*0.32,hx,drawY,R);
+    halo.addColorStop(0,gl[0]+(hostile?0.0:0.38)+')'); halo.addColorStop(0.55,gl[0]+(hostile?0:0.12)+')'); halo.addColorStop(1,gl[0]+'0)');
     ctx.save(); ctx.beginPath(); ctx.ellipse(cx,drawY,R,R+2,0,0,Math.PI*2); ctx.clip();
     ctx.fillStyle=halo; ctx.fillRect(cx-R-1,drawY-R-3,R*2+2,(R+2)*2+2); ctx.restore();
     ctx.beginPath();ctx.ellipse(cx,drawY,R+1.5,R+3.5,0,0,Math.PI*2);ctx.fillStyle=hostile?'rgba(4,14,8,0.85)':'rgba(6,4,14,0.85)';ctx.fill();   // dark outline
@@ -682,12 +685,13 @@ function drawHead(cx,cy,pupilX,pupilY,ca2=0,hero='mind',peek=0,charge=null,hatTX
     ctx.beginPath();ctx.ellipse(cx,drawY+2,11.5,10.5,0,0,Math.PI*2);ctx.fillStyle=MIR?(MOFF?'rgba(40,20,20,0.16)':'rgba(255,230,120,0.35)'):hostile?'rgba(255,90,60,0.18)':tone?('rgba('+tone.glow+',0.34)'):(isVen?'rgba(255,120,140,0.3)':'rgba(190,150,255,0.32)');ctx.fill();
     ctx.save();
     ctx.beginPath(); ctx.ellipse(cx,drawY,R*0.96,(R+1.5)*0.96,0,0,Math.PI*2); ctx.clip();
-    const inner=ctx.createRadialGradient(cx-R*0.15,drawY-R*0.2,R*0.08,cx,drawY,R*0.98);
-    inner.addColorStop(0,gl[0]+(hostile?0.22:1)+')');
-    inner.addColorStop(0.22,gl[0]+(hostile?0.12:0.82)+')');
-    inner.addColorStop(0.5,gl[0]+(hostile?0.05:0.28)+')');
+    const inner=ctx.createRadialGradient(hx-R*0.12,drawY-R*0.18,R*0.12,hx,drawY,R*0.98);
+    inner.addColorStop(0,gl[0]+(hostile?0.18:0.72)+')');
+    inner.addColorStop(0.28,gl[0]+(hostile?0.1:0.42)+')');
+    inner.addColorStop(0.58,gl[0]+(hostile?0.04:0.14)+')');
     inner.addColorStop(1,gl[0]+'0)');
     ctx.globalCompositeOperation='lighter';
+    ctx.globalAlpha=hostile?1:0.85;
     ctx.fillStyle=inner; ctx.fillRect(cx-R-2,drawY-R-4,R*2+4,(R+2)*2+6);
     ctx.restore();
   }
@@ -808,12 +812,11 @@ function drawHead(cx,cy,pupilX,pupilY,ca2=0,hero='mind',peek=0,charge=null,hatTX
   for(let i=0;i<3;i++){ctx.fillStyle='#4e5660';ctx.fillRect(cx-12,baseY+1.5+i*1.5,24,0.8);}
   ctx.fillStyle='#5a6270';ctx.fillRect(cx-14,baseY+5,28,4);
   ctx.fillStyle='#6a7280';ctx.fillRect(cx-13,baseY+6,26,2.5);
-  // The glass edge is the lamp. Drawn before the hat, so the brim cuts the light,
-  // and before the body, so a tucked head keeps this glow behind the cabinet.
+  // The glass edge is the lamp. Soft rim (T729) — before the hat so the brim cuts it.
   if(!hostile){
     const rim=MIR?'255,214,90':(tone&&tone.glow?tone.glow:(isVen?'255,90,120':'196,140,255'));
     ctx.save();
-    ctx.strokeStyle='rgba('+rim+',0.72)'; ctx.lineWidth=1.5;
+    ctx.strokeStyle='rgba('+rim+',0.42)'; ctx.lineWidth=1.15;
     ctx.beginPath(); ctx.ellipse(cx,drawY,R+0.4,R+2.1,0,0,Math.PI*2); ctx.stroke();
     ctx.restore();
   }
