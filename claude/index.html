@@ -23,8 +23,9 @@
 <meta http-equiv="Pragma" content="no-cache">
 <meta http-equiv="Expires" content="0">
 <title>Mind &amp; Venture</title>
+<script>document.documentElement.classList.add('mv-booting');</script>
 <script src="js/mv_palette.js?v=444"></script>
-<script>window.MV_BUILD='590';
+<script>window.MV_BUILD='591';
 /* T425 + T602: Unfiltered boot; Ink and Vinyl / Gore locked until secret code or +/-33. */
 try{ if(!/[?&](console|selftest|ci)=/.test(location.search)) localStorage.setItem('mv2.console','off'); }catch(e){}</script>
 <script>
@@ -67,6 +68,14 @@ if(location.protocol==='file:'){
 html,body{min-height:100%;overscroll-behavior:none;-webkit-text-size-adjust:100%;text-size-adjust:100%;}
 body{background:#1E1B27;color:#B9B3A8;display:flex;flex-direction:column;align-items:center;
   padding:8px;font-family:ui-monospace,Consolas,monospace;gap:6px;}
+/* T731: nothing before MMR splash — black page + hidden chrome until splash ends */
+html.mv-booting,html.mv-booting body{background:#000!important;}
+html.mv-booting body{padding:0!important;gap:0!important;}
+html.mv-booting body>*:not(#gameWrap):not(#bootBlack){visibility:hidden!important;pointer-events:none!important;}
+html.mv-booting #gameWrap{position:fixed;inset:0;z-index:1;margin:0;padding:0;display:flex;align-items:center;justify-content:center;background:#000;}
+html.mv-booting canvas{border:none!important;max-height:100vh;max-width:100vw;}
+#bootBlack{position:fixed;inset:0;background:#000;z-index:100000;pointer-events:none;}
+html:not(.mv-booting) #bootBlack{display:none!important;}
 canvas{image-rendering:pixelated;image-rendering:crisp-edges;
   -ms-interpolation-mode:nearest-neighbor;max-width:100%;width:100%;height:auto;
   border:1px solid #23466B;cursor:crosshair;touch-action:none;}
@@ -263,6 +272,7 @@ html.phone-play.port #rotateHint .rh-sub{font:14px/1.4 ui-monospace,Consolas,mon
 </style>
 </head>
 <body>
+<div id="bootBlack" aria-hidden="true"></div>
 <div id="mvVer" style="font-size:16px;color:#c8a0e8;font-weight:bold;font-family:ui-monospace,Consolas,monospace;margin:4px 0">Mind &amp; Venture Â· Awdjoo Â· build 138</div>
 <div id="battleHud">
   <div class="bh-title">BATTLE PRACTICE</div>
@@ -344,7 +354,7 @@ window.onerror=function(msg,src,line,col,err){
 <script src="js/controls_setup.js?v=444"></script>
 <script src="js/beta_touch.js?v=490"></script>
   <script src="js/weapons.js?v=583"></script>
-<script src="js/ui.js?v=579"></script>
+<script src="js/ui.js?v=591"></script>
 <script src="js/ui_select.js?v=586"></script>
 <!-- MV2 online co-op -->
 <script src="js/vendor/peerjs.min.js?v=444"></script>
@@ -354,7 +364,7 @@ window.onerror=function(msg,src,line,col,err){
 <script src="js/mv2_relay.js?v=489"></script>
 <script src="js/mv2_net.js?v=494"></script>
 <script src="js/mv2_voice.js?v=478"></script>
-<script src="js/mv2_net_ui.js?v=579"></script>
+<script src="js/mv2_net_ui.js?v=591"></script>
 <script src="js/mv2_auth_net.js?v=488"></script>
 <script src="js/mv2_auth_client.js?v=481"></script>
 <script src="js/mv2_save_share.js?v=444"></script>
@@ -366,7 +376,7 @@ window.onerror=function(msg,src,line,col,err){
 <script src="js/awdjoo_level.js?v=444"></script>
 <script src="js/healthwatch.js?v=444"></script>
 <script src="js/awdjoo_map.js?v=444"></script>
-<script src="js/main.js?v=590"></script>
+<script src="js/main.js?v=591"></script>
 <script src="js/crt_room.js?v=444"></script>
 <script src="js/item_lab.js?v=444"></script>
 <script src="js/physics_lab.js?v=444"></script>
@@ -409,7 +419,7 @@ window.onerror=function(msg,src,line,col,err){
 <script src="js/beta_enemy_f.js?v=444"></script>
 <script src="js/foe_stats.js?v=513"></script>
 <script src="js/console16.js?v=570"></script>
-<script src="js/beta_splash.js?v=445"></script>
+<script src="js/beta_splash.js?v=591"></script>
 <script src="js/ui_manual.js?v=520"></script>
 <script src="js/beta_story.js?v=558"></script>
 <!-- beta_telemetry.js off (Paulo, Nov 12: no telemetry, only the save slots, which stay on the player's machine) -->

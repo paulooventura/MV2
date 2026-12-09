@@ -26,7 +26,9 @@
 // ============================================================
 
 // ── UI state ──────────────────────────────────────────────────
-let _gameState='title';
+// T731: start in 'boot' (solid black) so nothing paints before MMR splash
+// (beta_splash.js flips to 'splash' once it loads; title never flashes first).
+let _gameState='boot';
 let _paused=false;
 let _pauseIdx=0, _pauseIdx2=0, _optFromPause=false, _optBackFr=-99, _optRow2=0, _optFollow=0;
 // Title Esc → SHUT DOWN? (Build 428). _quitIdx 0=NO · 1=YES. Off screen is the CRT fade if the host won't close.

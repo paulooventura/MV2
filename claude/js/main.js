@@ -1870,6 +1870,8 @@ function draw(){
   ctx.globalAlpha=1; ctx.globalCompositeOperation='source-over'; ctx.setLineDash([]); ctx.clearRect(0,0,W,H);
   if(_gameState==='quit'){ if(typeof drawQuit==='function') drawQuit(); return; }
   if(_gameState==='off'){ if(typeof drawOff==='function') drawOff(); return; }
+  // T731: black void until beta_splash owns the frame (MMR first, nothing before it)
+  if(_gameState==='boot'){ ctx.setTransform(1,0,0,1,0,0); ctx.globalAlpha=1; ctx.fillStyle='#000'; ctx.fillRect(0,0,W,H); return; }
   if(_gameState==='title'){drawTitle();return;}
   if(_gameState==='tutorial'){drawTutorialChamber();return;}
   if(_gameState==='levels'){drawLevelSelect();return;}

@@ -37,7 +37,14 @@
   let SL_END=0; SLIDES.forEach(sl=>{ sl.len=Math.round(sl.sec*60); SL_END+=sl.len; sl.end=SL_END; });
   const SL_IN=24, SL_OUT=30;
   let show=null;   // {t, out: frames into the fast fade, or -1}
-  if(skip||typeof _gameState==='undefined') return;
+  // T731: page chrome stays hidden (html.mv-booting) until splash hands off to title.
+  function endBootChrome(){
+    try{
+      document.documentElement.classList.remove('mv-booting');
+      const b=document.getElementById('bootBlack'); if(b&&b.parentNode) b.parentNode.removeChild(b);
+    }catch(e){}
+  }
+  if(skip||typeof _gameState==='undefined'){ endBootChrome(); if(typeof _gameState!=='undefined'&&_gameState==='boot') _gameState='title'; return; }
   const IN=48, HOLD=110, OUT=30, LEN=IN+HOLD+OUT;
   const SPLASHES=[
     {src:'assets/splash/mmr-logo.jpg', bg:'#fff', pad:0.86, word:'MMR', sub:'PRESENTS', pal:['#fff6d8','#ffd76a','#ffffff','#c8501e','#ff8a3c','#ffe39a'], rim:'#f6c94a', glow:'rgba(255,150,60,0.7)'},
@@ -95,6 +102,7 @@
   function toTitle(){
     idx=SPLASHES.length; _gameState='title'; if(typeof _titleMenuIdx!=='undefined') _titleMenuIdx=0;
     if(typeof _titleT!=='undefined') _titleT=0; window.MV_TITLE_FADE=24;
+    endBootChrome();
     if(typeof _ensureTitleMusic==='function') try{ _ensureTitleMusic(); }catch(e){}
   }
   function slideAt(){ for(let i=0;i<SLIDES.length;i++) if(show.t<SLIDES[i].end) return i; return SLIDES.length-1; }
@@ -136,7 +144,7 @@
     idx++; t=0;
     if(idx>=SPLASHES.length&&storyWanted()){ show={t:0,out:-1}; return; }
     if(idx===1&&typeof _ensureTitleMusic==='function') try{ _ensureTitleMusic(); }catch(e){}   // the title theme starts with the 2nd logo
-    if(idx>=SPLASHES.length){ _gameState='title'; if(typeof _titleMenuIdx!=='undefined') _titleMenuIdx=0; window.MV_TITLE_FADE=24; }
+    if(idx>=SPLASHES.length){ toTitle(); }
   }
   function skipKey(){ for(const k in Kj){ if(Kj[k]) return true; } return false; }
   const _update=window.update, _draw=window.draw;
