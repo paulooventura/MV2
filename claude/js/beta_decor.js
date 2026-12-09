@@ -501,12 +501,14 @@
     MV_BETA.wtext(drawTextC,'AWDJOO',X(x),Y(floor-67),'#c8e8a8',1); MV_BETA.wtext(drawTextC,'POP. ∞',X(x),Y(floor-56),'#c8e8a8',1); }
   // T728: a cell belongs outdoors only if it is not inside a furnished room.
   // Hyperreal rule — grass, turf and wildflowers never grow on living-room floors.
+  // Room rects end at the top of the floor plank (F=rm.y+rm.h); the solid floor
+  // tile under the furniture sits at cy≈F+T/2, so pad one tile down.
   function cellInRoom(B,c,r){
     if(!B||!B.rooms) return false;
     const cx=c*T+T*0.5, cy=r*T+T*0.5;
     for(const rm of B.rooms){
       if(!rm||!(rm.w>0)) continue;
-      if(cx>=rm.x&&cx<rm.x+rm.w&&cy>=rm.y&&cy<rm.y+rm.h) return true;
+      if(cx>=rm.x&&cx<rm.x+rm.w&&cy>=rm.y&&cy<rm.y+rm.h+T) return true;
     }
     return false;
   }
@@ -1749,7 +1751,9 @@
       }
       if(t0) continue;
       const s=sk(c,r);
-      if(s===4) blitC(tex.stone[r%2],c,r); else if(s===5) blitC(tex.cave[(c*7+r*3)&3],c,r);
+      // Wood-tagged air used to read as a black hole in the house→hill seam (c26–29).
+      // Paint it as timber backfill, same as stone/cave skins already do.
+      if(s===3) blitC(tex.wood,c,r); else if(s===4) blitC(tex.stone[r%2],c,r); else if(s===5) blitC(tex.cave[(c*7+r*3)&3],c,r);
       else if(s>=10&&window.MV_CITY){ /* tower interiors: still live via skip — painted in live pass if needed */ }
     }
     // solids
@@ -1785,12 +1789,13 @@
       if(s===3){ blitC(tex.wood,c,r); continue; }
       if(s===6){ blitC(top?tex.scalesTop:tex.scales,c,r); continue; }
       const depth=r-(B.surfRow[c]||r);
+      const dirtFallback=depth>1?dirtDeep((c*5+r*3)&7,depth):tex.dirt[(c*5+r*3)&7];
       if(art1){
         const outdoorTop=top&&(s===0||s===undefined)&&!cellInRoom(B,c,r);
         const im=depth>1?artSoil((c*5+r*3)&7,depth):artTile(outdoorTop?TILE.grass:TILE.soil);
-        if(im) blitC(im,c,r);
+        blitC(im||dirtFallback,c,r);
       }
-      else blitC(depth>1?dirtDeep((c*5+r*3)&7,depth):tex.dirt[(c*5+r*3)&7],c,r);
+      else blitC(dirtFallback,c,r);
       if((s===0||s===undefined)&&!window._mvNoSoilFx&&!cellInRoom(B,c,r)) g.drawImage(soilFx((c*7+r*13)&15),c*T-ox,r*T-oy,T+1,T+1);
       // turf / grass lip: outdoor dirt tops only (never wood floors or room interiors)
       if(top&&sk(c,r-1)===0&&r<=(B.horizonRow+12)&&(s===0||s===undefined)&&!cellInRoom(B,c,r)){
@@ -1955,7 +1960,7 @@
   // the texture a solid tile of skin s is drawn with (1.3's secret rooms paint their walls back over themselves)
   function solidTex(c,r,s){ if(s>=7&&window.MV_CITY){ const im=MV_CITY.img(c,r,s,false); if(im) return im; }
     return s===1?tex.roof:s===2?tex.brick[r&1]:s===3?tex.wood:s===6?tex.scales:tex.dirt[(c*5+r*3)&7]; }
-  window.MV_BETA_DECOR={P, world, solidTex, tileTextures, itemCrateScreen, itemCrate, isolatorIcon, sky, seed, crystal, itemCrate, glow, teardrop, choirLevel:()=>MV_BETA.choirLevel||0};
+  window.MV_BETA_DECOR={P, world, solidTex, tileTextures, itemCrateScreen, itemCrate, isolatorIcon, sky, seed, crystal, itemCrate, glow, teardrop, choirLevel:()=>MV_BETA.choirLevel||0, invalidateTerrainChunks};
   hookHeartGlow();
   hookFgArt();
 })();

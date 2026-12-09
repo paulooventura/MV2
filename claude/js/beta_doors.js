@@ -138,6 +138,17 @@
     for(let c=13;c<=19;c++) if(gridCell(c,22)===MV_GRID_AIR) gridSet(c,22,MV_GRID_ONEWAY);
     // the shaft under the trap door is cave, not cellar brick
     if(B.skin) for(let r=39;r<=57;r++) for(let c=1;c<=29;c++) if(B.skin[r]&&B.skin[r][c]===4) B.skin[r][c]=5;   // the shaft and the tree's chamber
+    // House→hill ground seam (c26–29, r32–33): LDtk left wood-tagged air here, so the
+    // outdoor floor vanished into a rectangular void under the home's right wall.
+    // Bridge it with wood solids — door at c30 and the basement shaft below stay open.
+    if(B.level&&B.level.cells){
+      for(const r of [32,33]) for(let c=26;c<=29;c++){
+        if(B.level.cells[r]) B.level.cells[r][c]=MV_GRID_SOLID;
+        if(B.skin&&B.skin[r]) B.skin[r][c]=3;
+        gridSet(c,r,MV_GRID_SOLID);
+      }
+      try{ if(window.MV_BETA_DECOR&&MV_BETA_DECOR.invalidateTerrainChunks) MV_BETA_DECOR.invalidateTerrainChunks(null,null); }catch(e){}
+    }
     if(typeof gridYCacheClear==='function') try{ gridYCacheClear(); }catch(e){}
   }
 
