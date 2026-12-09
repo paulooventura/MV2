@@ -941,6 +941,14 @@ function _updatePlayerMoveX(pl){
       fr-(pl._trsLastFr||-999)<24||
       (pl.shots&&pl.shots.some(s=>s&&s.born!=null&&fr-s.born<24))
     )){ cap=Math.min(cap,MOVE_WALK_TOP*0.08); pl.vx*=0.7; }
+  // T729 (Paulo Dec 9): holding TRS charge ≈ anchored so aim stays precise.
+  // Heavier than spam-crawl; tiny crawl still lets you micro-adjust.
+  const _trsHold=!!pl.laserCharging&&((typeof ITEM!=='undefined'&&ITEM===0&&pl===p)||pl.item===0);
+  if(_trsHold){
+    const holdCap=grounded?MOVE_WALK_TOP*0.035:MOVE_WALK*0.12;
+    cap=Math.min(cap,holdCap);
+    pl.vx*=grounded?0.48:0.72;
+  }
   pl._moveCap=cap;
   let accel=(sprint?MOVE_RUN_ACCEL:MOVE_ACCEL)*HS.accel;
   accel*=0.45+0.55*Math.min(1,spin*1.6);              // the wheel takes a moment to bite
@@ -948,6 +956,7 @@ function _updatePlayerMoveX(pl){
     const ratio=Math.min(1,Math.abs(pl.vx)/cap);
     accel*=Math.max(0.30,1-0.50*ratio*ratio);
   }
+  if(_trsHold) accel*=grounded?0.22:0.45;              // T729: soft bite while charging TRS
   if(onSlope&&pl._slopeAngle){
     const sinA=Math.sin(pl._slopeAngle);
     const mom=Math.min(1,(pl.momentum||0)+0.15);

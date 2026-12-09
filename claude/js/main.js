@@ -1025,7 +1025,8 @@ function update(){
     let a0=Math.atan2(cy,cx), a1=Math.atan2(ty,tx), d=a1-a0;
     while(d>Math.PI) d-=Math.PI*2;
     while(d<-Math.PI) d+=Math.PI*2;
-    const rate=_trsSweep?0.12:(p._wallAimFree>0?0.4:0.26);
+    // T729: while charging TRS, aim eases slower so micro-sticks feel precise (body is nearly anchored).
+    const rate=p.laserCharging?0.11:(_trsSweep?0.12:(p._wallAimFree>0?0.4:0.26));
     const a=Math.abs(d)<0.02?a1:a0+d*rate;
     p.aimDX=Math.cos(a); p.aimDY=Math.sin(a);
     if(p._wallAimFree>0) p._wallAimFree--;
@@ -1678,6 +1679,8 @@ function drawWorldPass(){
   drawFX(); ctx.globalAlpha=1; ctx.globalCompositeOperation='source-over';
   try{drawCharacter();}catch(err){console.error('player draw',err);}
   if(p2){try{drawCharacterFor(p2);}catch(err){console.error('p2 draw',err);}}
+  // T729: TRS laser sight over the cast so the aim line stays readable
+  try{ if(typeof drawTrsLaserSight==='function'){ drawTrsLaserSight(p); if(p2) drawTrsLaserSight(p2); } }catch(e){}
   // Online seats 3–5 puppets (T639) — drawn after p2.
   try{
     const ex=(window.MV_NET&&MV_NET.extras)?MV_NET.extras():[];
@@ -1944,6 +1947,7 @@ function draw(){
   drawFX(); ctx.globalAlpha=1; ctx.globalCompositeOperation='source-over';
   try{drawCharacter();}catch(err){console.error('player draw',err);}
   if(p2){try{drawCharacterFor(p2);}catch(err){console.error('p2 draw',err);}}
+  try{ if(typeof drawTrsLaserSight==='function'){ drawTrsLaserSight(p); if(p2) drawTrsLaserSight(p2); } }catch(e){}
   try{
     const ex=(window.MV_NET&&MV_NET.extras)?MV_NET.extras():[];
     for(let i=0;i<ex.length;i++){ if(ex[i]) try{drawCharacterFor(ex[i]);}catch(err){console.error('net extra draw',err);} }

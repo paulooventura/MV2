@@ -3208,6 +3208,50 @@ function connectorTipWorld(itemOverride=ITEM){
   const reach=(itemOverride===2?42:itemOverride===0?50:40)*sc;
   return {x:pose.tipX+Math.cos(a)*reach,y:pose.tipY+Math.sin(a)*reach};
 }
+// T729 (Paulo Dec 9): laser sight while holding/charging TRS — shows where the shot goes.
+function drawTrsLaserSight(pl){
+  if(!pl||!pl.laserCharging||(pl.laserCharge||0)<=0) return;
+  const held=(pl.item!=null?pl.item:(pl===p?ITEM:-1));
+  if(held!==0) return;
+  // Prefer this player's cached arm pose (P2-safe); fall back to a fresh compute.
+  const pose=pl._armPose||(typeof computeConnectorArmPose==='function'?computeConnectorArmPose(pl):null);
+  if(!pose) return;
+  const a=pose.aimAngle, sc=typeof _itemArtScale==='function'?_itemArtScale(0):1;
+  const reach=50*sc;
+  const tip={x:pose.tipX+Math.cos(a)*reach,y:pose.tipY+Math.sin(a)*reach};
+  if(!isFinite(tip.x)||!isFinite(tip.y)) return;
+  let dx=pl.aimDX, dy=pl.aimDY, L=Math.hypot(dx||0,dy||0);
+  if(L<0.08){ dx=pl.fc?1:-1; dy=0; L=1; }
+  dx/=L; dy/=L;
+  const max=520, step=6;
+  let hitX=tip.x+dx*max, hitY=tip.y+dy*max;
+  const solid=typeof gridWorldSolid==='function'?gridWorldSolid:null;
+  if(solid){
+    for(let d=step;d<=max;d+=step){
+      const x=tip.x+dx*d, y=tip.y+dy*d;
+      if(solid(x,y)){ hitX=x; hitY=y; break; }
+    }
+  }
+  const x0=sx(tip.x), y0=sy(tip.y), x1=sx(hitX), y1=sy(hitY);
+  const isVen=pl.hero==='venture';
+  const drain=typeof trsChargeDrainK==='function'?trsChargeDrainK(pl):Math.max(0,1-(pl.itemStamina||100)/100);
+  const a=0.28+0.45*Math.min(1,(pl.laserCharge||0)/20)+0.2*drain;
+  ctx.save();
+  ctx.globalAlpha=Math.min(0.85,a);
+  ctx.strokeStyle=isVen?'rgba(255,90,120,0.95)':'rgba(210,140,255,0.95)';
+  ctx.lineWidth=Math.max(1,sw(1.25));
+  ctx.beginPath(); ctx.moveTo(x0,y0); ctx.lineTo(x1,y1); ctx.stroke();
+  ctx.globalAlpha=Math.min(0.55,a*0.7);
+  ctx.strokeStyle=isVen?'rgba(255,200,210,0.7)':'rgba(240,210,255,0.7)';
+  ctx.lineWidth=Math.max(1,sw(0.7));
+  if(ctx.setLineDash) ctx.setLineDash([sw(5),sw(4)]);
+  ctx.beginPath(); ctx.moveTo(x0,y0); ctx.lineTo(x1,y1); ctx.stroke();
+  if(ctx.setLineDash) ctx.setLineDash([]);
+  ctx.globalAlpha=Math.min(1,0.55+a*0.5);
+  ctx.fillStyle=isVen?'#ffd0d8':'#f0e0ff';
+  ctx.beginPath(); ctx.arc(x1,y1,Math.max(1.5,sw(2.4+drain*1.6)),0,Math.PI*2); ctx.fill();
+  ctx.restore();
+}
 // Dotted pixel line (every `gap`-th pixel) â€” SMS dash effect.
 function pxDots(x0,y0,x1,y1,col,gap=3,phase=0){
   const dx=x1-x0,dy=y1-y0;
