@@ -314,10 +314,11 @@
   let QROWS=null, QLAB=0;
   const qBar=[];
   function qualityRows(){
-    const HS=typeof HERO_STATS!=='undefined'?HERO_STATS:{mind:{top:1,accel:1,punch:{dmg:13,loadF:24,loadDmg:40,loadReach:54}},venture:{top:0.9,accel:1.3,punch:{dmg:18,loadF:14,loadDmg:30,loadReach:66}}};
-    const regM=typeof LIFE_REGEN_FRAMES!=='undefined'?LIFE_REGEN_FRAMES:60, regV=typeof LIFE_REGEN_FRAMES_VEN!=='undefined'?LIFE_REGEN_FRAMES_VEN:84;
+    const HS=typeof HERO_STATS!=='undefined'?HERO_STATS:{mind:{top:1,accel:0.98,punch:{dmg:14,loadF:26,loadDmg:44,loadReach:50}},venture:{top:0.94,accel:1.2,punch:{dmg:17,loadF:16,loadDmg:34,loadReach:60}}};
+    const regM=typeof LIFE_REGEN_FRAMES!=='undefined'?LIFE_REGEN_FRAMES:60, regV=typeof LIFE_REGEN_FRAMES_VEN!=='undefined'?LIFE_REGEN_FRAMES_VEN:72;
     const wM=(window.MV_BETA&&MV_BETA.WEIGHT&&MV_BETA.WEIGHT.mindTotal)||9.5, wV=7.6;   // Venture's 7.6: beta_level.js bodyMass
     const m=HS.mind, v=HS.venture;
+    // POWER REFILL: both brothers use the same IHP regen in main.js — show a tie (was a fake 1.5 vs 2.1).
     return [
       ['TOP SPEED', m.top, v.top],
       ['PICK-UP', m.accel, v.accel],
@@ -326,7 +327,7 @@
       ['QUICK LOAD', 1/m.punch.loadF, 1/v.punch.loadF],
       ['LOADED REACH', m.punch.loadReach, v.punch.loadReach],
       ['HEALING', 1/regM, 1/regV],
-      ['POWER REFILL', 1.5, 2.1],                                                         // main.js itemStamina refill
+      ['POWER REFILL', 1, 1],
       ['WEIGHT', wM, wV],
     ];
   }

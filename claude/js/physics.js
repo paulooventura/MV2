@@ -73,7 +73,7 @@ const RUN_RAMP_RATE=MOVE_RUN_RAMP;
 const FALL_DMG_VY=9.2;
 // Paulo (Oct 22): HP refills faster — MIND heals quickest (a pip every 1 s), Venture a little slower
 const LIFE_REGEN_FRAMES=60;        // MIND: one pip (20 HP) every 1 s (was 2 s); a hit still resets the wait
-const LIFE_REGEN_FRAMES_VEN=84;    // Venture: one pip every 1.4 s
+const LIFE_REGEN_FRAMES_VEN=72;    // Venture: one pip every 1.2 s (T727: closer to MIND so the heal bar evens out)
 const KNOWL_TREE_BOOST=2;
 let _knowlTreeZone=null;
 

@@ -477,12 +477,13 @@ function isJump(){ return _bindDown('jump'); }
 function isJumpJ(){ return _bindJ('jump'); }
 function isPunch(){ return _bindDown('punch'); }
 
-// Paulo (#32/#38): MIND has the higher top speed, Venture gets going sooner. Venture's
-// regular punch is shorter and harder; his loaded punch loads faster, reaches further, hits softer.
-// MIND is the baseline (top/accel/spool 1).
+// Paulo (#32/#38 + Dec 9 T727): unique kits that even out on the select VU.
+// MIND = steady lead: higher top speed, heavier loaded punch, heals faster, more heft.
+// Venture = snappy brother: quicker pick-up, harder light punch, faster charge, longer loaded reach.
+// Margins stay modest so neither bar cluster looks "overall stronger".
 const HERO_STATS={
-  mind:   {top:1.00, accel:1.00, spool:1.00, punch:{dmg:13, reach:31, loadF:24, loadDmg:40, loadReach:54}},
-  venture:{top:0.90, accel:1.30, spool:1.45, punch:{dmg:18, reach:24, loadF:14, loadDmg:30, loadReach:66}},
+  mind:   {top:1.00, accel:0.98, spool:1.00, punch:{dmg:14, reach:32, loadF:26, loadDmg:44, loadReach:50}},
+  venture:{top:0.94, accel:1.20, spool:1.32, punch:{dmg:17, reach:24, loadF:16, loadDmg:34, loadReach:60}},
 };
 function _heroStats(pl){ return HERO_STATS[pl&&pl.hero==='venture'?'venture':'mind']; }
 function _heroPunch(pl){ return _heroStats(pl).punch; }
@@ -495,7 +496,7 @@ const _SPRINT_TAP=12, _SPRINT_ARM=16;   // Paulo (Oct 22): sprint = a quick doub
 const _FWD_TAP=14, _FWD_GAP=16, _FWD_PAIR=6;   // forward tap length, gap before the second forward, button/forward pairing window
 // Paulo: the punch button is shared. A DOUBLE TAP after idle flips Sports/Turbo;
 // a HOLD charges the loaded punch. Keep the tap window below both heroes' load
-// thresholds (MIND loadF=24, Venture loadF=14) so a loaded punch is never read as
+// thresholds (MIND loadF=26, Venture loadF=16) so a loaded punch is never read as
 // a turbo tap. A single short tap is just a normal light punch.
 // Real keyboard/gamepad taps are NOT 3 frames - in a real browser a quick tap is
 // ~10-20 frames (60 fps). The old 12-frame window rejected every real tap as a
