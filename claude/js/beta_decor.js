@@ -499,6 +499,17 @@
     const a=Math.sin(fr*0.02)*0.02; ctx.save(); ctx.translate(X(x),Y(floor-70)); ctx.rotate(a);
     ctx.fillStyle='#24402a'; ctx.fillRect(-S(34),-S(4),S(68),S(30)); ctx.fillStyle='#2e5234'; ctx.fillRect(-S(31),-S(1),S(62),S(24)); ctx.restore();
     MV_BETA.wtext(drawTextC,'AWDJOO',X(x),Y(floor-67),'#c8e8a8',1); MV_BETA.wtext(drawTextC,'POP. ∞',X(x),Y(floor-56),'#c8e8a8',1); }
+  // T728: a cell belongs outdoors only if it is not inside a furnished room.
+  // Hyperreal rule — grass, turf and wildflowers never grow on living-room floors.
+  function cellInRoom(B,c,r){
+    if(!B||!B.rooms) return false;
+    const cx=c*T+T*0.5, cy=r*T+T*0.5;
+    for(const rm of B.rooms){
+      if(!rm||!(rm.w>0)) continue;
+      if(cx>=rm.x&&cx<rm.x+rm.w&&cy>=rm.y&&cy<rm.y+rm.h) return true;
+    }
+    return false;
+  }
   // flowers + grass tufts on top of the ground: they sway with a little wind
   function flowers(c,r){
     const wind=Math.sin(fr*0.02+c*0.15)*0.18+Math.sin(fr*0.07+c*0.6)*0.08;
@@ -1602,9 +1613,9 @@
         artDraw(TILE.fronds,-S(22),-S(20),S(48),S(44),0.44); ctx.restore();
       }
     }
-    // the picket fence along the distant street, parallax and clipped
-    const fs=S(T)+1, shift=((camX*0.4)%fs+fs)%fs;
-    for(let x=-shift;x<W+fs;x+=fs) artDraw(TILE.fence,x,base+S(6),fs,fs,0.46);
+    // picket fence on the distant street — under the far houses, never across the play roof
+    const fs=S(T)+1, shift=((camX*0.4)%fs+fs)%fs, fenceY=base+S(78);
+    if(fenceY<H-S(8)) for(let x=-shift;x<W+fs;x+=fs) artDraw(TILE.fence,x,fenceY,fs,fs,0.40);
   }
   // 1.1: a few neighbours strolling on the real ground (small, distant, capped)
   function suburbStroll(B){
@@ -1698,7 +1709,7 @@
   // tile chunks in world pixels; blit one image per chunk. Flowers + rim vines stay live (they sway).
   const CH=16;
   const _tChunks=new Map(); // key -> canvas
-  let _tStage=null, _tArt=false;
+  let _tStage=null, _tArt=false, _tRooms=-1;
   function invalidateTerrainChunks(c,r){
     if(c==null||r==null){ _tChunks.clear(); return; }
     const key=_tStage+':'+((c/CH)|0)+':'+((r/CH)|0)+':'+(_tArt?1:0);
@@ -1774,10 +1785,15 @@
       if(s===3){ blitC(tex.wood,c,r); continue; }
       if(s===6){ blitC(top?tex.scalesTop:tex.scales,c,r); continue; }
       const depth=r-(B.surfRow[c]||r);
-      if(art1){ const im=depth>1?artSoil((c*5+r*3)&7,depth):artTile(top?TILE.grass:TILE.soil); if(im) blitC(im,c,r); }
+      if(art1){
+        const outdoorTop=top&&(s===0||s===undefined)&&!cellInRoom(B,c,r);
+        const im=depth>1?artSoil((c*5+r*3)&7,depth):artTile(outdoorTop?TILE.grass:TILE.soil);
+        if(im) blitC(im,c,r);
+      }
       else blitC(depth>1?dirtDeep((c*5+r*3)&7,depth):tex.dirt[(c*5+r*3)&7],c,r);
-      if((s===0||s===undefined)&&!window._mvNoSoilFx) g.drawImage(soilFx((c*7+r*13)&15),c*T-ox,r*T-oy,T+1,T+1);
-      if(top&&sk(c,r-1)===0&&r<=(B.horizonRow+12)){
+      if((s===0||s===undefined)&&!window._mvNoSoilFx&&!cellInRoom(B,c,r)) g.drawImage(soilFx((c*7+r*13)&15),c*T-ox,r*T-oy,T+1,T+1);
+      // turf / grass lip: outdoor dirt tops only (never wood floors or room interiors)
+      if(top&&sk(c,r-1)===0&&r<=(B.horizonRow+12)&&(s===0||s===undefined)&&!cellInRoom(B,c,r)){
         if(art1){ rectC(c*T,r*T,T,2,'rgba(180,240,150,0.35)'); }
         else { rectC(c*T,r*T,T,6,P.grass); rectC(c*T,r*T+5,T,2,P.grassD); }
         if(!B.stageId||B.stageId==='1.1'||B.stageId==='1.2') g.drawImage(turfTex((c*5+r)&7),c*T-ox,r*T-TURF_UP-oy,T+1,T+TURF_UP);
@@ -1785,8 +1801,8 @@
     }
   }
   function drawTerrainChunks(B,cells,sk,art1,c0,c1,r0,r1){
-    const artFlag=art1?1:0;
-    if(_tStage!==B.stageId||_tArt!==!!art1){ _tChunks.clear(); _tStage=B.stageId; _tArt=!!art1; }
+    const artFlag=art1?1:0, roomN=(B.rooms&&B.rooms.length)|0;
+    if(_tStage!==B.stageId||_tArt!==!!art1||_tRooms!==roomN){ _tChunks.clear(); _tStage=B.stageId; _tArt=!!art1; _tRooms=roomN; }
     const cx0=(c0/CH)|0, cx1=(c1/CH)|0, cy0=(r0/CH)|0, cy1=(r1/CH)|0;
     let baked=0, blit=0;
     for(let cy=cy0;cy<=cy1;cy++) for(let cx=cx0;cx<=cx1;cx++){
@@ -1869,12 +1885,14 @@
       if(d._len==null){ const top=d.y+d.dy; let bot=top+d.len; if(typeof gridSolid==='function') for(const ex of [4,36]){ const c=Math.floor((d.x+d.dx+ex)/T); let r=Math.floor(top/T); while(r<Math.floor(top/T)+12&&!gridSolid(c,r)) r++; bot=Math.max(bot,r*T+10); } d._len=bot-top; }
       chimney(d.x+d.dx, d.y+d.dy, d.y+d.dy+d._len); }
     sec('houses');
-    // swaying grass/flowers on open tops (baked turf stays under them)
+    // swaying grass/flowers on open outdoor tops only (never inside rooms)
     for(let r=r0;r<=r1;r++) for(let c=c0;c<=c1;c++){
       if(cells[r][c]!==1) continue;
       const top=r>0&&!cells[r-1][c]; if(!top) continue;
       if(sk(c,r-1)!==0||r>(B.horizonRow+12)) continue;
       if(sk(c,r)>=7) continue;
+      if(cellInRoom(B,c,r)) continue;
+      const s=sk(c,r); if(s===1||s===2||s===3||s===6) continue;   // roof/brick/wood/scales = built surface
       flowers(c,r);
     }
     sec('flowers');

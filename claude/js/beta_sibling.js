@@ -638,8 +638,10 @@
     const using=!!(p.xlrOn||p.magOn||p.pCharging||p.pt>0||p.fireRecoil>0);
     const urgent=!!t&&(t.dP<160||(p.hp||0)<(p.maxHp||100)*0.5);
     const load=A&&A.kind==='pull'&&A.tgt?A.tgt.x+(A.tgt.w||32)/2:null;
-    const wander=!t&&still&&sp&&fr>=sp.until;                                 // you're hanging about: it finds somewhere new to be
-    if(wander) S._pref=90+Math.random()*90;
+    // T728 (Paulo Dec 9): when you hang about it used to re-roll a new side every few
+    // seconds and hop left/right with no job. Hyperreal companion: hold formation on your
+    // back, glance/play (idlePlay) — only re-pick for threats, jobs, or when you move.
+    const wander=false;
     let best=null, bs=-1e9;
     for(let k=-8;k<=8;k++){
       if(k>-3&&k<3) continue;                                                   // never within PERSONAL of you
@@ -654,18 +656,17 @@
         if(side===Math.sign(t.ex-(p.x+SW/2))) s+=urgent?60:30;                // between it and you
         if(dT<90) s-=90;                                                      // not in its face
       }else{
-        if(side===S._side) s+=18;                                             // it likes your back, but that's not a rule
+        if(side===S._side) s+=28;                                             // hold your back / cover side
         if(Math.abs(p.vx||0)>1.5&&side===Math.sign(p.vx)) s-=45;              // never out in front of you while you run
         if(using&&side===(p.fc?1:-1)&&Math.abs(fy-feet)<60) s-=60;            // out of your line of fire
         if(load!=null&&side===Math.sign(load-(p.x+SW/2))) s-=50;              // clear of the load you're hauling
-        if(still) s+=(Math.random()-0.5)*24;                                  // it looks around on its own
       }
-      if(sp&&Math.abs(x-sp.x)<26) s+=wander?-30:14;
+      if(sp&&Math.abs(x-sp.x)<26) s+=22;                                      // stay put when calm
       if(s>bs){ bs=s; best={x, y:fy-FEET_OFF}; }
     }
     if(!best) best={x:p.x+S._side*(PERSONAL+8), y:p.y, fb:true};
     else if(!sp||Math.abs(best.x-sp.x)>30) stats.spots++;
-    best.px=p.x; best.py=p.y; best.th=!!t; best.until=fr+(t?30:still?180+(Math.random()*180|0):45);
+    best.px=p.x; best.py=p.y; best.th=!!t; best.until=fr+(t?30:still?720:90);
     return S._spot=best;
   }
   // a punch from its glove (the hit lands at once; the arm is drawn by the game from S.pt)

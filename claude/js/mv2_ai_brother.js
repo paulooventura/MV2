@@ -781,9 +781,9 @@
     if(exitK>=0){ goalK=exitK; mode='quest'; }
     if(SOLO){
       // Navi: he goes ahead to what is next, but waits for you. While you are playing (you moved lately) he never gets more than ~650 px ahead:
-      // he stops, hops now and then so you can see where he is, and goes on when you catch up. If you stand still for 5 s he just gets on with it alone.
+      // he stops and faces you (no hop-in-place — T728 hyperreal intent), and goes on when you catch up. If you stand still for 5 s he just gets on with it alone.
       const hx=p.x, hy=p.y; if(st.hx==null||Math.abs(hx-st.hx)>6||Math.abs(hy-st.hy)>6){ st.hx=hx; st.hy=hy; st.idleT=0; } else st.idleT=(st.idleT|0)+10;
-      if(!nextCrate()&&!B.b1Quest&&(st.idleT|0)<300&&dP>650&&(mode==='gather'||mode==='unlock'||mode==='help'||mode==='hunt'||mode==='collect'||mode==='quest')&&!closeFoe&&!(typeof _shutdownTimer!=='undefined'&&_shutdownTimer>0)){ mode='wait'; goalK=st.here>=0?st.here:goalK; if(!bro._waitHop||FR()-bro._waitHop>100){ bro._waitHop=FR(); st.hopNow=true; } }
+      if(!nextCrate()&&!B.b1Quest&&(st.idleT|0)<300&&dP>650&&(mode==='gather'||mode==='unlock'||mode==='help'||mode==='hunt'||mode==='collect'||mode==='quest')&&!closeFoe&&!(typeof _shutdownTimer!=='undefined'&&_shutdownTimer>0)){ mode='wait'; goalK=st.here>=0?st.here:goalK; st.hopNow=false; if(p) bro.fc=p.x>=bro.x; }
       watchdog(mode,goalK);
     }
     const gap=pc.x-bc.x;

@@ -58,22 +58,9 @@
     for(let d=0;d<=maxD;d+=8){ if(gridWorldSolid(wx,wy+d)) return d; }
     return null;
   }
-  function floorShadow(wx,wy,w,always){
-    const d=floorBelow(wx,wy+2,260);
-    if(d==null||(!always&&d<6)) return;
-    const t=clamp(1-d/260,0,1), y=sy(Math.floor((wy+2+d)/32)*32);
-    let lx=-0.3;
-    const L=window.MV_LIGHT;
-    if(L&&L.sample){ try{ lx=L.sample(sx(wx),y).x; }catch(e){} }
-    const x=sx(wx)-lx*sw(10+d*0.08), rw=Math.max(4,sw(w*0.55*(0.45+0.55*t))), rh=Math.max(2,sw(5.5*(0.5+0.5*t)));
-    ctx.save();
-    const g=ctx.createRadialGradient(x,y,0,x,y,rw);
-    g.addColorStop(0,'rgba(4,2,8,'+(0.62*t*t).toFixed(3)+')'); g.addColorStop(0.6,'rgba(4,2,8,'+(0.36*t*t).toFixed(3)+')'); g.addColorStop(1,'rgba(4,2,8,0)');
-    ctx.fillStyle=g;
-    ctx.translate(x,y); ctx.scale(1,rh/rw); ctx.translate(-x,-y);
-    ctx.beginPath(); ctx.arc(x,y,rw,0,Math.PI*2); ctx.fill();
-    ctx.restore();
-  }
+  // T728 (Paulo Dec 9): no soft shadow "halos" under feet — volume comes from
+  // MV_LIGHT lumens + the lit body rim, not a floating dark oval on the floor.
+  function floorShadow(/*wx,wy,w,always*/){ return; }
 
   // The actor's silhouette minus itself shifted by (ox,oy) leaves a thin edge on one side;
   // tint it and lay it back on the actor.
