@@ -3216,9 +3216,9 @@ function drawTrsLaserSight(pl){
   // Prefer this player's cached arm pose (P2-safe); fall back to a fresh compute.
   const pose=pl._armPose||(typeof computeConnectorArmPose==='function'?computeConnectorArmPose(pl):null);
   if(!pose) return;
-  const a=pose.aimAngle, sc=typeof _itemArtScale==='function'?_itemArtScale(0):1;
+  const aim=pose.aimAngle, sc=typeof _itemArtScale==='function'?_itemArtScale(0):1;
   const reach=50*sc;
-  const tip={x:pose.tipX+Math.cos(a)*reach,y:pose.tipY+Math.sin(a)*reach};
+  const tip={x:pose.tipX+Math.cos(aim)*reach,y:pose.tipY+Math.sin(aim)*reach};
   if(!isFinite(tip.x)||!isFinite(tip.y)) return;
   let dx=pl.aimDX, dy=pl.aimDY, L=Math.hypot(dx||0,dy||0);
   if(L<0.08){ dx=pl.fc?1:-1; dy=0; L=1; }
