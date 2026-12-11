@@ -3235,19 +3235,19 @@ function drawTrsLaserSight(pl){
   const x0=sx(tip.x), y0=sy(tip.y), x1=sx(hitX), y1=sy(hitY);
   const isVen=pl.hero==='venture';
   const drain=typeof trsChargeDrainK==='function'?trsChargeDrainK(pl):Math.max(0,1-(pl.itemStamina||100)/100);
-  const a=0.28+0.45*Math.min(1,(pl.laserCharge||0)/20)+0.2*drain;
+  const glow=0.28+0.45*Math.min(1,(pl.laserCharge||0)/20)+0.2*drain;   // was a 2nd `const a`: a syntax error that blanked the game (build 592)
   ctx.save();
-  ctx.globalAlpha=Math.min(0.85,a);
+  ctx.globalAlpha=Math.min(0.85,glow);
   ctx.strokeStyle=isVen?'rgba(255,90,120,0.95)':'rgba(210,140,255,0.95)';
   ctx.lineWidth=Math.max(1,sw(1.25));
   ctx.beginPath(); ctx.moveTo(x0,y0); ctx.lineTo(x1,y1); ctx.stroke();
-  ctx.globalAlpha=Math.min(0.55,a*0.7);
+  ctx.globalAlpha=Math.min(0.55,glow*0.7);
   ctx.strokeStyle=isVen?'rgba(255,200,210,0.7)':'rgba(240,210,255,0.7)';
   ctx.lineWidth=Math.max(1,sw(0.7));
   if(ctx.setLineDash) ctx.setLineDash([sw(5),sw(4)]);
   ctx.beginPath(); ctx.moveTo(x0,y0); ctx.lineTo(x1,y1); ctx.stroke();
   if(ctx.setLineDash) ctx.setLineDash([]);
-  ctx.globalAlpha=Math.min(1,0.55+a*0.5);
+  ctx.globalAlpha=Math.min(1,0.55+glow*0.5);
   ctx.fillStyle=isVen?'#ffd0d8':'#f0e0ff';
   ctx.beginPath(); ctx.arc(x1,y1,Math.max(1.5,sw(2.4+drain*1.6)),0,Math.PI*2); ctx.fill();
   ctx.restore();
