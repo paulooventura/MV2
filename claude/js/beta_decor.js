@@ -1656,7 +1656,19 @@
   function drawTownPlate(d){
     const ox=townParallaxX(d);
     ctx.save(); ctx.translate(ox,0);
-    bgTown(d); townTraffic(d);
+    // Keep the long 1.2 slope (cols 7–16, rows 32–41) clear so terrain stays in front.
+    if(window.MV_BETA&&MV_BETA.stageId==='1.2'){
+      const x0=X(7*T)-ox, y0=Y(32*T), ww=S(10*T)+2, hh=S(12*T)+2;
+      ctx.save();
+      ctx.beginPath();
+      ctx.rect(-1e5,-1e5,2e5,2e5);
+      ctx.rect(x0, y0, ww, hh);
+      ctx.clip('evenodd');
+      bgTown(d); townTraffic(d);
+      ctx.restore();
+    }else{
+      bgTown(d); townTraffic(d);
+    }
     ctx.restore();
   }
   // 1.3: high up in the busy sky, a few distant drones with blinking lamps
@@ -1777,7 +1789,8 @@
         }
         continue;
       }
-      if(s>=7&&window.MV_CITY&&MV_CITY.solid(c,r,s,top)) continue;
+      // Bake facades into the chunk (MV_CITY.solid draws to the live ctx — wrong during bake).
+      if(s>=7&&window.MV_CITY){ const im=MV_CITY.img(c,r,s,top); if(im){ blitC(im,c,r); continue; } }
       if(s===1){
         if(art1){ const im=artTile(hash(c,r)<0.22?TILE.roofTeal:TILE.roof); if(im){ blitC(im,c,r); continue; } }
         blitC(top?tex.roofTop:tex.roof,c,r); continue;
@@ -1872,20 +1885,21 @@
     if(window.MV_CITY&&MV_CITY.bgCars) try{ MV_CITY.bgCars(B); }catch(e){}   // 1.3's flying cars: behind everything
     sec('skin+cars');
     // Paulo Dec 8 / T725: bake static terrain tiles into chunks (one drawImage each), keep sway live
-    // Stage 1.2 town plate used to paint over the long slope. Draw it first so the slope stays in front.
-    for(const d of B.decor) if(d.kind==='town') drawTownPlate(d);
     drawTerrainChunks(B,cells,sk,art1,c0,c1,r0,r1);
     sec('chunks');
-    // 1.3 tower interiors still use CITY.air (not in the bake — it writes through MV_CITY)
+    // 1.3: live tower facades + interiors (bake also stores facades; live covers any hole)
     if(window.MV_CITY&&B.stageId==='1.3'){
       for(let r=r0;r<=r1;r++) for(let c=c0;c<=c1;c++){
-        if(cells[r][c]) continue;
-        const s=sk(c,r); if(s>=10) MV_CITY.air(c,r,s);
+        const s=sk(c,r);
+        if(cells[r][c]){
+          if(s>=7&&s<=9){ const top=r>0&&!cells[r-1][c]; MV_CITY.solid(c,r,s,top); }
+        }else if(s>=10) MV_CITY.air(c,r,s);
       }
     }
     for(const rm of B.rooms) if(inView(rm.x,rm.y,rm.w,rm.h)){ if(rm.style==='home') familyHome(rm); else laituHome(rm); }
     sec('rooms');
-    for(const d of B.decor){ if(d.kind==='town'){ /* drawn before terrain so the slope stays visible */ } else if(d.kind==='house') bgHouse(d); else if(d.kind==='building') building(d); else if(d.kind==='houseInside') houseInside(d); else if(d.kind==='porch') porch(d); }
+    // Town after terrain so houses stay visible; plate clips the long slope clear (see drawTownPlate).
+    for(const d of B.decor){ if(d.kind==='town'){ drawTownPlate(d); } else if(d.kind==='house') bgHouse(d); else if(d.kind==='building') building(d); else if(d.kind==='houseInside') houseInside(d); else if(d.kind==='porch') porch(d); }
     // Paulo, Nov 13: "that chimney on top of our house looks like it's floating". It goes down to the roof under it now
     // (the deeper of its two edges, so the stepped roof never shows a gap under one side)
     for(const d of B.decor) if(d.kind==='chimney'){

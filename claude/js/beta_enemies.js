@@ -27,12 +27,36 @@
 // ============================================================
 (function(){
   'use strict';
+  // Body art: prefer the animated enemy sheets (level 1.2 / 1.3 cast). Flat
+  // single-frame PNGs remain as a fallback when a sheet has not loaded yet.
   const FOE_SPR={};
+  const FOE_SHEET={
+    circle:{src:'assets/enemies/foe-sine-sheet.png', cols:3, rows:10, fw:64, fh:48},
+    tri:{src:'assets/enemies/foe-triangle-sheet.png', cols:3, rows:10, fw:64, fh:48},
+    square:{src:'assets/enemies/foe-square-sheet.png', cols:3, rows:10, fw:64, fh:48},
+  };
   function foeSpr(name, src){ const im=new Image(); im.src=src; FOE_SPR[name]=im; }
   foeSpr('circle','assets/foes/foe-a-circle.png');
   foeSpr('tri','assets/foes/foe-b-triangle.png');
   foeSpr('square','assets/foes/foe-c-square.png');
-  function foeSprReady(name){ const im=FOE_SPR[name]; return !!(im&&im.complete&&im.naturalWidth>0); }
+  for(const k of Object.keys(FOE_SHEET)){ const s=FOE_SHEET[k], im=new Image(); im.src=s.src; s.im=im; }
+  function foeSprReady(name){
+    const sh=FOE_SHEET[name];
+    if(sh&&sh.im&&sh.im.complete&&sh.im.naturalWidth>0) return true;
+    const im=FOE_SPR[name]; return !!(im&&im.complete&&im.naturalWidth>0);
+  }
+  function drawFoeSprite(name, dw, dh, frame){
+    const sh=FOE_SHEET[name];
+    if(sh&&sh.im&&sh.im.complete&&sh.im.naturalWidth>0){
+      const cols=sh.cols, n=cols*sh.rows, f=((frame|0)%n+n)%n;
+      const sx0=(f%cols)*sh.fw, sy0=((f/cols)|0)*sh.fh;
+      ctx.drawImage(sh.im, sx0, sy0, sh.fw, sh.fh, -dw/2, -dh/2, dw, dh);
+      return true;
+    }
+    const im=FOE_SPR[name];
+    if(im&&im.complete&&im.naturalWidth>0){ ctx.drawImage(im, -dw/2, -dh/2, dw, dh); return true; }
+    return false;
+  }
   const B=window.MV_BETA; if(!B) return;
   const T=32;
   const DIFF=()=>B.difficulty||2;
@@ -1439,12 +1463,23 @@
     else if(nsh){ ctx.translate(0,sw(nsh.cOff-(e._lift||0))); ctx.rotate(e.ang||0); ctx.translate(0,-sw(nsh.cOff)); }   // on a notch, swinging, tumbling
     else if(e.ang) ctx.rotate(e.ang);
     if(foeSprReady(e._ai) && !e.mirror){
-      const im=FOE_SPR[e._ai];
       const dw=e._ai==='tri'?sw(e.w):s;
       const dh=e._ai==='tri'?sw(e.h):s;
-      ctx.drawImage(im, -dw/2, -dh/2, dw, dh);
-      ctx.restore();
-      return;
+      const frame=(typeof fr==='number'?fr:0)>>2;
+      const anim=e.alive?(e._ai==='circle'?((e.roll||0)*3)|0:frame+(e.stepCd||0)):frame;
+      if(drawFoeSprite(e._ai, dw, dh, anim)){
+        // Keep the ink face / heat read so the sheet body still acts alive
+        const spin=e._ai==='circle'?(e.roll||0):0;
+        const faceRides=!e.alive;
+        if(spin&&!faceRides) ctx.rotate(-spin);
+        const rot=spin?0:((!e._ai||e._ai==='circle')?0:(e.ang||0)+(e.og?(e.gAng||0):0));
+        const lk=e.look||{x:0,y:0}, cr=Math.cos(-rot), sr=Math.sin(-rot);
+        if(!(e.alive&&window.MV_CONSOLE&&MV_CONSOLE.mode==='gore')) inkFace(ctx,s,e._ai,ink,off,off?0:lk.x*cr-lk.y*sr,off?0:lk.x*sr+lk.y*cr,rot,e);
+        if(spin&&!faceRides) ctx.rotate(spin);
+        if(B.drawEnemyMark&&e.mark) B.drawEnemyMark(e);
+        ctx.restore();
+        return;
+      }
     }
     ctx.fillStyle=fill; ctx.lineJoin='miter'; ctx.miterLimit=2.4;
     const shape=()=>{ ctx.beginPath();

@@ -1898,12 +1898,22 @@ const LAITU_TUBE=new Image();
 LAITU_TUBE.src='assets/ui/laitu-tube-amp-v1.png';
 function drawLaituFigure(cx,feetY,scale,opts={}){
   if(LAITU_TUBE.complete && LAITU_TUBE.naturalWidth){
-    const h=72*(scale||1), w=h*(LAITU_TUBE.naturalWidth/LAITU_TUBE.naturalHeight);
+    const s=scale||1;
+    const h=72*s, w=h*(LAITU_TUBE.naturalWidth/LAITU_TUBE.naturalHeight);
     const faceR=!opts || opts.faceR!==false;
+    const ph=opts.walkPhase||0, stepping=!!opts.walkPhase;
+    const swing=stepping?Math.sin(ph):0;
+    const bob=(opts.bob||0)+(stepping?Math.abs(Math.sin(ph*2))*2.4*s:0);
+    const glow=0.72+0.28*Math.sin((typeof fr==='number'?fr:0)*0.07+(opts.glowPhase||0));
     ctx.save();
-    ctx.translate(cx, feetY);
+    ctx.translate(cx, feetY+bob);
     if(!faceR) ctx.scale(-1,1);
+    if(stepping) ctx.rotate(swing*0.07);
     ctx.imageSmoothingEnabled=true;
+    // Soft idle pulse so the tube amp still breathes when standing
+    const pulse=1+(stepping?0:0.012*Math.sin((typeof fr==='number'?fr:0)*0.11+(opts.glowPhase||0)));
+    ctx.scale(pulse, pulse);
+    ctx.globalAlpha=0.92+0.08*glow;
     ctx.drawImage(LAITU_TUBE, -w/2, -h, w, h);
     ctx.restore();
     return;

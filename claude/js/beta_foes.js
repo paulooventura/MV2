@@ -808,8 +808,6 @@
       if(typeof uiShowToast==='function') uiShowToast('THE HEPTAGON FALLS - THE BOWL GIVES WAY');
     },1300);
   }
-  const TRADZKUL_SLAB=new Image();
-  TRADZKUL_SLAB.src='assets/boss/tradzkul-slab-v1-sprite.png';
   function drawBoss(e){
     const gr=typeof foeGroove==='function'?foeGroove(e):null;      // audio-locked heavy sway (visual only)
     const cx=sx(e.x+e.w/2), cy=sy(e.y+e.h/2)-sw(e._lift||0)+(gr?gr.dy:0), R=sw(56), off=!e.alive;
@@ -887,10 +885,6 @@
     if(mk>0&&e._mockLine&&typeof drawTextC==='function'){                                              // the taunt, over its head
       // (Nov 19, Paulo) the balloon is painted in the foreground pass, in front of every character (flushed below)
       const q=(B._mockQ=B._mockQ||[]); if(q.length<24) q.push({cx,ty:cy-R*1.55,a:Math.min(1,mk*1.5),txt:e._mockLine});
-    }
-    if(TRADZKUL_SLAB.complete && TRADZKUL_SLAB.naturalWidth){
-      const sh=R*2.6, swd=sh*(TRADZKUL_SLAB.naturalWidth/TRADZKUL_SLAB.naturalHeight);
-      ctx.drawImage(TRADZKUL_SLAB, cx-swd/2, cy-sh/2, swd, sh);
     }
   }
 
