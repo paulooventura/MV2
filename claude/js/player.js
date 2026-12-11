@@ -1894,7 +1894,20 @@ function _advanceCutscene(){
 }
 
 // ── Laitu draw (vector art) ───────────────────────────────────
+const LAITU_TUBE=new Image();
+LAITU_TUBE.src='assets/ui/laitu-tube-amp-v1.png';
 function drawLaituFigure(cx,feetY,scale,opts={}){
+  if(LAITU_TUBE.complete && LAITU_TUBE.naturalWidth){
+    const h=72*(scale||1), w=h*(LAITU_TUBE.naturalWidth/LAITU_TUBE.naturalHeight);
+    const faceR=!opts || opts.faceR!==false;
+    ctx.save();
+    ctx.translate(cx, feetY);
+    if(!faceR) ctx.scale(-1,1);
+    ctx.imageSmoothingEnabled=true;
+    ctx.drawImage(LAITU_TUBE, -w/2, -h, w, h);
+    ctx.restore();
+    return;
+  }
   const s=scale;
   const faceR=opts.faceR!==false;
   const ph=opts.walkPhase||0, stepping=!!opts.walkPhase;

@@ -266,6 +266,12 @@
   function lost(it){
     if(!isFinite(it.x)||!isFinite(it.y)) return true;
     if(it.y>=worldBottom()-8) return true;
+    // The 1.2 pit is open through the last row. Out of bounds reads as solid, so a
+    // loose jack lands on that lip with its feet just under the map bottom and its
+    // centre about 10 px above it (rest y near worldBottom-11). That sits above the
+    // old limit of worldBottom-8, so the jack stayed there and never came back.
+    // A real floor on the last row rests about 32 px higher, so this does not take those.
+    if(it.y+10>=worldBottom()-1 && it.y<worldBottom()+24) return true;
     if(typeof MV_GRID!=='undefined'&&MV_GRID&&MV_GRID.ready&&(it.x<-T||it.x>MV_GRID.cols*T+T)) return true;
     it.buried=solid(it.x,it.y)?(it.buried||0)+1:0;
     return it.buried>90;

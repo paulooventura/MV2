@@ -1416,6 +1416,14 @@
       }
     }
   }
+  function knowlOnPitLip(k){
+    if(typeof MV_GRID==='undefined'||!MV_GRID||!MV_GRID.ready) return false;
+    const bottom=MV_GRID.rows*T;
+    for(let dy=0; dy<=36; dy+=2){
+      if(knowlOutlineSolid(k.x, k.y+dy, k) && (k.y+dy) >= bottom-2) return true;
+    }
+    return false;
+  }
   function knowlFlyTick(){
     for(const k of KDROP){
       if(k._ropeHung){
@@ -1443,7 +1451,8 @@
       const lostY=k._home&&B.level&&k.y>(B.level.rows||B.level.h||62)*T+24;
       const lostX=k._home&&(k.x<-80||(B.level&&k.x>(B.level.cols||B.level.w||120)*T+80));
       const buried=k._home&&!k._anchored&&knowlOutlineSolid(k.x,k.y,k)&&knowlOutlineSolid(k.x,k.y-8,k)&&knowlOutlineSolid(k.x,k.y-16,k);
-      if(lostY||lostX||buried){
+      const lostPit=k._home&&knowlOnPitLip(k);
+      if(lostY||lostX||buried||lostPit){
         k.x=k.ox=k._home.x; k.y=k.oy=k._home.y; k._anchored=true; k._fly=false; k._moved=false; k.vx=k.vy=0; k.rot=k.spin=0; k._rest=0; k._ropeHung=false;
         try{ for(let i=0;i<8;i++){ const a=Math.random()*6.28; PFXS.push({x:k.x,y:k.y,vx:Math.cos(a)*2,vy:Math.sin(a)*2-1,life:18,maxLife:18,r:2,col:k.kind==='seed'?'#9be8ff':'#ffd070'}); } }catch(e){}
         continue;

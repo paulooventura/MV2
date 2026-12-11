@@ -27,6 +27,12 @@
 // ============================================================
 (function(){
   'use strict';
+  const FOE_SPR={};
+  function foeSpr(name, src){ const im=new Image(); im.src=src; FOE_SPR[name]=im; }
+  foeSpr('circle','assets/foes/foe-a-circle.png');
+  foeSpr('tri','assets/foes/foe-b-triangle.png');
+  foeSpr('square','assets/foes/foe-c-square.png');
+  function foeSprReady(name){ const im=FOE_SPR[name]; return !!(im&&im.complete&&im.naturalWidth>0); }
   const B=window.MV_BETA; if(!B) return;
   const T=32;
   const DIFF=()=>B.difficulty||2;
@@ -1165,7 +1171,7 @@
       }
       if(e._betaHeld){ e.tumble=null; e.ang=0; e.og=false; e.baseY=e.y; if(ropeOf(e)&&ropeOf(e).kind!=='mind') releaseRope(e); continue; }
       if((e._thrownF||0)>0){ e.tumble=null; if(ropeOf(e)&&ropeOf(e).kind!=='mind') releaseRope(e); flight(e); continue; }
-      if(!e.alive){ e.heat*=0.9; e.fuse=0; e.tumble=null; if(e._ai==='circle') e.ang=0; if(ropeOf(e)) releaseRope(e); deadTick(e); if(!e._iso) shortIfWet(e); liftOut(e); continue; }
+      if(!e.alive){ e.heat*=0.9; e.fuse=0; e.tumble=null; if(e._ai==='circle') e.ang=0; if(ropeOf(e)) releaseRope(e); deadTick(e); if(!e._iso) shortIfWet(e); liftOut(e); if(e._foe==='cube'&&B.foeTick) B.foeTick(e); continue; }
       if(e._foe){ if(B.foeTick) B.foeTick(e); continue; }       // 1.3's E, F and the heptagon (beta_foes.js)
       think(e);
       if(e.alive&&e.og&&!e.tumble&&!e._betaHeld&&typeof grooveClock==='function'&&(e._ai==='circle'||e._tryn)){
@@ -1432,6 +1438,14 @@
     if(e._ai==='circle') ctx.rotate(e.roll||0);               // Enemy A rolls
     else if(nsh){ ctx.translate(0,sw(nsh.cOff-(e._lift||0))); ctx.rotate(e.ang||0); ctx.translate(0,-sw(nsh.cOff)); }   // on a notch, swinging, tumbling
     else if(e.ang) ctx.rotate(e.ang);
+    if(foeSprReady(e._ai) && !e.mirror){
+      const im=FOE_SPR[e._ai];
+      const dw=e._ai==='tri'?sw(e.w):s;
+      const dh=e._ai==='tri'?sw(e.h):s;
+      ctx.drawImage(im, -dw/2, -dh/2, dw, dh);
+      ctx.restore();
+      return;
+    }
     ctx.fillStyle=fill; ctx.lineJoin='miter'; ctx.miterLimit=2.4;
     const shape=()=>{ ctx.beginPath();
       if(e._ai==='circle') ctx.arc(0,0,s/2,0,Math.PI*2);

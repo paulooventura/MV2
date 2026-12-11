@@ -1872,6 +1872,8 @@
     if(window.MV_CITY&&MV_CITY.bgCars) try{ MV_CITY.bgCars(B); }catch(e){}   // 1.3's flying cars: behind everything
     sec('skin+cars');
     // Paulo Dec 8 / T725: bake static terrain tiles into chunks (one drawImage each), keep sway live
+    // Stage 1.2 town plate used to paint over the long slope. Draw it first so the slope stays in front.
+    for(const d of B.decor) if(d.kind==='town') drawTownPlate(d);
     drawTerrainChunks(B,cells,sk,art1,c0,c1,r0,r1);
     sec('chunks');
     // 1.3 tower interiors still use CITY.air (not in the bake — it writes through MV_CITY)
@@ -1883,7 +1885,7 @@
     }
     for(const rm of B.rooms) if(inView(rm.x,rm.y,rm.w,rm.h)){ if(rm.style==='home') familyHome(rm); else laituHome(rm); }
     sec('rooms');
-    for(const d of B.decor){ if(d.kind==='town'){ drawTownPlate(d); } else if(d.kind==='house') bgHouse(d); else if(d.kind==='building') building(d); else if(d.kind==='houseInside') houseInside(d); else if(d.kind==='porch') porch(d); }
+    for(const d of B.decor){ if(d.kind==='town'){ /* drawn before terrain so the slope stays visible */ } else if(d.kind==='house') bgHouse(d); else if(d.kind==='building') building(d); else if(d.kind==='houseInside') houseInside(d); else if(d.kind==='porch') porch(d); }
     // Paulo, Nov 13: "that chimney on top of our house looks like it's floating". It goes down to the roof under it now
     // (the deeper of its two edges, so the stepped roof never shows a gap under one side)
     for(const d of B.decor) if(d.kind==='chimney'){

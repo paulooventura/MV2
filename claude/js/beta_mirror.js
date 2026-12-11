@@ -177,6 +177,18 @@
   if(typeof _draw==='function') window.drawMindEnemy=function(e){
     if(!e||!e.mirror) return _draw.apply(this,arguments);
     const off=!e.alive;
+    const MIR=window.__MV_MIRROR_IMG||(window.__MV_MIRROR_IMG=(()=>{ const im=new Image(); im.src='assets/foes/foe-d-mirror.png'; return im; })());
+    if(MIR.complete && MIR.naturalWidth){
+      ctx.save();
+      if(off) ctx.globalAlpha*=0.55;
+      const x=sx(e.x), y=sy(e.y), w=sw(typeof SW!=='undefined'?SW:64), h=sw(typeof SH!=='undefined'?SH:96);
+      ctx.translate(x+w/2, y);
+      if(!(e.fc)) ctx.scale(-1,1);
+      ctx.drawImage(MIR, -w/2, 0, w, h);
+      ctx.restore();
+      if(B.drawEnemyMark&&e.mark) B.drawEnemyMark({mark:e.mark, alive:e.alive, x:e.x, y:e.y+(typeof FEET_OFF!=='undefined'?FEET_OFF:88)-(typeof STAND_H!=='undefined'?STAND_H:70)-(typeof WHEEL_R!=='undefined'?WHEEL_R:20)-30, w:typeof SW!=='undefined'?SW:64});
+      return;
+    }
     // T490 (Paulo, Nov 11): no hat (only Mind has the wide brim) and a black / chrome look
     window._mirrorHat=false; window._mirrorDraw=true; window._mirrorOff=off; window._mindOffNoLabel=off; window._hatDirOverride=e.fc?1:-1;
     ctx.save();

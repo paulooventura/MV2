@@ -462,9 +462,12 @@
     }
   }
   function fPelTick(){
+    const cubeLive=typeof ENEMS!=='undefined'&&ENEMS.some(q=>q&&q._foe==='cube'&&q.alive);
     for(let i=F_PEL.length-1;i>=0;i--){
       const b=F_PEL[i]; b.t++;
       const surf=B.waterSurface?B.waterSurface(b.x,b.y):null;
+      // After shutdown, or once a pellet is out of the water, it falls instead of hovering.
+      if((!cubeLive || surf==null) && b.stage<2){ b.stage=2; b.vy=Math.max(b.vy||0, 0.4); }
       if(b.stage===0){
         // live spark: climb to the surface. The foe's own body does not count as "out of the water".
         const atSurf=surf!=null&&b.y<=surf+2;
@@ -535,6 +538,12 @@
   }
 
   function cubeTick(e){
+    if(e && !e.alive){
+      const anyLive=typeof ENEMS!=='undefined'&&ENEMS.some(q=>q&&q._foe==='cube'&&q.alive);
+      if(!anyLive && B._fPelFr!==fr){ B._fPelFr=fr; fPelTick(); }
+      try{ fPelDraw(); }catch(er){}
+      return;
+    }
     curK='cube';
     // the drawn hexagon's radius (0.56*w) is wider than its box — pad the test
     // so the PIXELS, not just the box, stay clear of rock (and it can't cling to a wall)
@@ -799,6 +808,8 @@
       if(typeof uiShowToast==='function') uiShowToast('THE HEPTAGON FALLS - THE BOWL GIVES WAY');
     },1300);
   }
+  const TRADZKUL_SLAB=new Image();
+  TRADZKUL_SLAB.src='assets/boss/tradzkul-slab-v1-sprite.png';
   function drawBoss(e){
     const gr=typeof foeGroove==='function'?foeGroove(e):null;      // audio-locked heavy sway (visual only)
     const cx=sx(e.x+e.w/2), cy=sy(e.y+e.h/2)-sw(e._lift||0)+(gr?gr.dy:0), R=sw(56), off=!e.alive;
@@ -876,6 +887,10 @@
     if(mk>0&&e._mockLine&&typeof drawTextC==='function'){                                              // the taunt, over its head
       // (Nov 19, Paulo) the balloon is painted in the foreground pass, in front of every character (flushed below)
       const q=(B._mockQ=B._mockQ||[]); if(q.length<24) q.push({cx,ty:cy-R*1.55,a:Math.min(1,mk*1.5),txt:e._mockLine});
+    }
+    if(TRADZKUL_SLAB.complete && TRADZKUL_SLAB.naturalWidth){
+      const sh=R*2.6, swd=sh*(TRADZKUL_SLAB.naturalWidth/TRADZKUL_SLAB.naturalHeight);
+      ctx.drawImage(TRADZKUL_SLAB, cx-swd/2, cy-sh/2, swd, sh);
     }
   }
 
