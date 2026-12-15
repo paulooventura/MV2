@@ -1,4 +1,13 @@
-# MV2 shared journeys: save a timeline with friends and pick it up together
+# MV2 shared journeys and the Palotino world
+
+There are two ways to play online, and Paulo wants both (Dec 15 2026):
+
+- **Journeys** (sections A–E): a storyline played solo or with friends, with save states and branching
+  timelines.
+- **The Palotino world** (section P): one live world that everyone drops into, like VRChat or Apex Legends.
+  Everyone in it sees the same objects, the same foes and the same players.
+
+## Journeys: save a timeline with friends and pick it up together
 
 Paulo's ask (voice, Dec 15 2026):
 
@@ -86,6 +95,42 @@ back in time so you can take different paths."
 13. Later, if Paulo wants it, there can be an optional cloud backup of journeys on the free Supabase tier.
     It is not needed for any step above.
 
+### P. The Palotino world: one world for everyone who drops in
+
+Paulo, Dec 15: "they can join the server and the world is going to be the way it is: one world for all the
+players, the same objects, same foes, same players, like a world in VRChat or Apex Legends. You drop in and
+everybody's interacting with the same thing." It must stay free.
+
+P1. **The keeper.** An always-on host runs on the Palotino PC. It is a headless Chromium (Playwright, which
+    is already a dev dependency) that opens the live game with `?keeper=1`, claims PALOTINO before anyone
+    else, and holds it 24/7. Rooms are already a star, with guests connecting to the host and the host
+    relaying state, so a host that never leaves acts as the server. Players connect the way they do today:
+    PeerJS direct, or the Supabase relay as a fallback. No tunnel, no hosting and no fees.
+P2. The keeper has no hero. It is invisible, foes ignore it, it never sleeps or times out, and it is not
+    counted as a rider.
+P3. The keeper runs every foe that no rider is near, so the world keeps living with nobody around. Crates,
+    doors, moved blocks, items taken and foes are the same for everyone.
+P4. **The world stays as it is.** The keeper saves the world state to disk on Palotino every 30 s and on
+    exit, and loads it again on start. Riders leaving, or the keeper restarting, never resets the world.
+P5. Each rider's own hero, items and juice are kept on their device under their identity, so they come back
+    as they left. The world itself has no save states or timelines; those belong to journeys. (This is the
+    default. Paulo can change it.)
+P6. **More riders.** When the keeper hosts, raise MAX_PEERS for Palotino. Start at 12, then measure
+    Palotino's upload and the frame time.
+P7. When the Palotino PC is off (a CPU swap, a reboot), the first rider opens Palotino as they do today, so
+    the world is always reachable. It runs from a fresh world until the keeper is back, and the keeper then
+    claims the room again and restores the saved world. Later, and optionally, the keeper can back up its
+    world to the free Supabase tier so a rider-hosted Palotino can start from it.
+P8. It starts with `PALOTINO-SERVER.bat` plus a Windows Task Scheduler entry at logon, and restarts itself if
+    it crashes.
+P9. One keeper page per world. PALOTINO is Awdjoo 1.1 for now, and later each world gets its own room (1.2,
+    Gauder Hills, and so on).
+P10. **Reference:** `scripts/auth-server.mjs` (`AUTH-SERVER.bat`) is an earlier prototype that runs the real
+     game headless as the world's authority. It drives the heroes from players' inputs, has 2 seats, and
+     publishes through a free Cloudflare Quick Tunnel whose address changes on every restart. Keep it for
+     later anti-cheat work. The keeper path is better for now because each rider's own hero stays local and
+     smooth.
+
 ### E. Probe steps (add to `scripts/probe-online-journey.mjs`)
 
 14. The PC host and the phone start a journey, break a crate, take an item, clear 1.1, and are autosaved.
@@ -99,3 +144,9 @@ back in time so you can take different paths."
 16b. The group loads the 1.1 Savrah save, takes another path (leaving the crate unbroken), and saves. The
      journey now has two timelines. The first one still has the crate broken, and the second has it whole.
 17. A third rider joins mid-journey, becomes a member, and keeps a copy.
+18. Palotino: the keeper is up, and the PC and the phone drop in. Both see the same foes, crates and each
+    other, and the keeper never shows as a rider.
+19. Both riders break a crate and leave. The keeper restarts, both drop in again, and the crate is still
+    broken.
+20. With the keeper off, the first rider opens Palotino. When the keeper comes back, it takes the room over
+    without dropping anyone.
