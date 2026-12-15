@@ -1430,7 +1430,7 @@
     else if(!off&&heat>0.55) ink='#fff4e0'; // fuse still flashes hot on top of the meter
     else if(!off&&cool>0){ /* cool-off tint stays light — HP fill already set */ }
     const cx=sx(e.x+e.w/2), cy=sy(e.y+e.h/2), s=sw(e.w);
-    if(e.og||Math.abs(e.vy||0)<1.4){
+    if((e.og||Math.abs(e.vy||0)<1.4)&&!(window.MV_LREAL&&MV_LREAL.on)){   // realistic light (mv2_light_real.js) casts its own shadow
       const lit=(window.MV_LIGHT&&MV_LIGHT.sample)?MV_LIGHT.sample(cx,cy):{x:-0.35,y:-0.85};
       ctx.save();
       ctx.fillStyle='rgba(6,4,10,0.46)';

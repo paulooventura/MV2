@@ -345,7 +345,7 @@
     const jx=b.shake>0.3?(Math.random()-0.5)*b.shake:0, jy=b.shake>0.3?(Math.random()-0.5)*b.shake*0.5:0;
     const X=v=>sx(v+jx), Y=v=>sy(v+jy), Wd=v=>sw(v);
     ctx.save();
-    ctx.fillStyle='rgba(0,0,0,0.35)'; ctx.beginPath(); ctx.ellipse(sx(c.cx),sy(c.bottom),sw(24*k),sw(3*k),0,0,Math.PI*2); ctx.fill();
+    if(!(window.MV_LREAL&&MV_LREAL.on)){ ctx.fillStyle='rgba(0,0,0,0.35)'; ctx.beginPath(); ctx.ellipse(sx(c.cx),sy(c.bottom),sw(24*k),sw(3*k),0,0,Math.PI*2); ctx.fill(); }   // realistic light casts its own
     ctx.fillStyle='#2a1608'; ctx.fillRect(X(R.x+3),Y(R.y+3),Wd(R.w-6),Wd(R.h-6));               // dark inside (seen through the gaps)
     // horizontal slats with gaps
     const slats=4, sh=(R.h-4)/slats;

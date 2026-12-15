@@ -1196,12 +1196,12 @@
     // the seed's light stays inside the seed
     if(!tumble){
       glow(x,y+2,8,0.35*pulse,'rgba(110,255,200,');
-    }else{
+    }else if(!(window.MV_LREAL&&MV_LREAL.on)){
       // T631: soft contact shadow only — no floaty aura (that read as paper).
       ctx.fillStyle='rgba(0,0,0,0.34)'; ctx.beginPath();
       ctx.ellipse(X(x+Math.sin(k.rot||0)*2),Y(y+12),S(9+Math.abs(Math.sin(k.rot||0))*2),S(2.4),0,0,Math.PI*2); ctx.fill();
     }
-    if(restsMoved(k,y+14)){ ctx.fillStyle='rgba(0,0,0,0.3)'; ctx.beginPath(); ctx.ellipse(X(x),Y(y+14),S(10),S(2.5),0,0,Math.PI*2); ctx.fill(); }
+    if(!(window.MV_LREAL&&MV_LREAL.on)&&restsMoved(k,y+14)){ ctx.fillStyle='rgba(0,0,0,0.3)'; ctx.beginPath(); ctx.ellipse(X(x),Y(y+14),S(10),S(2.5),0,0,Math.PI*2); ctx.fill(); }
     ctx.save();
     if(tumble){ ctx.translate(X(x),Y(y)); ctx.rotate(k.rot||0); ctx.translate(-X(x),-Y(y)); }
     if(tumble){
@@ -1266,8 +1266,8 @@
     const tumble=!!(k._fly||Math.abs(k.spin||0)>0.02||Math.abs(k.rot||0)>0.05);
     // T631: no floaty glow while tumbling — contact shadow + hard gem only.
     if(!tumble) glow(x,cy,Math.max(hw,hh)*0.55,0.1,echo?'rgba(255,140,220,':'rgba(90,255,170,');
-    else { ctx.fillStyle='rgba(0,0,0,0.32)'; ctx.beginPath(); ctx.ellipse(X0,Y(k.y+13),S(11),S(2.6),0,0,Math.PI*2); ctx.fill(); }
-    if(restsMoved(k,k.y+13)){ ctx.fillStyle='rgba(0,0,0,0.28)'; ctx.beginPath(); ctx.ellipse(X0,Y(k.y+13),S(12),S(2.5),0,0,Math.PI*2); ctx.fill(); }
+    else if(!(window.MV_LREAL&&MV_LREAL.on)){ ctx.fillStyle='rgba(0,0,0,0.32)'; ctx.beginPath(); ctx.ellipse(X0,Y(k.y+13),S(11),S(2.6),0,0,Math.PI*2); ctx.fill(); }
+    if(!(window.MV_LREAL&&MV_LREAL.on)&&restsMoved(k,k.y+13)){ ctx.fillStyle='rgba(0,0,0,0.28)'; ctx.beginPath(); ctx.ellipse(X0,Y(k.y+13),S(12),S(2.5),0,0,Math.PI*2); ctx.fill(); }
     const O=[[0,-hh],[hw,-hh/2],[hw,hh/2],[0,hh],[-hw,hh/2],[-hw,-hh/2]];           // the outline
     const I=O.map(([u,v])=>[u*0.42,v*0.42]);                                           // the table (inner hexagon)
     const base=echo?320:145;
@@ -1334,7 +1334,7 @@
   function itemCrate(idx,cx,bottom,enh,noName){
     const w=46, h=40, x=cx-w/2, y=bottom-h;
     if(!inView(x-10,y-20,w+20,h+30)) return;
-    ctx.fillStyle='rgba(0,0,0,0.35)'; ctx.beginPath(); ctx.ellipse(X(cx),Y(bottom),S(24),S(3),0,0,Math.PI*2); ctx.fill();
+    if(!(window.MV_LREAL&&MV_LREAL.on)){ ctx.fillStyle='rgba(0,0,0,0.35)'; ctx.beginPath(); ctx.ellipse(X(cx),Y(bottom),S(24),S(3),0,0,Math.PI*2); ctx.fill(); }   // realistic light casts its own
     rect(x,y,w,h,'#5a3418');
     for(let i=0;i<3;i++) rect(x+2,y+2+i*12,w-4,11,i%2?'#a06a38':'#b47a40');
     rect(x,y,w,3,'#c88a4a'); rect(x,y+h-3,w,3,'#3a200c');
