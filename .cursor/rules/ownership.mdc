@@ -18,7 +18,7 @@ owner. If you are not the owner:
 
 | Area | Files | Owner |
 |---|---|---|
-| Online play (rooms, join, QR, sync, voice, identity, Palotino map rooms) | `claude/js/mv2_net*.js`, `mv2_voice.js`, `mv2_identity.js`, `claude/js/vendor/peerjs*`, `scripts/probe-online*.mjs` | Claude session "MV2 online play" |
+| Online play (rooms, join, QR, sync, voice, identity, Palotino map rooms, shared journeys, the Palotino keeper) | `claude/js/mv2_net*.js`, `mv2_voice.js`, `mv2_identity.js`, `mv2_journeys.js`, `mv2_keeper.js`, `claude/js/vendor/peerjs*`, `scripts/probe-online*.mjs`, `scripts/probe-shared-journeys.mjs`, `scripts/probe-palotino-keeper.mjs`, `scripts/palotino-keeper.mjs`, `scripts/local-broker.mjs`, `PALOTINO-*.bat` | Claude session "MV2 online play" |
 | Collision and anti-tunneling | `claude/js/beta_tunnel.js`, `collision_grid.js`, `scripts/probe-tunnel.mjs` | Claude session "MV2 QA" |
 | Hit shapes and the Art Board | `claude/js/hitshapes.js`, `claude/art-board.html`, `claude/js/art-*.js`, `scripts/capture-*.mjs` | Claude session "MV2 shape hitboxes" |
 | AI brother | `claude/js/beta_sibling.js` and the AI brother modules | Claude session "MV2 smart AI brother" |

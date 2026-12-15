@@ -21,6 +21,9 @@ const ONLY = arg('--only', '');
 const SHOTS = process.argv.includes('--shots');
 const VERBOSE = process.argv.includes('--verbose');
 const EXTRA = arg('--q', '');   // extra query for every page, e.g. --q authv4=0
+// --broker 127.0.0.1:9000 : a local PeerJS broker (node scripts/local-broker.mjs) for offline runs.
+// Rooms then never touch the public broker or the Supabase relay.
+const BROKER = arg('--broker', process.env.MV_BROKER || '');
 const MIME = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.mjs': 'text/javascript; charset=utf-8', '.json': 'application/json', '.css': 'text/css', '.png': 'image/png', '.jpg': 'image/jpeg', '.gif': 'image/gif', '.webp': 'image/webp', '.svg': 'image/svg+xml', '.mp3': 'audio/mpeg', '.ogg': 'audio/ogg', '.wav': 'audio/wav', '.ttf': 'font/ttf', '.woff2': 'font/woff2', '.ldtk': 'application/json', '.webmanifest': 'application/manifest+json' };
 const srv = createServer(async (req, res) => {
   try {
@@ -39,13 +42,14 @@ const URL0 = `http://127.0.0.1:${PORT}/index.html`;
 const browser = await chromium.launch({
   headless: true,
   args: ['--mute-audio', '--use-fake-ui-for-media-stream', '--use-fake-device-for-media-stream', '--autoplay-policy=no-user-gesture-required',
-    '--enable-gpu', '--ignore-gpu-blocklist', '--use-angle=d3d11'],
+    '--enable-gpu', '--ignore-gpu-blocklist', ...(process.platform === 'win32' ? ['--use-angle=d3d11'] : []),
+    ...(BROKER ? ['--disable-features=WebRtcHideLocalIpsWithMdns'] : [])],
 });
 
 // ── every page: a clock we can move forward, a frame meter, the net hook cost, a private room prefix ──
 const INIT = prefix => `(() => {
   const real = Date.now.bind(Date); window.__warp = 0; window.__trace = ${VERBOSE}; Date.now = () => real() + window.__warp;
-  window.MV2_NET_CFG = Object.assign({}, window.MV2_NET_CFG || {}, { prefix: ${JSON.stringify(prefix)} });
+  window.MV2_NET_CFG = Object.assign({}, window.MV2_NET_CFG || {}, { prefix: ${JSON.stringify(prefix)} }, ${JSON.stringify(BROKER ? { host: BROKER.split(':')[0], port: +BROKER.split(':')[1] || 9000, path: '/', secure: false, key: 'peerjs', iceServers: [{ urls: 'stun:127.0.0.1:3478' }], relay: { url: '' } } : {})});
   const fr = window.__fr = { d: [], on: false, last: 0, net: 0, netN: 0 };
   const loop = t => { if (fr.on && fr.last) fr.d.push(t - fr.last); fr.last = t; requestAnimationFrame(loop); };
   requestAnimationFrame(loop);
@@ -82,7 +86,9 @@ async function newPlayer(kind, prefix, name) {
 async function boot(pg, search = '') {
   const q = [search.replace(/^[?]/, ''), EXTRA].filter(Boolean).join('&');
   await pg.goto(URL0 + (q ? '?' + q : ''), { waitUntil: 'domcontentloaded' });
-  return until(pg, () => typeof _gameState !== 'undefined' && (_gameState === 'title' || _gameState === 'splash' || _gameState === 'select') && !!window.MV_NET && !!window.MV_NET_UI, null, 60000);
+  // The page chrome (the ONLINE panel included) stays hidden under html.mv-booting until the splash
+  // hands off to the title (beta_splash.js, T731), so wait for that like a player would.
+  return until(pg, () => typeof _gameState !== 'undefined' && (_gameState === 'title' || _gameState === 'splash' || _gameState === 'select') && !!window.MV_NET && !!window.MV_NET_UI && !document.documentElement.classList.contains('mv-booting'), null, 60000);
 }
 async function openOnline(pg) {
   await pg.evaluate(() => { _gameState = 'select'; _selectStep = 0; _playModeIdx = 3; startGame(); });

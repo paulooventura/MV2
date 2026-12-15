@@ -27,7 +27,10 @@
   'use strict';
 
   var ID=window.MV_IDENTITY||null;
-  var MAX_PEERS=(ID&&ID.MAX_PEERS)||5;
+  // ?keeper=1: this page is the Palotino world keeper on the Palotino PC (mv2_keeper.js). It hosts the
+  // room with no body of its own, so it lets in more riders (one colour each: 7 riders + the keeper).
+  var KEEPER=/[?&]keeper=1\b/.test(location.search||'');
+  var MAX_PEERS=KEEPER?8:((ID&&ID.MAX_PEERS)||5);
   var CFG=window.MV2_NET_CFG||{};
   var PREFIX=CFG.prefix||'mv2-room-';
   var ALPHA='ABCDEFGHJKLMNPQRSTUVWXYZ';
@@ -55,6 +58,7 @@
   ];
 
   var st={role:null, status:'offline', detail:'', code:'', linked:false, ping:0};
+  var hostMax=0;   // the room's cap as the host says it (the Palotino keeper lets in more)
   var toldTimeline=false, lastPhase='offline', remShots=[], remShotAt=0;
   var peer=null, conns=[], connTimer=null, hostTries=0, joinTries=0;
   var statusCbs=[], pktCbs={};
@@ -170,7 +174,7 @@
     return {active:!!st.role, linked:st.linked, role:st.role, status:st.status, detail:st.detail,
             code:st.code, ping:st.ping, buffered:buffered(), remoteHero:primaryLatest()?primaryLatest().h:null,
             remoteStage:primaryLatest()?primaryLatest().st:null, phase:phase(),
-            seat:mySeat, peers:linkedCount(), maxPeers:MAX_PEERS, roster:rosterSnapshot(),
+            seat:mySeat, peers:linkedCount(), maxPeers:(st.role!=='host'&&hostMax)?hostMax:MAX_PEERS, roster:rosterSnapshot(),
             until:roomUntil||0, open:!!hostOpen, run:runId||0, stage:liveStage, ff:roomOpts.ff?1:0,
             relay:openConns().some(function(c){ return !!c.relay; })};
   }
@@ -880,6 +884,7 @@
     switch(pk.t){
       case 'seat':
         mySeat=pk.seat|0;
+        if(pk.max) hostMax=pk.max|0;
         if(pk.until!=null) roomUntil=+pk.until||0;
         if(pk.opts) roomOpts={ff:pk.opts.ff?1:0};
         if(pk.pos&&pk.pos.st) returnPos=pk.pos;
@@ -910,6 +915,7 @@
         })();
         break;
       case 'roster':
+        if(pk.max&&st.role!=='host') hostMax=pk.max|0;
         if(pk.until!=null&&st.role!=='host') roomUntil=+pk.until||0;
         if(pk.opts&&st.role!=='host') roomOpts={ff:pk.opts.ff?1:0};
         roster={};
@@ -1127,6 +1133,7 @@
       var ix=HERO_F.indexOf('item');
       if(ix>=0) pk.a[ix]=ITEM;
     }
+    if(KEEPER){ pk.a=[]; pk.kp=1; delete pk.hk; delete pk.sh; delete pk.gw; delete pk.gc; delete pk.gb; }   // the keeper has no body: presence only
     return pk;
   }
   // The other screens only need where this body is. The fat snap (rope, shots,
@@ -1140,7 +1147,8 @@
     a[8]=actor.item|0; a[9]=r1(actor.pt||0); a[10]=r1(actor.pCharge||0); a[11]=actor.pCharging?1:0;
     a[15]=!!actor.xlrOn; a[16]=!!actor.magOn;
     a[24]=r1(actor.duckCharge||0); a[25]=!!actor.duckBoostReady; a[26]=r1(actor.wallGrip||0); a[27]=!!actor._wallChargeReady; a[29]=r1(actor.runRamp||0);
-    return {t:'p', a:a, om:(typeof _unlockedMask==='number'?_unlockedMask|0:0),
+    if(KEEPER) a=[];                                       // the keeper has no body: presence only
+    return {t:'p', a:a, kp:KEEPER?1:undefined, om:(typeof _unlockedMask==='number'?_unlockedMask|0:0),
       h:String(actor.hero||'mind'), st:b.stageId||null, se:myEpoch, cm:(b.carryMask|0), ld:0, gs:gs(),
       seat:mySeat, gen:runId||0, q:++sendSeq};
   }
@@ -1164,7 +1172,7 @@
     try{
       // First remote seat keeps classic p2 for 2P probes / HUD.
       var all=seatKeys(), primary;
-      for(var si=0;si<all.length;si++){ var s0=all[si]; if(s0!==mySeat&&remotes[s0]&&remotes[s0].latest){ primary=s0; break; } }
+      for(var si=0;si<all.length;si++){ var s0=all[si], L0=remotes[s0]&&remotes[s0].latest; if(s0!==mySeat&&L0&&!L0.kp){ primary=s0; break; } }
       if(seat===primary){
         if(typeof p2!=='undefined'&&p2&&p2._netPuppet&&p2._netSeat===seat) return p2;
         if(typeof mkP!=='function') return null;
@@ -1343,6 +1351,8 @@
       return 'wait';
     }
     if(st.role!=='host') return false;
+    // a journey room starts where its chosen save point is (mv2_journeys.js)
+    try{ var js=window.MV_JOURNEYS&&MV_JOURNEYS.goStage?MV_JOURNEYS.goStage():null; if(js) stage=js; }catch(e){}
     if(!hostOpen){
       wantGo=true;
       setStatus('opening','Opening the room… the map starts as soon as it is up.');
@@ -1367,6 +1377,8 @@
         _heroChoice=(ID?ID.defaultHeroForSeat(mySeat):'mind');
       }
       _playerCount=1;
+      // A journey room (mv2_journeys.js) starts from its save point instead of a fresh run.
+      var jr=null; try{ jr=window.MV_JOURNEYS&&MV_JOURNEYS.resumeSnap?MV_JOURNEYS.resumeSnap(stage):null; }catch(e){ jr=null; }
       if(!returnPos) ledger={};
       if(window.MV_SIBLING) MV_SIBLING.on=false;
       if(window.MV_NET_UI&&MV_NET_UI.isOpen()) MV_NET_UI.hide();
@@ -1374,8 +1386,11 @@
       if(typeof _stopAllBgm==='function') _stopAllBgm();
       var b=B();
       if(b){ b.saves={}; b.isoOwned=false; b.popupSeen={}; if(b.newRun) b.newRun(); b.progress=0; b.results=null; b.popup=null; b.trans=null; }
-      window.startBetaLab(stage,mask|0,{fresh:true}).then(function(){
+      if(b&&jr){ b.saves=JSON.parse(JSON.stringify(jr.saves||{})); b.progress=jr.progress|0; b.popupSeen=Object.assign({},jr.popupSeen||{}); b.isoOwned=!!jr.isoOwned; if(jr.blood) b.bloodOn=true; }
+      var hadReturn=!!(returnPos&&returnPos.st===stage);
+      window.startBetaLab(stage,mask|0,jr?{}:{fresh:true}).then(function(){
         try{ if(typeof p!=='undefined'&&p&&ID) ID.applyToActor(p, localIdentity()); }catch(e){}
+        try{ if(window.MV_JOURNEYS&&MV_JOURNEYS.afterLoad) MV_JOURNEYS.afterLoad(stage, hadReturn); }catch(e){}
         try{
           if(returnPos&&returnPos.st===stage&&typeof p!=='undefined'&&p){ p.x=returnPos.x; p.y=returnPos.y; p.vx=0; p.vy=0; }
           returnPos=null;
@@ -1851,7 +1866,7 @@
     notePhase();
     var now=Date.now();
     if(now-lastPing>PING_MS){ lastPing=now; send({t:'ping',c:now}); }
-    if(now-lastSend>=250){ lastSend=now; refreshMyPack(); var b=B()||{}; if(mySeat>=0) send({t:'p', a:[], h:idHero(), st:null, se:myEpoch, ld:0, gs:gs(), cm:b.carryMask|0, seat:mySeat, idp:myIdPack, until:roomUntil, q:++sendSeq}); }
+    if(now-lastSend>=250){ lastSend=now; refreshMyPack(); var b=B()||{}; if(mySeat>=0) send({t:'p', a:[], kp:KEEPER?1:undefined, h:idHero(), st:null, se:myEpoch, ld:0, gs:gs(), cm:b.carryMask|0, seat:mySeat, idp:myIdPack, until:roomUntil, q:++sendSeq}); }
     if(st.role==='joiner') maybeFollow();
   },120);
 
@@ -1884,7 +1899,18 @@
     inTimeline:inTimeline, phase:phase, drawExtras:drawExtras,
     onStatus:onStatus, onPacket:onPacket, sendPacket:send,
     tick:tick, applyVisual:applyVisual,
-    emitWorld:emitWorld, _applyingWorld:false, _replay:function(){ replayLedger(); }, _ledger:function(){ return JSON.stringify(ledger).slice(0,400); },
+    emitWorld:emitWorld, _applyingWorld:false,
+    // the world ledger (crates, doors, traps, things taken), for the Palotino keeper to save and load
+    ledgerData:function(){ return JSON.parse(JSON.stringify(ledger)); },
+    ledgerLoad:function(d){
+      d=d||{};
+      Object.keys(d).forEach(function(stg){
+        var L=ledgerFor(stg), o=d[stg]||{};
+        ['ev','doors','traps','crates'].forEach(function(g){ var src=o[g]||{}; Object.keys(src).forEach(function(k){ if(L[g][k]==null) L[g][k]=src[k]; }); });
+      });
+      replayAt=Date.now()+200; replayN=0;
+    },
+    keeper:KEEPER, _replay:function(){ replayLedger(); }, _ledger:function(){ return JSON.stringify(ledger).slice(0,400); },
     remote:function(){ return primaryLatest(); }, hello:function(){ return primaryHello(); },
     peer:function(){ return peer; },
     // voice still pairs the first open conn (TODO multi-voice)

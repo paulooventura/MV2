@@ -7,6 +7,50 @@ There are two ways to play online, and Paulo wants both (Dec 15 2026):
 - **The Palotino world** (section P): one live world that everyone drops into, like VRChat or Apex Legends.
   Everyone in it sees the same objects, the same foes and the same players.
 
+## Status: built on branch `claude/shared-journeys` (Dec 15 2026), not shipped yet
+
+Built:
+
+- `claude/js/mv2_journeys.js` covers journeys A–C2.
+  - **The JOURNEY box:** it sits on the rider screen of a private room. The host steps with ◀ ▶ through NEW JOURNEY
+    or a saved journey, then any save on any timeline; joiners see the host's pick. The box shows the timeline tree
+    and names the members who will be asleep.
+  - **Saves:** at each gate (once the friends have arrived), at Savrah (anyone's), every 60 s, and when the host
+    hides the app.
+  - **Copies:** every rider keeps a full copy, and copies merge by point id when riders link. Points are sent in
+    paced 24 KB chunks. A journey is about 11 KB per save.
+  - **Branching:** starting from an older save opens a new timeline at the first save after it.
+  - **Absent members:** they lie asleep (zzz, name and colour) where the save left them.
+  - **Solo files:** a journey room never writes into the solo story files.
+- `claude/js/mv2_keeper.js`, `scripts/palotino-keeper.mjs`, `PALOTINO-SERVER.bat` and `PALOTINO-AUTOSTART.bat`
+  cover P1–P4, P6–P8.
+  - **Bodiless host:** the keeper holds PALOTINO with no body. It sends presence only and is never p2.
+  - **World file:** the world ledger is saved to `palotino-world.json`, next to the repo, every 30 s and on stop,
+    and loaded again on start.
+  - **Riders:** the room holds 7 riders plus the keeper.
+  - **Fallback:** when the keeper is off, the first rider hosts. The keeper waits and claims the room once it empties.
+- Hooks in `mv2_net.js`:
+  - `launchJoin` starts from the journey's save point.
+  - `beginShared` starts at that save's stage.
+  - `KEEPER` sets presence only, `kp:1` and a cap of 8.
+  - Joiners read the room's cap from the host.
+  - `ledgerData()` and `ledgerLoad()` move the world ledger.
+- **Tests:** `scripts/probe-shared-journeys.mjs` passes 33/33 and `scripts/probe-palotino-keeper.mjs` passes 17/17.
+  Both ran here with the local broker (`scripts/local-broker.mjs`, then `--broker 127.0.0.1:9000`).
+  `probe-online-journey.mjs` scores 96–98/105 here, the same as before this work. The misses come from this
+  container: 3–5 fps software rendering, so frame-time and small-walk checks fail, and the Supabase relay is
+  switched off. Per the ownership rule, run `npm run probe:online` on Palotino before shipping.
+
+Not built yet:
+
+- Renaming a journey.
+- Pad and keyboard focus on the JOURNEY arrows (tap or click only).
+- MOVE SAVES for shared journeys.
+- P5: each rider's own hero and items kept between Palotino visits.
+- The keeper taking a running room over without dropping anyone (it waits for the room to empty instead).
+- Foes far from every rider: the keeper holds them still instead of running them.
+- Saved rider positions are as the host saw them, to within a step.
+
 ## Journeys: save a timeline with friends and pick it up together
 
 Paulo's ask (voice, Dec 15 2026):
