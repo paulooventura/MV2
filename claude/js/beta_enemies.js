@@ -27,35 +27,83 @@
 // ============================================================
 (function(){
   'use strict';
-  // Body art: prefer the animated enemy sheets (level 1.2 / 1.3 cast). Flat
-  // single-frame PNGs remain as a fallback when a sheet has not loaded yet.
-  const FOE_SPR={};
+  // Body art (build 595 fix of 594). The foe sheets are 4 columns of 48x48
+  // frames in 10 rows (scripts/art/gen_foes_tiles.py): idle 4, move 4, windup 2,
+  // attack 3, hurt 2, die 4, idle_mid 4, idle_low 4, scared 2, shutdown 2.
+  // Only the row that fits the foe's state plays (never empty cells, never the
+  // death frames while it is alive). The faces are baked into the sheet, so the
+  // code ink face is not drawn on top. Foe A (circle) has no ball sheet
+  // (foe-sine-sheet.png is a dome), so A stays the code-drawn ball.
+  // cx / foot: the body's centre column and bottom row in a frame; bw / bh: its
+  // idle size in sheet px (measured), used to scale it to the hitbox, no stretch.
+  const FOE_ROWS={idle:[0,4], move:[1,4], windup:[2,2], attack:[3,3], hurt:[4,2], die:[5,4], idle_mid:[6,4], idle_low:[7,4], scared:[8,2], shutdown:[9,2]};
   const FOE_SHEET={
-    circle:{src:'assets/enemies/foe-sine-sheet.png', cols:3, rows:10, fw:64, fh:48},
-    tri:{src:'assets/enemies/foe-triangle-sheet.png', cols:3, rows:10, fw:64, fh:48},
-    square:{src:'assets/enemies/foe-square-sheet.png', cols:3, rows:10, fw:64, fh:48},
+    tri:{src:'assets/enemies/foe-triangle-sheet.png', fw:48, fh:48, cx:24.5, foot:45, bw:33, bh:35},
+    square:{src:'assets/enemies/foe-square-sheet.png', fw:48, fh:48, cx:24, foot:45, bw:32, bh:31},
   };
-  function foeSpr(name, src){ const im=new Image(); im.src=src; FOE_SPR[name]=im; }
-  foeSpr('circle','assets/foes/foe-a-circle.png');
-  foeSpr('tri','assets/foes/foe-b-triangle.png');
-  foeSpr('square','assets/foes/foe-c-square.png');
-  for(const k of Object.keys(FOE_SHEET)){ const s=FOE_SHEET[k], im=new Image(); im.src=s.src; s.im=im; }
-  function foeSprReady(name){
-    const sh=FOE_SHEET[name];
-    if(sh&&sh.im&&sh.im.complete&&sh.im.naturalWidth>0) return true;
-    const im=FOE_SPR[name]; return !!(im&&im.complete&&im.naturalWidth>0);
+  for(const k of Object.keys(FOE_SHEET)){ const s=FOE_SHEET[k], im=new Image(); im.src=s.src; s.im=im; s.tint={}; }
+  function foeSprReady(name){ const sh=FOE_SHEET[name]; return !!(sh&&sh.im&&sh.im.complete&&sh.im.naturalWidth>0); }
+  // HP colour meter on the sheet (Paulo Dec 8 rule): the white body takes the
+  // meter's fill colour and the red outline its ink colour, 16 steps, cached.
+  function splitSheet(sh){
+    if(sh.split!==undefined) return sh.split;
+    sh.split=null;
+    try{
+      const im=sh.im, w=im.naturalWidth, h=im.naturalHeight;
+      const mk=()=>{ const c=document.createElement('canvas'); c.width=w; c.height=h; return c; };
+      const src=mk(), g=src.getContext('2d'); g.drawImage(im,0,0);
+      const D=g.getImageData(0,0,w,h).data, base=new ImageData(w,h), body=new ImageData(w,h), ink=new ImageData(w,h);
+      for(let i=0;i<D.length;i+=4){
+        const r=D[i], gg=D[i+1], b=D[i+2], a=D[i+3]; if(!a) continue;
+        let dst=base, v=-1;
+        if(r>140&&gg>140&&b>140&&Math.abs(r-gg)<28&&Math.abs(gg-b)<34) dst=body;                 // the pale body
+        else if(r>60&&r>gg*1.7&&r>b*1.7){ dst=ink; v=Math.min(255,Math.round(r/210*255)); }       // the red outline
+        const o=dst.data;
+        if(v>=0){ o[i]=o[i+1]=o[i+2]=v; } else { o[i]=r; o[i+1]=gg; o[i+2]=b; }
+        o[i+3]=a;
+      }
+      const cv=id=>{ const c=mk(); c.getContext('2d').putImageData(id,0,0); return c; };
+      sh.split={w, h, mk, base:cv(base), body:cv(body), ink:cv(ink)};
+    }catch(err){ sh.split=null; }       // a tainted canvas (file://): the sheet draws untinted
+    return sh.split;
   }
-  function drawFoeSprite(name, dw, dh, frame){
-    const sh=FOE_SHEET[name];
-    if(sh&&sh.im&&sh.im.complete&&sh.im.naturalWidth>0){
-      const cols=sh.cols, n=cols*sh.rows, f=((frame|0)%n+n)%n;
-      const sx0=(f%cols)*sh.fw, sy0=((f/cols)|0)*sh.fh;
-      ctx.drawImage(sh.im, sx0, sy0, sh.fw, sh.fh, -dw/2, -dh/2, dw, dh);
-      return true;
-    }
-    const im=FOE_SPR[name];
-    if(im&&im.complete&&im.naturalWidth>0){ ctx.drawImage(im, -dw/2, -dh/2, dw, dh); return true; }
-    return false;
+  function layerTint(S,layer,col){
+    const c=S.mk(), g=c.getContext('2d');
+    g.drawImage(layer,0,0); g.globalCompositeOperation='multiply'; g.fillStyle=col; g.fillRect(0,0,S.w,S.h);
+    g.globalCompositeOperation='destination-in'; g.drawImage(layer,0,0);
+    return c;
+  }
+  function tintedSheet(sh,k){
+    const step=Math.max(0,Math.min(15,Math.round((k||0)*15)));
+    if(step===0) return sh.im;                                       // full HP: the sheet as painted
+    if(sh.tint[step]) return sh.tint[step];
+    const S=splitSheet(sh); if(!S) return sh.im;
+    const look=foeHpLook({alive:true, hp:15-step, mhp:15});
+    const out=S.mk(), g=out.getContext('2d');
+    g.drawImage(S.base,0,0); g.drawImage(layerTint(S,S.body,look.fill),0,0); g.drawImage(layerTint(S,S.ink,look.ink),0,0);
+    return (sh.tint[step]=out);
+  }
+  function foeRow(e){
+    if(!e.alive) return 'shutdown';
+    if(e.hitF>0) return 'hurt';
+    if(e._face==='scare') return 'scared';
+    if(e.fuse>0) return 'windup';
+    const rp=ropeOf(e); if(rp&&rp.kind==='mind') return 'attack';
+    if(e.tumble||(!e.og&&Math.abs(e.vy||0)>1)) return 'move';
+    const en=(e.hp||0)/(e.mhp||1);
+    return en>0.66?'idle':en>0.33?'idle_mid':'idle_low';
+  }
+  // k: screen px per sheet px · h: the hitbox height on screen · hpK: 0 full HP .. 1 empty (-1 = as painted)
+  function drawFoeSprite(e,k,h,hpK,ky){
+    ky=ky||k;
+    const sh=FOE_SHEET[e._ai]; if(!sh) return false;
+    const row=foeRow(e), R=FOE_ROWS[row], spd=row==='idle'||row==='idle_mid'||row==='idle_low'?9:6;
+    const f=row==='shutdown'?0:((((typeof fr==='number'?fr:0)/spd)|0)+((e.x*0.37)|0))%R[1];
+    const img=hpK<0?sh.im:tintedSheet(sh,hpK);
+    const sm=ctx.imageSmoothingEnabled; ctx.imageSmoothingEnabled=false;
+    ctx.drawImage(img, f*sh.fw, R[0]*sh.fh, sh.fw, sh.fh, -sh.cx*k, h/2-sh.foot*ky, sh.fw*k, sh.fh*ky);
+    ctx.imageSmoothingEnabled=sm;
+    return true;
   }
   const B=window.MV_BETA; if(!B) return;
   const T=32;
@@ -1430,7 +1478,7 @@
     else if(!off&&heat>0.55) ink='#fff4e0'; // fuse still flashes hot on top of the meter
     else if(!off&&cool>0){ /* cool-off tint stays light — HP fill already set */ }
     const cx=sx(e.x+e.w/2), cy=sy(e.y+e.h/2), s=sw(e.w);
-    if(e.og||Math.abs(e.vy||0)<1.4){
+    if((e.og||Math.abs(e.vy||0)<1.4)&&!(window.MV_LREAL&&MV_LREAL.on)){   // realistic light (mv2_light_real.js) casts its own shadow
       const lit=(window.MV_LIGHT&&MV_LIGHT.sample)?MV_LIGHT.sample(cx,cy):{x:-0.35,y:-0.85};
       ctx.save();
       ctx.fillStyle='rgba(6,4,10,0.46)';
@@ -1462,24 +1510,16 @@
     if(e._ai==='circle') ctx.rotate(e.roll||0);               // Enemy A rolls
     else if(nsh){ ctx.translate(0,sw(nsh.cOff-(e._lift||0))); ctx.rotate(e.ang||0); ctx.translate(0,-sw(nsh.cOff)); }   // on a notch, swinging, tumbling
     else if(e.ang) ctx.rotate(e.ang);
-    if(foeSprReady(e._ai) && !e.mirror){
-      const dw=e._ai==='tri'?sw(e.w):s;
-      const dh=e._ai==='tri'?sw(e.h):s;
-      const frame=(typeof fr==='number'?fr:0)>>2;
-      const anim=e.alive?(e._ai==='circle'?((e.roll||0)*3)|0:frame+(e.stepCd||0)):frame;
-      if(drawFoeSprite(e._ai, dw, dh, anim)){
-        // Keep the ink face / heat read so the sheet body still acts alive
-        const spin=e._ai==='circle'?(e.roll||0):0;
-        const faceRides=!e.alive;
-        if(spin&&!faceRides) ctx.rotate(-spin);
-        const rot=spin?0:((!e._ai||e._ai==='circle')?0:(e.ang||0)+(e.og?(e.gAng||0):0));
-        const lk=e.look||{x:0,y:0}, cr=Math.cos(-rot), sr=Math.sin(-rot);
-        if(!(e.alive&&window.MV_CONSOLE&&MV_CONSOLE.mode==='gore')) inkFace(ctx,s,e._ai,ink,off,off?0:lk.x*cr-lk.y*sr,off?0:lk.x*sr+lk.y*cr,rot,e);
-        if(spin&&!faceRides) ctx.rotate(spin);
-        if(B.drawEnemyMark&&e.mark) B.drawEnemyMark(e);
-        ctx.restore();
-        return;
-      }
+    if(foeSprReady(e._ai) && !e.mirror){                     // B and C: the sheet (A is the code ball below)
+      const sh=FOE_SHEET[e._ai];
+      // (595, Paulo: "the triangle foe has to be equilateral") the sheet's triangle is drawn into the hitbox, which is
+      // equilateral (h = w*sqrt(3)/2), so what you see is what hits; the square keeps one scale for both axes
+      const kx=e.w/sh.bw, ky=e._ai==='tri'?e.h/sh.bh:kx;
+      const u=sw(1000)/1000;                                         // world→screen (sw() rounds, so never pass it a scale)
+      drawFoeSprite(e, kx*u, sw(e.h), (off||flash)?-1:ball.k, ky*u);
+      if(e._iso){ ctx.strokeStyle='rgba(255,160,70,'+(0.55+0.2*Math.sin(fr*0.12))+')'; ctx.lineWidth=Math.max(3,s*0.07); ctx.strokeRect(-s*0.56,-sw(e.h)*0.56,s*1.12,sw(e.h)*1.12); }
+      ctx.restore();
+      return;
     }
     ctx.fillStyle=fill; ctx.lineJoin='miter'; ctx.miterLimit=2.4;
     const shape=()=>{ ctx.beginPath();

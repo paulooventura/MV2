@@ -179,12 +179,28 @@
     const off=!e.alive;
     const MIR=window.__MV_MIRROR_IMG||(window.__MV_MIRROR_IMG=(()=>{ const im=new Image(); im.src='assets/foes/foe-d-mirror.png'; return im; })());
     if(MIR.complete && MIR.naturalWidth){
+      // Build 595: the still picture moves again like the old code rival: it leans into its
+      // roll, bobs over the wheel, lunges on a punch, and its wheel spins with the ground it covers.
       ctx.save();
       if(off) ctx.globalAlpha*=0.55;
       const x=sx(e.x), y=sy(e.y), w=sw(typeof SW!=='undefined'?SW:64), h=sw(typeof SH!=='undefined'?SH:96);
-      ctx.translate(x+w/2, y);
+      const dir=e.fc?1:-1, vx=off?0:(e.vx||0), rolling=!off&&e.og&&Math.abs(vx)>0.3;
+      const lean=off?0:Math.max(-0.16,Math.min(0.16,vx*0.025+(e.og?0:(e.vy||0)*-0.006*dir)));
+      const bob=rolling?Math.round(Math.abs(Math.sin((e.wheelAngle||0)*1.5))*2):0;
+      const lunge=(!off&&(e.pt||0)>0)?Math.round(6*Math.sin((e.pt/7)*Math.PI)):0;
+      ctx.translate(Math.round(x+w/2+dir*lunge), Math.round(y+h));        // pivot: where the wheel meets the floor
+      ctx.rotate(lean);
+      ctx.translate(0,-bob);
       if(!(e.fc)) ctx.scale(-1,1);
-      ctx.drawImage(MIR, -w/2, 0, w, h);
+      const sm=ctx.imageSmoothingEnabled; ctx.imageSmoothingEnabled=false;
+      ctx.drawImage(MIR, -w/2, -h, w, h);
+      ctx.imageSmoothingEnabled=sm;
+      if(!off){                                                           // the wheel (art rows 80-96) turns
+        const wa=(e.wheelAngle||0)*(e.fc?1:-1), rx=w*13/64, ry=h*7/96, wy=-h*8/96;
+        ctx.strokeStyle='#9aa0ad'; ctx.lineWidth=Math.max(1,sw(1.5)); ctx.beginPath();
+        for(let i=0;i<3;i++){ const a=wa+i*Math.PI/3, c=Math.cos(a), s2=Math.sin(a); ctx.moveTo(-c*rx*0.8,wy-s2*ry*0.8); ctx.lineTo(c*rx*0.8,wy+s2*ry*0.8); }
+        ctx.stroke();
+      }
       ctx.restore();
       if(B.drawEnemyMark&&e.mark) B.drawEnemyMark({mark:e.mark, alive:e.alive, x:e.x, y:e.y+(typeof FEET_OFF!=='undefined'?FEET_OFF:88)-(typeof STAND_H!=='undefined'?STAND_H:70)-(typeof WHEEL_R!=='undefined'?WHEEL_R:20)-30, w:typeof SW!=='undefined'?SW:64});
       return;
