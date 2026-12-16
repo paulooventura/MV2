@@ -2617,7 +2617,9 @@
       }else if(L.pause>0){ L.pause--; L.face=L.dir; L.vx=0; L.moving=false; }
       else{
         L.vx=(L.dir||1)*1.05; L.stepT+=0.18; L.moving=true; L.face=L.dir;
-        if(L.x<=L.mn||L.x>=L.mx){ L.dir=-(L.dir||1); L.vx=L.dir*1.05; L.pause=50+Math.random()*70|0; }
+        // (build 595) Paulo: "it gets stuck on that corner". At a bound he turns INWARD once and pauses. It used to flip
+        // dir every frame there (stepLaitu had already turned him), so he stood at the left corner of the plateau for good.
+        if((L.x<=L.mn&&(L.dir||1)<0)||(L.x>=L.mx&&(L.dir||1)>0)){ L.dir=L.x<=L.mn?1:-1; L.vx=0; L.moving=false; L.pause=50+Math.random()*70|0; }
         else if(Math.random()<0.004){ L.pause=40+Math.random()*60|0; L.vx=0; L.moving=false; }
       }
       if(L.talkT>0) L.talkT--;
@@ -2781,7 +2783,7 @@
       if(cx>-80&&cx<W+80){
         const L=B.laitu;
         // Drawn later, in the post-character pass, so he stays in front of heroes and foes.
-        B._laituTag={cx, top:Math.max(4,feet-sw(84*LAITU_SCALE)), feet, body:L.talkT>0?LAITU_TALK[L.line]:null, name:!L.met&&!L.route&&fr%48<36, faceR:(L.face||1)>0, walk:L.moving?L.stepT:0};
+        B._laituTag={cx, top:Math.max(4,feet-sw(84*LAITU_SCALE)), feet, body:L.talkT>0?LAITU_TALK[L.line]:null, name:!L.met&&!L.route&&fr%48<36, faceR:(L.face||1)>0, walk:L.moving?L.stepT:0, talk:L.talkT>0||(!!B.intro&&B.talking), og:L.og!==false, vy:L.vy||0};
       }else B._laituTag=null;
     }else B._laituTag=null;
   };
@@ -2947,7 +2949,7 @@
     ctx.save();                                   // don't leak stroke/font state into the world pass
     if(typeof drawLaituFigure==='function'){
       ctx.imageSmoothingEnabled=true;
-      drawLaituFigure(tg.cx, tg.feet, sw(LAITU_SCALE), {faceR:tg.faceR, walkPhase:tg.walk||0});
+      drawLaituFigure(tg.cx, tg.feet, sw(LAITU_SCALE), {faceR:tg.faceR, walkPhase:tg.walk||0, talk:tg.talk, og:tg.og, vy:tg.vy, key:'beta'});
     }
     const {cx, top}=tg;
     if(tg.body){
@@ -3290,7 +3292,7 @@
     ctx.save(); ctx.globalAlpha=a; ctx.fillStyle='#05020e'; ctx.fillRect(0,0,W,H);
     if(typeof _drawSnesStarfield==='function'){ ctx.globalAlpha=a*0.8; _drawSnesStarfield(); ctx.globalAlpha=a; }
     uiLogo('TO BE CONTINUED...', W/2, H*0.3, 56, {sweep:200});
-    drawTextC('AWDJOO TOWN 1.3 IS ON THE WAY', W/2, H*0.3+96, '#c8b8ff', 2);
+    drawTextC('THE SEEDS LEAD ON. BRING THE FAMILY HOME!', W/2, H*0.3+96, '#c8b8ff', 2);   // build 595: was "AWDJOO TOWN 1.3 IS ON THE WAY" (stale after 1.3)
     const n=counts(), st=B.stats;
     drawTextC('THANKS FOR PLAYING MIND & VENTURE II', W/2, H*0.3+140, '#ffe39a', 2);
     if(t>90){ ctx.globalAlpha=0.72+0.28*Math.sin(fr*0.1); drawTextC('PRESS A, START OR ENTER', W/2, H-80, '#ffe39a', 1); }
@@ -3559,13 +3561,16 @@
     const sw=typeof SW!=='undefined'?SW:48, fo=typeof FEET_OFF!=='undefined'?FEET_OFF:88;
     L.x=b.x+sw/2; L.feet=b.y+fo; L.vx=b.vx; L.vy=b.vy; L.og=!!b.og;
     if(!L.route){
-      if(L.mn!=null&&L.x<=L.mn){ L.x=L.mn; L.dir=1; if((L.vx||0)<0) L.vx=0; }
-      if(L.mx!=null&&L.x>=L.mx){ L.x=L.mx; L.dir=-1; if((L.vx||0)>0) L.vx=0; }
+      if(L.mn!=null&&L.x<=L.mn){ L.x=L.mn; if((L.vx||0)<0) L.vx=0; }      // the wander code turns him round (with a pause)
+      if(L.mx!=null&&L.x>=L.mx){ L.x=L.mx; if((L.vx||0)>0) L.vx=0; }
       const moved=Math.abs(L.x-(L._px||L.x));
-      if(!(L.pause>0)&&moved<0.35){
+      const atBound=(L.mn!=null&&L.x<=L.mn)||(L.mx!=null&&L.x>=L.mx);
+      if(L.moving&&!(L.pause>0)&&!atBound&&moved<0.35){
+        // walking into a step or a wall corner: hop it (up to a tile), and if that fails, turn round. Never moved through rock.
         L._stuck=(L._stuck||0)+1;
-        if(L._stuck>12){ L.dir=-(L.dir||1); L.x+=L.dir*22; L.vx=L.dir*1.8; L._stuck=0; L.vy=-5.2; L.og=false; }
-      }else L._stuck=0;
+        if(L._stuck===10&&L.og!==false){ L.vy=-7.5; L.og=false; L.vx=(L.dir||1)*1.6; }
+        else if(L._stuck>40){ L.dir=-(L.dir||1); L.vx=0; L.pause=30; L._stuck=0; }
+      }else if(moved>=0.35) L._stuck=0;
       L._px=L.x;
     }
   }
@@ -3577,10 +3582,13 @@
       {x:28*T, y:y},
       {x:33*T, y:y, open:'home', at:30*T+16},
       {x:36*T, y:y, close:'home'},
-      {x:55*T-20, y:26*T, open:'laituL', at:56*T+16},
+      // crest of the hill (T710): stop fighting the slope lip before the porch
+      {x:47*T, y:26*T},
+      // open his door earlier — waiting until x≈1808 left him oscillating on the crest
+      {x:55*T-20, y:26*T, open:'laituL', at:50*T},
       {x:60*T, y:26*T, close:'laituL', done:true}
     ];
-    L.ri=0; L.vx=0; L.met=true; L.opened=true; L.talkT=0; L.pause=0; L._homeWalk=true;
+    L.ri=0; L.vx=0; L.met=true; L.opened=true; L.talkT=0; L.pause=0; L._homeWalk=true; L._stuck=0;
   }
   function laituSnapHome(L){
     // Paulo Dec 8: when he leaves the screen after the intro walk-away, put him inside with doors closed.
@@ -3603,24 +3611,43 @@
     const job=L.route&&L.route[L.ri];
     if(!job){ L.route=null; L.moving=false; B.talking=false; return; }
     const D=window.MV_DOORS;
-    if(job.open&&D&&D.nudge&&!D.passable(job.open)&&Math.abs(L.x-(job.at||job.x))<70){
-      L.moving=false; L.vx=0; D.nudge(job.open,true); L.face=Math.sign((job.at||job.x)-L.x)||1; return;
+    // T710: if the crest lip holds him, open the door from farther so the porch is passable
+    const openReach=((L._stuck|0)>18)?240:70;
+    if(job.open&&D&&D.nudge&&!D.passable(job.open)&&Math.abs(L.x-(job.at||job.x))<openReach){
+      L.moving=false; L.vx=0; D.nudge(job.open,true); L.face=Math.sign((job.at||job.x)-L.x)||1; L._stuck=0; return;
     }
     const dx=job.x-L.x, ad=Math.abs(dx);
     L._lift=false;
     L.vx=Math.min(2.15,(L.vx||0)+0.07);
-    if(ad>3){ L.vx=Math.sign(dx)*Math.min(Math.abs(L.vx),ad); L.face=dx>0?1:-1; L.moving=true; L.stepT+=job.lift?0.16:0.28; }
+    if(ad>3){ L.vx=Math.sign(dx)*Math.min(Math.abs(L.vx),ad); L.face=dx>0?1:-1; L.dir=L.face; L.moving=true; L.stepT+=job.lift?0.16:0.28; }
     else { L.moving=false; L.vx=0; }
+    // T710: slope-crest lip (stage 1.1 ~c47) wedges him — wobble must not clear the stuck counter.
+    // Track best X toward the waypoint; only real progress resets it.
+    const toward=Math.sign(dx||1);
+    if(L._bestX==null||L._bestRi!==L.ri){ L._bestX=L.x; L._bestRi=L.ri; }
+    const improved=toward>0?L.x>L._bestX+1:L.x<L._bestX-1;
+    if(improved){ L._bestX=L.x; L._stuck=0; }
+    else if(L.moving&&!job.lift){
+      L._stuck=(L._stuck||0)+1;
+      if(L._stuck===10&&L.og!==false){ L.vy=-8.5; L.og=false; L.vx=toward*2.6; }                 // hop the lip
+      else if(L._stuck===24){                                                                   // shove past the slope→flat corner
+        L.x=toward>0?Math.max(L.x,L._bestX+24):Math.min(L.x,L._bestX-24);
+        L.feet=job.y!=null?job.y:L.feet; L.vx=toward*2.2; L.vy=-3; L.og=false;
+        if(job.open&&D&&D.nudge) D.nudge(job.open,true);
+      }
+      else if(L._stuck>70&&L._homeWalk){ laituSnapHome(L); return; }                            // never soft-lock go-home
+    }
+    L._px=L.x;
     if(job.lift){
       L._lift=true; L.vx=0;
       L.feet+=(job.y-L.feet)*0.08;
-      if(Math.abs(L.feet-job.y)<4&&ad<8){ L.feet=job.y; L.ri++; L._lift=false; }
+      if(Math.abs(L.feet-job.y)<4&&ad<8){ L.feet=job.y; L.ri++; L._lift=false; L._stuck=0; }
       return;
     }
     if(ad<8&&Math.abs(L.feet-job.y)<48){
       if(job.close&&D&&D.nudge) D.nudge(job.close,false);
       if(job.done){ laituSnapHome(L); L.x=job.x; L.feet=job.y||L.feet; return; }
-      L.ri++;
+      L.ri++; L._stuck=0;
     }
   }
   function introGate(){
