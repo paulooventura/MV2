@@ -173,7 +173,7 @@
     const sc=scl!=null?scl:0.9+0.1*k;
     let w,h,x,y,sk;
     if(box){ w=box.w; h=box.h; x=box.x; y=box.y+(sel?Math.sin(fr*0.07)*3:0); sk=12; cx=x+w/2; }
-    else if(scl!=null){ w=Math.round(340*sc); h=Math.round(480*sc); x=Math.round(cx-w/2); y=Math.round(150+(480-h)/2+(sel?Math.sin(fr*0.07)*4:0)); sk=22*sc; }
+    else if(scl!=null){ w=Math.round(340*sc); h=Math.round(480*sc); x=Math.round(cx-w/2); y=Math.round((CARD_FLOOR?CARD_FLOOR-h:150+(480-h)/2)+(sel?Math.sin(fr*0.07)*4:0)); sk=22*sc; }   // build 597: both cards stand on one floor line
     else { w=Math.round(340*sc); h=Math.round(480*sc); x=Math.round(cx-w/2); y=Math.round(130+(1-k)*26+(sel?Math.sin(fr*0.07)*4:0)); sk=22*sc; }
     const small=!box&&sc<0.8;
     // drop shadow + light rays behind the lead
@@ -290,7 +290,7 @@
     const full=Math.max(280, x1-x0);
     const mSel=_heroChoice==='mind';
     // Leave a band for the brother-specs panel under the cards (Paulo Dec 8: bring it back).
-    const specsH=Math.min(210, Math.max(140, Math.floor((bottom-top)*0.34)));
+    const specsH=Math.min(124, Math.max(112, Math.floor((bottom-top)*0.16)));   // build 597: a short strip, so the cards get the height
     const leadW=Math.round(full*0.62), sideW=full-leadW-gap;
     const h=Math.max(160, bottom-top-specsH-(showSwitches?52:0));
     const leadKey=mSel?'mind':'venture', sideKey=mSel?'venture':'mind';
@@ -311,7 +311,7 @@
   // The qualities, read from the game's own numbers (player.js HERO_STATS, physics.js LIFE_REGEN_*,
   // main.js power refill, beta_level.js weights), so the screen can't drift from how they play.
   // Each bar is that brother against the stronger of the two; the thin tick is the other brother.
-  let QROWS=null, QLAB=0;
+  let QROWS=null, QLAB=0, CARD_FLOOR=0;
   const qBar=[];
   function qualityRows(){
     const HS=typeof HERO_STATS!=='undefined'?HERO_STATS:{mind:{top:1,accel:0.98,punch:{dmg:14,loadF:26,loadDmg:44,loadReach:50}},venture:{top:0.94,accel:1.2,punch:{dmg:17,loadF:16,loadDmg:34,loadReach:60}}};
@@ -331,35 +331,44 @@
       ['WEIGHT', wM, wV],
     ];
   }
-  function qualities(x0,x1,py0,ph0){
-    const pw=Math.min(440,Math.round(x1-x0)); if(pw<200) return;
+  // small: 'side' = the slim column between the desktop cards; 'strip' = a short two-column strip under the
+  // phone / narrow cards (build 597, Paulo Dec 16: small stats, big heroes). Without it: the old big panel.
+  function qualities(x0,x1,py0,ph0,small){
+    const strip=small==='strip';
+    const pw=Math.min(strip?640:small?290:440,Math.round(x1-x0)); if(pw<(small?170:200)) return;
     if(!QROWS){ QROWS=qualityRows(); for(const r of QROWS) QLAB=Math.max(QLAB,textW(r[0],2)); }
     const key=_heroChoice==='venture'?'venture':'mind', other=key==='mind'?'venture':'mind', H0=HERO[key], H1=HERO[other];
     const px=Math.round((x0+x1)/2-pw/2), py=py0!=null?py0:214, ph=ph0!=null?ph0:406;
     const since=fr-(anim.swF||0);
     if(typeof uiPanel==='function') uiPanel(px,py,pw,ph,{r:12,flat:true,accent:H0.col,alpha:0.82});
-    const pz=1+0.06*Math.sin(fr*0.1)+anim.punch*0.25;
-    ctx.save(); ctx.translate(px+pw/2,py-14); ctx.scale(pz,pz); uiLogo('&',0,-22,44,{col:'#b8f5a0',sweep:180}); ctx.restore();
-    drawText(H0.name,px+16,py+22,H0.col,2);
-    const lg=textW(H1.name,1); ctx.fillStyle=H1.col; ctx.fillRect(px+pw-16-lg-10,py+22,3,14); drawText(H1.name,px+pw-16-lg,py+25,H1.col,1);
-    const lx=px+16, bx=lx+QLAB+12, bw=Math.max(40,px+pw-16-bx), ry0=py+58, rowH=Math.max(16,Math.floor((ph-58-14)/QROWS.length));
+    const pz=(small?0.6:1)*(1+0.06*Math.sin(fr*0.1)+anim.punch*0.25);
+    ctx.save(); ctx.translate(px+pw/2,py-(small?8:14)); ctx.scale(pz,pz); uiLogo('&',0,-22,44,{col:'#b8f5a0',sweep:180}); ctx.restore();
+    const ls=small?1:2, pad=small?12:16, hy=small?12:22;                                     // small: labels in the 1x font
+    drawText(H0.name,px+pad,py+hy,H0.col,small?1:2);
+    const lg=textW(H1.name,1); ctx.fillStyle=H1.col; ctx.fillRect(px+pw-pad-lg-10,py+hy-1,3,small?10:14); drawText(H1.name,px+pw-pad-lg,py+hy+(small?0:3),H1.col,1);
+    let qlab=QLAB; if(small){ qlab=0; for(const r of QROWS) qlab=Math.max(qlab,textW(r[0],ls)); }
+    const cols=strip&&pw>=460?2:1, per=Math.ceil(QROWS.length/cols), cg=18, colW=Math.floor((pw-2*pad-cg*(cols-1))/cols);
+    const hd=small?(strip?34:40):58, ry0=py+hd, rowH=Math.max(small?14:16,Math.floor((ph-hd-(small?8:14))/per));
+    const bh=small?8:12, th=small?15:14;                                                    // bar height, label line height
     for(let i=0;i<QROWS.length;i++){
       const [lab,mv,vv]=QROWS[i], mx=Math.max(mv,vv), me=(key==='mind'?mv:vv)/mx, ot=(key==='mind'?vv:mv)/mx;
       if(since>i*3) qBar[i]=(qBar[i]||0)+(me-(qBar[i]||0))*0.16;
-      const f=qBar[i]||0, ry=ry0+i*rowH, best=me>=0.999, fw=Math.round((bw-2)*f);
-      if(ry+14>py+ph-4) break;
-      drawText(lab,lx,ry,best?'#ffffff':'#b7c8b4',2);
-      ctx.fillStyle='rgba(2,8,4,0.85)'; ctx.fillRect(bx,ry+2,bw,12);
-      ctx.strokeStyle='rgba(120,150,130,0.45)'; ctx.lineWidth=1; ctx.strokeRect(bx+0.5,ry+2.5,bw-1,11);
+      const c=Math.floor(i/per), lx=px+pad+c*(colW+cg), bx=lx+qlab+10, bw=Math.max(30,lx+colW-bx);
+      const f=qBar[i]||0, ry=ry0+(i%per)*rowH, best=me>=0.999, fw=Math.round((bw-2)*f);
+      if(ry+th>py+ph-3) continue;
+      drawText(lab,lx,ry,best?'#ffffff':'#b7c8b4',ls);
+      const by=ry+Math.round((th-bh)/2)-(small?2:0);
+      ctx.fillStyle='rgba(2,8,4,0.85)'; ctx.fillRect(bx,by,bw,bh);
+      ctx.strokeStyle='rgba(120,150,130,0.45)'; ctx.lineWidth=1; ctx.strokeRect(bx+0.5,by+0.5,bw-1,bh-1);
       ctx.fillStyle=H0.col;                                                                // segmented, like a VU meter
-      for(let sx=0;sx<fw;sx+=6) ctx.fillRect(bx+1+sx,ry+3,Math.min(5,fw-sx),10);
-      if(best&&fw>8){ ctx.save(); ctx.globalCompositeOperation='lighter'; ctx.globalAlpha=0.3+0.25*Math.sin(fr*0.12+i); ctx.fillRect(bx+fw-7,ry+1,8,14); ctx.restore(); }
-      ctx.save(); ctx.globalAlpha=0.9; ctx.fillStyle=H1.col; ctx.fillRect(bx+1+Math.round((bw-2)*ot)-2,ry-1,3,18); ctx.restore();
+      for(let sx=0;sx<fw;sx+=(small?5:6)) ctx.fillRect(bx+1+sx,by+1,Math.min(small?4:5,fw-sx),bh-2);
+      if(best&&fw>8){ ctx.save(); ctx.globalCompositeOperation='lighter'; ctx.globalAlpha=0.3+0.25*Math.sin(fr*0.12+i); ctx.fillRect(bx+fw-7,by-1,8,bh+2); ctx.restore(); }
+      ctx.save(); ctx.globalAlpha=0.9; ctx.fillStyle=H1.col; ctx.fillRect(bx+1+Math.round((bw-2)*ot)-2,by-3,3,bh+6); ctx.restore();
     }
   }
-  // Narrow / one-col: same bars, packed under the hero cards.
+  // Narrow / one-col: same bars, packed in a short strip under the hero cards.
   function qualitiesCompact(x0,x1,py,ph){
-    qualities(x0, x1, py, Math.max(120, ph||180));
+    qualities(x0, x1, py, Math.max(96, ph||120), 'strip');
   }
   function drawHeroes(){
     const mSel=_heroChoice==='mind';
@@ -379,17 +388,25 @@
     // his own side (MIND left, VENTURE right: push right = VENTURE), the other shrinks, and the
     // qualities panel fills the middle between them.
     const order=mSel?['venture','mind']:['mind','venture'];
-    const SM=0.6, M=40, leadX=M+22+170, smallX=M+22*SM+170*SM;
+    // Build 597 (Paulo, Dec 16: "the charts ... need to be small and the picture of the characters needs to be
+    // bigger"): the stats panel is a slim 290 px column, and the two cards share the rest. Both stand on one floor
+    // line above the BROTHER row; the lead is as tall as the room between the subtitle and that row allows.
+    const PW=290, GAP=14, M=24, R=0.82;                                   // R: the ally card against the lead
+    CARD_FLOOR=H-120;
+    const fitW=(W-2*M-PW-2*GAP)/(384*(1+R)), fitH=(CARD_FLOOR-108)/480;   // 384 = card 340 + its two 22 px skews
+    const BIG=Math.max(0.6,Math.min(1.18,fitW,fitH)), SM=BIG*R;
+    const leadX=M+192*BIG, smallX=M+192*SM;
     const pos={}, cards={};
     for(const k of ['mind','venture']){
       const t=anim[k], c=leadX*t+smallX*(1-t)+(k===_heroChoice?anim.punch*10:0);
-      pos[k]={cx:k==='mind'?c:W-c, scl:SM+(1-SM)*t};
+      pos[k]={cx:k==='mind'?c:W-c, scl:SM+(BIG-SM)*t};
     }
     heroRects=[];
     for(const k of order){ cards[k]=heroCard(k, pos[k].cx, k===_heroChoice, anim[k], null, false, pos[k].scl); heroRects.push(Object.assign({k}, cards[k])); }
     const sk=s=>22*s;
-    const gapL=pos.mind.cx+170*pos.mind.scl+sk(pos.mind.scl)+18, gapR=pos.venture.cx-170*pos.venture.scl-sk(pos.venture.scl)-18;
-    qualities(gapL, gapR);
+    const gapL=pos.mind.cx+170*pos.mind.scl+sk(pos.mind.scl)+GAP, gapR=pos.venture.cx-170*pos.venture.scl-sk(pos.venture.scl)-GAP;
+    const qh=Math.min(300,Math.round(CARD_FLOOR-250)), qy=Math.round(CARD_FLOOR-qh-40);   // short panel, low between the cards
+    qualities(gapL, gapR, qy, qh, true);
     sparkTick();
     // Keep the SOLO | WITH | CO-OP row visible in co-op too, with CO-OP lit —
     // Paulo still wants to see (and switch) that row on the cards he likes.
